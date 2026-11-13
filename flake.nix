@@ -18,11 +18,22 @@
           };
           # One bundle per engine, only those that run on this system.
           inherit (pkgs.hermeval) bundles package;
+          # Engines installed by uv are Python wheels built for ordinary
+          # Linux: they expect the C++ runtime and zlib, which Nix's Python
+          # does not put on the library path, and the NVIDIA driver libraries
+          # of the machine itself.
+          wheelLibraries = pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib ];
           shellFor = name: bundle: pkgs.mkShell {
             packages = [ bundle ];
             # Run from the repository root: the package is used from source.
             shellHook = ''
               export PYTHONPATH="$PWD/pkg/python/src''${PYTHONPATH:+:$PYTHONPATH}"
+              # uv uses the Python that Nix pins and never downloads its own.
+              export UV_PYTHON_DOWNLOADS=never
+              export UV_PYTHON="${bundle}/bin/python3"
+            '' + pkgs.lib.optionalString (config.snapshots.${name}.wheels or false) ''
+              export LD_LIBRARY_PATH="${wheelLibraries}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}:/usr/lib/x86_64-linux-gnu"
+            '' + ''
               echo "hermeval shell: ${name}"
             '';
           };

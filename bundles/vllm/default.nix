@@ -9,4 +9,6 @@ base // {
   name = "vllm";
   platforms = [ "x86_64-linux" ];
   tools = base.tools ++ [ "uv" ];
+  # Installed as Python wheels: see wheelLibraries in flake.nix.
+  wheels = true;
 }

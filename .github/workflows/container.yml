@@ -1,0 +1,34 @@
+# Does the flake work on a rented GPU machine? Those are containers: root,
+# no systemd, no privileges. This runs the same steps in such a container
+# (without a GPU). Started by hand, to save Actions minutes.
+name: Nix in a container
+
+on: workflow_dispatch
+
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    timeout-minutes: 45
+    steps:
+      - run: apt-get update -qq && apt-get install -y -qq git ca-certificates curl xz-utils
+      - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory '*'
+      - name: Install Nix
+        run: sh tools/install-nix.sh
+      - name: Flake check (builds the package, runs the tests)
+        run: . "$HOME/.nix-profile/etc/profile.d/nix.sh" && nix flake check -L
+      - name: llama.cpp and Ollama shells
+        run: |
+          . "$HOME/.nix-profile/etc/profile.d/nix.sh"
+          nix develop .#llama-cpp -c llama-server --version
+          nix develop .#ollama -c ollama --version
+      - name: SGLang lock file resolves with the pinned Python
+        run: |
+          . "$HOME/.nix-profile/etc/profile.d/nix.sh"
+          nix develop .#sglang -c sh -c 'cd engines/sglang && uv sync --locked --dry-run | tail -3'
+      - name: vLLM installs from its lock file and imports
+        run: |
+          . "$HOME/.nix-profile/etc/profile.d/nix.sh"
+          df -h / | tail -1
+          nix develop .#vllm -c sh -c 'cd engines/vllm && uv sync --locked --no-cache && .venv/bin/python -c "import sys, torch, vllm; print(sys.version); print(\"torch\", torch.__version__, \"cuda available:\", torch.cuda.is_available()); print(\"vllm\", vllm.__version__)"'
