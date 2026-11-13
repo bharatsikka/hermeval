@@ -61,6 +61,8 @@ What it showed:
 - **Ollama rewrites an imported GGUF file.** Its copy has a different SHA-256
   but the same 291 tensors and 26 metadata values, in a different order. A
   file hash therefore does not identify weights across engines.
+  `weights_sha256` does: it is `26d1c3db…` for both the downloaded file and
+  Ollama's copy, and `check` passes on both engines with it.
 - `ollama show` reports the template `{{ .Prompt }}` for an imported GGUF
   file, but the prompt Ollama sends has the same token count as llama.cpp's,
   and a hand-written ChatML template changed nothing beyond repeat noise.

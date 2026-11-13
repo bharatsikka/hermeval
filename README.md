@@ -15,10 +15,17 @@ experiment in [experiments/feasibility](experiments/feasibility/README.md).
 Inside an engine's shell, with the engine serving a model:
 
 ```sh
+python -m hermetic_eval weights path/to/model.gguf
 python -m hermetic_eval hash experiments/feasibility/specs/example.toml
+python -m hermetic_eval check experiments/feasibility/specs/example.toml
 python -m hermetic_eval run experiments/feasibility/specs/example.toml --out experiments/feasibility/results
 python -m hermetic_eval report experiments/feasibility/results/<baseline> experiments/feasibility/results/<other>
 ```
+
+`weights` prints a model file's hash and, for GGUF files, a hash of its
+contents that does not depend on their order in the file. `check` asks the
+running engine which weights it loaded and says whether the spec is hermetic,
+without running anything.
 
 `run` writes `manifest.json` (the spec, its hash, the observed environment)
 and `responses.jsonl` (every raw response, scored). A run that stops

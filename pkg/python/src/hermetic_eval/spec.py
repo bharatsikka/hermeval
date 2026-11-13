@@ -18,9 +18,6 @@ REQUIRED_TABLES = ("engine", "model", "dataset", "prompt", "settings")
 # `local` says where things are on this machine (paths, the endpoint's port).
 UNHASHED_TABLES = ("run", "local")
 
-# Content hashes that must be filled in before a run counts as hermetic.
-HASH_FIELDS = (("model", "sha256"), ("dataset", "sha256"))
-
 
 def load_spec(path: str | Path) -> dict[str, Any]:
     """Read a spec file and check that it has the required tables."""
@@ -60,9 +57,15 @@ def spec_hash(spec: dict[str, Any]) -> str:
 
 
 def unpinned(spec: dict[str, Any]) -> list[str]:
-    """Names of the content hashes the spec leaves empty, e.g. `model.sha256`."""
-    return [
-        f"{table}.{field}"
-        for table, field in HASH_FIELDS
-        if not spec.get(table, {}).get(field)
-    ]
+    """What the spec leaves without a content hash: `model`, `dataset`.
+
+    A model is pinned by `sha256` (the file's hash) or `weights_sha256` (the
+    order-independent hash of a GGUF file's contents; see gguf.py).
+    """
+    missing = []
+    model = spec.get("model", {})
+    if not (model.get("sha256") or model.get("weights_sha256")):
+        missing.append("model.sha256 or model.weights_sha256")
+    if not spec.get("dataset", {}).get("sha256"):
+        missing.append("dataset.sha256")
+    return missing

@@ -69,8 +69,8 @@ def _done(path: Path) -> set[tuple[int, int]]:
     return {(record["repeat"], record["item"]) for record in records}
 
 
-def run(spec_path: str | Path, out: str | Path, timeout: float = 600.0) -> Path:
-    """Run the spec and return the directory the results are in."""
+def prepare(spec_path: str | Path) -> dict[str, Any]:
+    """Load the spec, check the declared hashes and build the manifest."""
     spec_path = Path(spec_path).resolve()
     spec = load_spec(spec_path)
     local = spec.get("local", {})
@@ -97,6 +97,21 @@ def run(spec_path: str | Path, out: str | Path, timeout: float = 600.0) -> Path:
                 f"the spec declares {declared}"
             )
 
+    record = manifest.build(spec, spec_path, endpoint, dataset_sha256, model_sha256)
+    return {
+        "spec": spec,
+        "endpoint": endpoint,
+        "dataset_path": dataset_path,
+        "manifest": record,
+    }
+
+
+def run(spec_path: str | Path, out: str | Path, timeout: float = 600.0) -> Path:
+    """Run the spec and return the directory the results are in."""
+    prepared = prepare(spec_path)
+    spec, endpoint = prepared["spec"], prepared["endpoint"]
+    dataset_path = prepared["dataset_path"]
+
     scoring_table = spec.get("scoring", {})
     score = scoring.METHODS[scoring_table.get("method", "last_number")]
     question_field = scoring_table.get("question_field", "question")
@@ -107,8 +122,7 @@ def run(spec_path: str | Path, out: str | Path, timeout: float = 600.0) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     manifest_path = directory / "manifest.json"
     if not manifest_path.exists():
-        record = manifest.build(spec, spec_path, endpoint, dataset_sha256, model_sha256)
-        manifest_path.write_text(json.dumps(record, indent=2) + "\n")
+        manifest_path.write_text(json.dumps(prepared["manifest"], indent=2) + "\n")
 
     items = load_items(dataset_path, spec["dataset"].get("items"))
     repeats = spec.get("determinism", {}).get("repeats", 1)

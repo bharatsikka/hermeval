@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from hermetic_eval import gguf
 from hermetic_eval.spec import sha256_file, spec_hash, unpinned
 
 
@@ -85,38 +86,56 @@ def _get_json(url: str, body: dict | None = None) -> Any:
         return json.loads(response.read())
 
 
+def _hashes(path: str) -> dict[str, Any]:
+    hashes = {"path": path, "sha256": sha256_file(path), "weights_sha256": None}
+    if gguf.is_gguf(path):
+        hashes["weights_sha256"] = gguf.weights_hash(path)
+    return hashes
+
+
 def served_model(endpoint: str, engine: str, served_name: str) -> dict[str, Any]:
     """The weights the engine itself says it loaded, hashed.
 
-    A file on disk is not proof: Ollama, for one, serves its own rewritten
-    copy of an imported GGUF file, with a different hash.
+    A file on disk is not proof: Ollama, for one, serves its own reordered
+    copy of an imported GGUF file, with a different file hash.
 
-    - llama.cpp: `/props` names the file the server loaded; it is hashed here.
-    - Ollama: `/api/show` names the blob, whose file name is its SHA-256.
-    - other engines: not known, so `sha256` is None.
+    - llama.cpp: `/props` names the file the server loaded.
+    - Ollama: `/api/show` names the blob it serves.
+    - other engines: not known, so the hashes are None.
     """
     base = endpoint.removesuffix("/v1")
+    unknown = {"source": engine, "sha256": None, "weights_sha256": None}
     try:
         if engine == "llama.cpp":
+            source = "llama.cpp /props"
             path = _get_json(f"{base}/props").get("model_path")
-            if path and Path(path).is_file():
-                return {"source": "llama.cpp /props", "sha256": sha256_file(path)}
-            # A relative path is relative to where the server was started.
-            return {
-                "source": "llama.cpp /props",
-                "sha256": None,
-                "error": f"model file not found from here: {path}",
-            }
         elif engine == "ollama":
+            source = "ollama /api/show"
             shown = _get_json(f"{base}/api/show", {"model": served_name})
             match = re.search(
-                r"^FROM .*sha256-([0-9a-f]{64})", shown["modelfile"], re.M
+                r"^FROM (\S*sha256-[0-9a-f]{64})$", shown["modelfile"], re.M
             )
-            if match:
-                return {"source": "ollama /api/show", "sha256": match.group(1)}
+            path = match.group(1) if match else None
+        else:
+            return unknown
+        if path and Path(path).is_file():
+            return {"source": source, **_hashes(path)}
+        # A relative path is relative to where the server was started.
+        return {**unknown, "source": source, "error": f"file not found: {path}"}
     except (OSError, ValueError, KeyError) as error:
-        return {"source": engine, "sha256": None, "error": str(error)}
-    return {"source": engine, "sha256": None}
+        return {**unknown, "error": str(error)}
+
+
+def model_verified(model: dict[str, Any], served: dict[str, Any]) -> bool:
+    """Do the served weights match the declared hash?
+
+    `weights_sha256` is compared when declared (it holds across engines);
+    otherwise the file hash is.
+    """
+    for field in ("weights_sha256", "sha256"):
+        if model.get(field):
+            return served.get(field) == model[field]
+    return False
 
 
 def build(
@@ -133,7 +152,7 @@ def build(
         endpoint, spec["engine"]["name"], model.get("served_name", model["name"])
     )
     missing = unpinned(spec)
-    verified = served["sha256"] is not None and served["sha256"] == model.get("sha256")
+    verified = model_verified(model, served)
     return {
         "spec": spec,
         "spec_hash": spec_hash(spec),

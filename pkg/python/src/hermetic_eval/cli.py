@@ -1,9 +1,10 @@
-"""Command line: `python -m hermetic_eval run|report|hash`."""
+"""Command line: `python -m hermetic_eval run|check|report|hash|weights`."""
 
 import argparse
+import json
 
-from hermetic_eval import report, runner
-from hermetic_eval.spec import load_spec, spec_hash, unpinned
+from hermetic_eval import gguf, report, runner
+from hermetic_eval.spec import load_spec, sha256_file, spec_hash, unpinned
 
 
 def main(arguments: list[str] | None = None) -> None:
@@ -15,6 +16,14 @@ def main(arguments: list[str] | None = None) -> None:
     run.add_argument("--out", default="results")
     run.add_argument("--timeout", type=float, default=600.0, help="seconds per item")
 
+    check = commands.add_parser(
+        "check", help="is this spec hermetic on the engine now running?"
+    )
+    check.add_argument("spec")
+
+    weights = commands.add_parser("weights", help="print a model file's hashes")
+    weights.add_argument("file")
+
     table = commands.add_parser("report", help="compare runs; the first is baseline")
     table.add_argument("runs", nargs="+", help="result directories")
 
@@ -24,6 +33,16 @@ def main(arguments: list[str] | None = None) -> None:
     options = parser.parse_args(arguments)
     if options.command == "run":
         print(runner.run(options.spec, options.out, options.timeout))
+    elif options.command == "check":
+        record = runner.prepare(options.spec)["manifest"]
+        print(f"hermetic: {'yes' if record['hermetic'] else 'no'}")
+        for name in record["unpinned"]:
+            print(f"not pinned: {name}")
+        print(json.dumps(record["model"], indent=2))
+    elif options.command == "weights":
+        print(f"sha256          {sha256_file(options.file)}")
+        if gguf.is_gguf(options.file):
+            print(f"weights_sha256  {gguf.weights_hash(options.file)}")
     elif options.command == "report":
         print(report.table(options.runs))
     else:

@@ -1,6 +1,7 @@
 """A fake engine: an OpenAI-compatible server that answers from a function."""
 
 import json
+import struct
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -87,6 +88,7 @@ def write_spec(tmp_path, engine):
         dataset_sha256="",
         engine_name="fake",
         model_sha256="aa",
+        model_weights_sha256="",
     ):
         path = tmp_path / f"{name}.toml"
         path.write_text(
@@ -106,6 +108,7 @@ version = "{engine_version}"
 name = "fake-model"
 format = "none"
 sha256 = "{model_sha256}"
+weights_sha256 = "{model_weights_sha256}"
 
 [dataset]
 name = "sums"
@@ -127,3 +130,25 @@ repeats = {repeats}
         return path
 
     return write
+
+
+def _string(text):
+    data = text.encode()
+    return struct.pack("<Q", len(data)) + data
+
+
+def write_gguf(path, metadata, tensors):
+    """A small GGUF file. `metadata`: {key: text}; `tensors`: {name: bytes}.
+
+    Entries are written in the order given.
+    """
+    header = b"GGUF" + struct.pack("<IQQ", 3, len(tensors), len(metadata))
+    for key, value in metadata.items():
+        header += _string(key) + struct.pack("<I", 8) + _string(value)
+    data = b""
+    for name, content in tensors.items():
+        header += _string(name) + struct.pack("<IQIQ", 1, len(content), 24, len(data))
+        data += content + b"\0" * (-len(content) % 32)
+    header += b"\0" * (-len(header) % 32)
+    path.write_bytes(header + data)
+    return path

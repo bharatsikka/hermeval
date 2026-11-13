@@ -20,6 +20,10 @@ def test_hash_changes_with_any_declared_value(write_spec):
 
 def test_unpinned_lists_empty_hashes(write_spec):
     assert unpinned(load_spec(write_spec())) == ["dataset.sha256"]
+    spec = load_spec(write_spec(model_sha256=""))
+    assert unpinned(spec) == ["model.sha256 or model.weights_sha256", "dataset.sha256"]
+    spec = load_spec(write_spec(model_sha256="", model_weights_sha256="bb"))
+    assert unpinned(spec) == ["dataset.sha256"]
 
 
 def test_missing_table_is_an_error(tmp_path):

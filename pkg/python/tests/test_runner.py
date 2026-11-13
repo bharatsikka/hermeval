@@ -2,7 +2,10 @@ import json
 
 import pytest
 
+from conftest import write_gguf
+
 from hermetic_eval import run
+from hermetic_eval.gguf import weights_hash
 from hermetic_eval.scoring import last_number
 from hermetic_eval.spec import sha256_file
 
@@ -111,20 +114,63 @@ def test_llama_cpp_weights_are_hashed_from_the_file_it_loaded(
     assert manifest["hermetic"] is False
 
 
-def test_ollama_weights_are_the_blob_it_serves(engine, write_spec, tmp_path):
-    blob = "9" * 64
-    engine.model_path = f"/store/blobs/sha256-{blob}"
-    manifest = hermetic(
-        engine, write_spec, tmp_path, "a", engine_name="ollama", model_sha256=blob
+def test_ollama_serves_a_reordered_copy_of_the_same_weights(
+    engine, write_spec, tmp_path
+):
+    metadata = {"general.name": "tiny", "tokenizer.chat_template": "{{ x }}"}
+    tensors = {"a.weight": b"\x01" * 40, "b.weight": b"\x02" * 64}
+    imported = write_gguf(tmp_path / "model.gguf", metadata, tensors)
+    # Ollama's copy: the same entries, in another order, named by its hash.
+    copy = write_gguf(
+        tmp_path / "copy",
+        dict(reversed(metadata.items())),
+        dict(reversed(tensors.items())),
     )
-    assert manifest["model"]["served"] == {
-        "source": "ollama /api/show",
-        "sha256": blob,
-    }
+    blob = copy.rename(tmp_path / f"sha256-{sha256_file(copy)}")
+    assert sha256_file(blob) != sha256_file(imported)
+    engine.model_path = str(blob)
+
+    manifest = hermetic(
+        engine,
+        write_spec,
+        tmp_path,
+        "a",
+        engine_name="ollama",
+        model_sha256="",
+        model_weights_sha256=weights_hash(imported),
+    )
+    assert manifest["model"]["served"]["sha256"] == sha256_file(blob)
     assert manifest["hermetic"] is True
 
-    # Declaring the hash of the file that was imported is not enough.
+    # Declaring only the hash of the file that was imported is not enough.
     manifest = hermetic(
-        engine, write_spec, tmp_path, "b", engine_name="ollama", model_sha256="aa"
+        engine,
+        write_spec,
+        tmp_path,
+        "b",
+        engine_name="ollama",
+        model_sha256=sha256_file(imported),
     )
     assert manifest["hermetic"] is False
+
+
+def test_weights_hash_ignores_order_and_notices_any_change(tmp_path):
+    metadata = {"general.name": "tiny", "other": "value"}
+    tensors = {"a.weight": b"\x01" * 40, "b.weight": b"\x02" * 64}
+    first = weights_hash(write_gguf(tmp_path / "1", metadata, tensors))
+
+    reordered = write_gguf(
+        tmp_path / "2",
+        dict(reversed(metadata.items())),
+        dict(reversed(tensors.items())),
+    )
+    assert weights_hash(reordered) == first
+
+    changed_weight = {**tensors, "b.weight": b"\x02" * 63 + b"\x03"}
+    assert weights_hash(write_gguf(tmp_path / "3", metadata, changed_weight)) != first
+    changed_value = {**metadata, "other": "another"}
+    assert weights_hash(write_gguf(tmp_path / "4", changed_value, tensors)) != first
+
+    with pytest.raises(ValueError, match="not a GGUF file"):
+        (tmp_path / "5").write_bytes(b"something else")
+        weights_hash(tmp_path / "5")
