@@ -58,24 +58,49 @@ the whole environment. To use an exact version, name its commit or tag:
 nix develop github:bharatsikka/hermeval/<commit>
 ```
 
-For the `hermeval` command alone, to use with an engine you already have:
+hermeval is also an ordinary Nix package. To run the command once, without
+installing anything:
+
+```sh
+nix run github:bharatsikka/hermeval -- check run.toml
+```
+
+To have the command in a shell, for use with an engine you already have:
 
 ```sh
 nix shell github:bharatsikka/hermeval
 ```
 
-In your own flake, add hermeval as an input and take the package from it:
+To install it into your profile:
+
+```sh
+nix profile install github:bharatsikka/hermeval
+```
+
+In your own flake, add hermeval as an input. Its overlay adds
+`pkgs.hermeval` to your nixpkgs:
 
 ```nix
 {
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
   inputs.hermeval.url = "github:bharatsikka/hermeval";
 
-  outputs = { self, nixpkgs, hermeval }: {
-    # hermeval.packages.<system>.default is the package and the command;
-    # hermeval.devShells.<system>.default is the shell with the engines.
-  };
+  outputs = { self, nixpkgs, hermeval }:
+    let
+      pkgs = import nixpkgs {
+        system = "x86_64-linux";
+        overlays = [ hermeval.overlays.default ];
+      };
+    in {
+      devShells.x86_64-linux.default = pkgs.mkShell {
+        packages = [ pkgs.hermeval ];
+      };
+    };
 }
 ```
+
+The package alone does not include the browser UI's dependency; the
+`nix develop` shell above does.
 
 Without Nix (Python 3.12 or later), install hermeval alone with pip and
 bring your own engine:
