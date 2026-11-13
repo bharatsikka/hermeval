@@ -1,0 +1,48 @@
+# Smoke test: 20 questions and 3 repeats on a tiny model, to prove the
+# pipeline end to end. Not part of the experiment's results.
+
+[run]
+name = "smoke-ollama"
+
+[local]
+endpoint = "http://127.0.0.1:11434/v1"
+dataset_path = "../data/gsm8k-test.jsonl"
+model_path = "../models/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+
+[engine]
+name = "ollama"
+version = "0.32.3"
+# Ollama does not read the chat template in the GGUF file; this one is set
+# in models/Modelfile.chatml and gives the same text as the file's own.
+chat_template = "chatml, from Modelfile.chatml"
+
+[model]
+name = "Qwen2.5-0.5B-Instruct"
+served_name = "qwen2.5-0.5b-instruct"
+format = "gguf"
+quantisation = "Q4_K_M"
+sha256 = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
+
+[dataset]
+name = "gsm8k"
+split = "test"
+items = 20
+sha256 = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+
+[prompt]
+system = "Solve the problem step by step. End with the final number alone on the last line."
+template = "{question}"
+
+[settings]
+temperature = 0.0
+seed = 0
+top_p = 1.0
+max_tokens = 512
+context_length = 4096
+
+[scoring]
+method = "last_number"
+
+[determinism]
+required = true
+repeats = 3

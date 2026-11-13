@@ -1,0 +1,102 @@
+{
+  "spec": {
+    "run": {
+      "name": "smoke-ollama"
+    },
+    "local": {
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "dataset_path": "../data/gsm8k-test.jsonl",
+      "model_path": "../models/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+    },
+    "engine": {
+      "name": "ollama",
+      "version": "0.32.3",
+      "chat_template": "chatml, from Modelfile.chatml"
+    },
+    "model": {
+      "name": "Qwen2.5-0.5B-Instruct",
+      "served_name": "qwen2.5-0.5b-instruct",
+      "format": "gguf",
+      "quantisation": "Q4_K_M",
+      "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
+    },
+    "dataset": {
+      "name": "gsm8k",
+      "split": "test",
+      "items": 20,
+      "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+    },
+    "prompt": {
+      "system": "Solve the problem step by step. End with the final number alone on the last line.",
+      "template": "{question}"
+    },
+    "settings": {
+      "temperature": 0.0,
+      "seed": 0,
+      "top_p": 1.0,
+      "max_tokens": 512,
+      "context_length": 4096
+    },
+    "scoring": {
+      "method": "last_number"
+    },
+    "determinism": {
+      "required": true,
+      "repeats": 3
+    }
+  },
+  "spec_hash": "0e771c23fe1f2da0a5e7015b500d25abd5267b6a3db8986f2ebe3eefc92e6b26",
+  "unpinned": [],
+  "hermetic": true,
+  "model": {
+    "sha256_observed": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+    "verified": true
+  },
+  "dataset": {
+    "sha256_observed": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+  },
+  "engine_reported": {
+    "object": "list",
+    "data": [
+      {
+        "id": "qwen2.5-0.5b-instruct-default:latest",
+        "object": "model",
+        "created": 1794583421,
+        "owned_by": "library"
+      },
+      {
+        "id": "qwen2.5-0.5b-instruct:latest",
+        "object": "model",
+        "created": 1794583414,
+        "owned_by": "library"
+      },
+      {
+        "id": "moondream:latest",
+        "object": "model",
+        "created": 1791060707,
+        "owned_by": "library"
+      },
+      {
+        "id": "gemma3:1b",
+        "object": "model",
+        "created": 1791060158,
+        "owned_by": "library"
+      }
+    ]
+  },
+  "host": {
+    "system": "Darwin",
+    "release": "24.6.0",
+    "machine": "x86_64",
+    "cpu": "Intel(R) Core(TM) i5-8257U CPU @ 1.40GHz",
+    "python": "3.12.14"
+  },
+  "gpus": null,
+  "repository": {
+    "commit": "d9cf0fe49e8b2db197f3ffe602b6475a8b6ec02f",
+    "dirty": true,
+    "flake_lock_sha256": "bbbda8ad96d47808a11f1d01edaa2e109db521264cb67f90ef82eebe87b01744"
+  },
+  "hermetic_eval_version": "0.0.1",
+  "started_at": "2026-11-13T15:28:30+00:00"
+}
