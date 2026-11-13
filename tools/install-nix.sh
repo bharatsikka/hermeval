@@ -3,10 +3,10 @@
 # root, no systemd, no privileges to create build sandboxes. Safe to run
 # again. Afterwards, in each new shell:
 #
-#   . "$HOME/.nix-profile/etc/profile.d/nix.sh"
+#   . /etc/profile.d/nix-hermeval.sh
 set -eu
 
-if [ -e "$HOME/.nix-profile/etc/profile.d/nix.sh" ]; then
+if [ -e /etc/profile.d/nix-hermeval.sh ]; then
   echo "Nix is already installed."
   exit 0
 fi
@@ -32,5 +32,13 @@ export USER="${USER:-root}"
 
 curl --fail --location --silent --show-error https://nixos.org/nix/install -o /tmp/nix-install
 sh /tmp/nix-install --no-daemon --yes
+
+# Nix's own profile script does nothing when USER is unset, as it is in some
+# containers; this one sets it first.
+mkdir -p /etc/profile.d
+cat > /etc/profile.d/nix-hermeval.sh <<'PROFILE'
+export USER="${USER:-root}"
 . "$HOME/.nix-profile/etc/profile.d/nix.sh"
+PROFILE
+. /etc/profile.d/nix-hermeval.sh
 nix --version

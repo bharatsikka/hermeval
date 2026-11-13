@@ -63,7 +63,7 @@ Then, on the machine:
 ```sh
 cd /workspace/hermeval
 sh tools/install-nix.sh
-. "$HOME/.nix-profile/etc/profile.d/nix.sh"
+. /etc/profile.d/nix-hermeval.sh
 nix flake check -L
 ```
 
