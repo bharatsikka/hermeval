@@ -9,9 +9,9 @@
       systems = [ "aarch64-darwin" "x86_64-darwin" "x86_64-linux" "aarch64-linux" ];
       # This repository's commit, recorded in every run's manifest.
       revision = self.rev or self.dirtyRev or "unknown";
-      forSystem = system:
+      # The Python used and the hermeval package, for a given nixpkgs.
+      packageFor = pkgs:
         let
-          pkgs = nixpkgs.legacyPackages.${system};
           # Shiny (for `hermeval ui`) and two of its dependencies are built
           # here without running their own test suites. Those suites need
           # pyarrow, which nixpkgs marks broken on Intel Macs, and a long
@@ -47,6 +47,11 @@
               mainProgram = "hermeval";
             };
           };
+        in { inherit python hermeval; };
+      forSystem = system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          inherit (packageFor pkgs) python hermeval;
           runPython = python.withPackages (ps: [ hermeval ps.shiny ]);
           # vLLM and SGLang are installed by uv as Python wheels built for
           # ordinary Linux: they expect the C++ runtime and zlib, which
@@ -100,6 +105,8 @@
         })
         systems);
     in {
+      # For your own nixpkgs: adds `pkgs.hermeval`.
+      overlays.default = final: prev: { hermeval = (packageFor final).hermeval; };
       packages = perSystem "packages";
       devShells = perSystem "devShells";
       checks = perSystem "checks";
