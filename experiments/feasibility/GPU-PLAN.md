@@ -65,12 +65,10 @@ including disk.
 
 ## On each machine
 
-Copy hermeval and the Nix overlay from the Mac (no GitHub credentials go on
-the machine; the overlay's notebooks and scratch folders stay behind):
+Copy the repository from the Mac (no GitHub credentials go on the machine):
 
 ```sh
-rsync -az --exclude models --exclude data -e "ssh -p PORT -i ~/.ssh/hermeval_gpu" ~/Desktop/hermetic-eval/ root@HOST:/workspace/hermeval/
-rsync -az --exclude '*.ipynb' --exclude .ipynb_checkpoints --exclude outputs --exclude work --exclude .DS_Store -e "ssh -p PORT -i ~/.ssh/hermeval_gpu" ~/Documents/Codex/2026-09-23/i-x20/ root@HOST:/workspace/nix-overlay/
+rsync -az --exclude models --exclude data -e "ssh -p PORT -i ~/.ssh/hermeval_gpu" ./ root@HOST:/workspace/hermeval/
 ```
 
 Then, on the machine:
@@ -80,11 +78,8 @@ sh /workspace/hermeval/tools/install-nix.sh
 . /etc/profile.d/nix-hermeval.sh
 cd /workspace/hermeval
 nix flake check -L
-nix develop /workspace/nix-overlay#hermeval
+nix develop
 ```
-
-Only the hermeval bundle is built there. The overlay's personal bundle,
-which needs access to a private repository, is never evaluated.
 
 Record the hardware (also stored in every manifest):
 
@@ -100,24 +95,23 @@ sh experiments/feasibility/fetch-dataset.sh
 
 The weights are downloaded into `experiments/feasibility/models/` from
 `Qwen/Qwen2.5-1.5B-Instruct-GGUF` and `Qwen/Qwen2.5-1.5B-Instruct` (revision
-in the specs); then `python -m hermeval weights <file>` gives the hash for
-the Ollama spec and `python -m hermeval check <spec>` the model directory's
+in the specs); then `hermeval weights <file>` gives the hash for
+the Ollama spec and `hermeval check <spec>` the model directory's
 hash for the vLLM and SGLang specs.
 
 Install the two engines Nix does not build:
 
 ```sh
 cd /workspace/hermeval
-nix develop /workspace/nix-overlay#hermeval -c sh -c 'cd engines/vllm && uv sync --locked'
-nix develop /workspace/nix-overlay#hermeval -c sh -c 'cd engines/sglang && uv sync --locked'
+nix develop -c sh -c 'cd engines/vllm && uv sync --locked'
+nix develop -c sh -c 'cd engines/sglang && uv sync --locked'
 ```
 
-For each run, in `tmux`, from `/workspace/hermeval` inside the hermeval
-shell: start the engine with the flags in the spec's `engine.flags`, then
+For each run, in `tmux`, from `/workspace/hermeval` inside `nix develop`: start the engine with the flags in the spec's `engine.flags`, then
 
 ```sh
-python -m hermeval check experiments/feasibility/specs/gpu/01-llamacpp-fp16.toml
-python -m hermeval run experiments/feasibility/specs/gpu/01-llamacpp-fp16.toml --out experiments/feasibility/results/GPU-NAME
+hermeval check experiments/feasibility/specs/gpu/01-llamacpp-fp16.toml
+hermeval run experiments/feasibility/specs/gpu/01-llamacpp-fp16.toml --out experiments/feasibility/results/GPU-NAME
 ```
 
 A run that stops continues where it stopped. After each run the results

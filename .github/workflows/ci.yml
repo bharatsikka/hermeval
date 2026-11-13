@@ -24,6 +24,6 @@ jobs:
       - name: Build the package and run its tests
         run: nix flake check -L
       - name: Lint
-        run: nix develop -c ruff check pkg/python
+        run: nix develop .#dev -c ruff check pkg/python
       - name: Formatting
-        run: nix develop -c ruff format --check pkg/python
+        run: nix develop .#dev -c ruff format --check pkg/python

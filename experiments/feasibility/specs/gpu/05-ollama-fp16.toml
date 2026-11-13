@@ -18,7 +18,7 @@ name = "Qwen2.5-1.5B-Instruct"
 served_name = "qwen2.5-1.5b-instruct"
 format = "gguf"
 quantisation = "fp16"
-weights_sha256 = ""   # fill in: python -m hermeval weights <file>
+weights_sha256 = ""   # fill in: hermeval weights <file>
 
 [dataset]
 name = "gsm8k"
