@@ -5,7 +5,7 @@ import json
 import sys
 import urllib.error
 
-from hermeval import gguf, report, runner
+from hermeval import gguf, preflight, report, runner
 from hermeval.spec import load_spec, sha256_file, spec_hash, unpinned
 
 
@@ -32,6 +32,7 @@ def _main(arguments: list[str] | None = None) -> None:
         "check", help="is this spec hermetic on the engine now running?"
     )
     check.add_argument("spec")
+    check.add_argument("--json", action="store_true", help="the checklist as JSON")
 
     weights = commands.add_parser("weights", help="print a model file's hashes")
     weights.add_argument("file")
@@ -44,13 +45,20 @@ def _main(arguments: list[str] | None = None) -> None:
 
     options = parser.parse_args(arguments)
     if options.command == "run":
-        print(runner.run(options.spec, options.out, options.timeout))
+
+        def show(stored: int, total: int, record: dict) -> None:
+            mark = "right" if record["correct"] else "wrong"
+            print(f"{stored}/{total}  {mark}", file=sys.stderr, flush=True)
+
+        print(runner.run(options.spec, options.out, options.timeout, show))
     elif options.command == "check":
-        record = runner.prepare(options.spec)["manifest"]
-        print(f"hermetic: {'yes' if record['hermetic'] else 'no'}")
-        for name in record["unpinned"]:
-            print(f"not pinned: {name}")
-        print(json.dumps({k: record[k] for k in ("model", "prompts")}, indent=2))
+        checks = preflight.preflight(options.spec)
+        if options.json:
+            print(json.dumps(preflight.as_json(checks), indent=2))
+        else:
+            print(preflight.as_text(checks))
+        if preflight.blocked(checks):
+            sys.exit(1)
     elif options.command == "weights":
         print(f"sha256          {sha256_file(options.file)}")
         if gguf.is_gguf(options.file):

@@ -154,16 +154,30 @@ repeats = 3
 A fuller example, with every option explained, is
 [experiments/feasibility/specs/example.toml](experiments/feasibility/specs/example.toml).
 
-**5. Check it.** This asks the engine which weights it loaded and how it
-renders the prompts, without sending any question:
+**5. Check it.** This goes through everything the run depends on, without
+sending any question, and says what to do about each problem:
 
 ```sh
 hermeval check run.toml
 ```
 
-It prints `hermetic: yes` when the weights and dataset are pinned and the
-engine's weights match. It also prints the hash of the rendered prompts,
-which you can add to the spec as `prompt.tokens_sha256` to pin them.
+```text
+ok       spec: has every required table
+ok       dataset: the file matches the declared hash
+ok       engine: llama.cpp answers at http://127.0.0.1:8080/v1
+ok       weights: the engine loaded the declared weights
+warning  prompt: 2 prompts render to 84 tokens; not pinned
+         -> Add to [prompt]: tokens_sha256 = "fd5ce719..."
+ok       repeatability: the settings ask for repeatable answers
+
+hermetic: yes
+```
+
+A `BLOCKED` line stops the run (the engine is not running, a hash does not
+match); a `warning` does not, but tells you what is left unpinned or
+unrepeatable. `hermetic: yes` means the dataset and the weights are pinned
+and the engine loaded those weights. `--json` gives the same list for other
+programs.
 
 **6. Run it.**
 

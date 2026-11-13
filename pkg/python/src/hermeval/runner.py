@@ -11,6 +11,7 @@ A run that stops part-way continues from where it stopped when started again.
 import json
 import threading
 import urllib.request
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
@@ -149,8 +150,17 @@ def _prompts_summary(spec: dict[str, Any], prompts: list) -> dict[str, Any]:
     }
 
 
-def run(spec_path: str | Path, out: str | Path, timeout: float = 600.0) -> Path:
-    """Run the spec and return the directory the results are in."""
+def run(
+    spec_path: str | Path,
+    out: str | Path,
+    timeout: float = 600.0,
+    progress: Callable[[int, int, dict[str, Any]], None] | None = None,
+) -> Path:
+    """Run the spec and return the directory the results are in.
+
+    `progress`, if given, is called after each stored answer with the number
+    of answers stored so far, the total, and the answer's record.
+    """
     prepared = prepare(spec_path)
     spec, endpoint, items = prepared["spec"], prepared["endpoint"], prepared["items"]
 
@@ -208,6 +218,7 @@ def run(spec_path: str | Path, out: str | Path, timeout: float = 600.0) -> Path:
 
     responses_path = directory / "responses.jsonl"
     done = _done(responses_path)
+    stored = len(done)
     with (
         open(responses_path, "a", encoding="utf-8") as file,
         ThreadPoolExecutor(max_workers=concurrency) as pool,
@@ -218,6 +229,10 @@ def run(spec_path: str | Path, out: str | Path, timeout: float = 600.0) -> Path:
             # requests in flight the file's order is the order of arrival.
             futures = [pool.submit(ask, repeat, i) for i in todo]
             for future in as_completed(futures):
-                file.write(json.dumps(future.result(), ensure_ascii=False) + "\n")
+                record = future.result()
+                file.write(json.dumps(record, ensure_ascii=False) + "\n")
                 file.flush()
+                stored += 1
+                if progress:
+                    progress(stored, repeats * len(items), record)
     return directory
