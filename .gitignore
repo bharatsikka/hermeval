@@ -1,0 +1,12 @@
+.DS_Store
+result
+result-*
+*.swp
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
+*.egg-info/
+# model weights are fetched by hash, never committed
+*.gguf
+*.safetensors
