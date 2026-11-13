@@ -29,6 +29,32 @@ def load_spec(path: str | Path) -> dict[str, Any]:
     return spec
 
 
+def _toml_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return repr(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_value(item) for item in value) + "]"
+    raise TypeError(f"cannot write {type(value).__name__} to a spec")
+
+
+def dump_spec(spec: dict[str, Any]) -> str:
+    """A spec as TOML text: tables of plain values, in the order given."""
+    blocks = []
+    for table, values in spec.items():
+        lines = [f"[{table}]"]
+        lines += [f"{key} = {_toml_value(value)}" for key, value in values.items()]
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks) + "\n"
+
+
+def save_spec(spec: dict[str, Any], path: str | Path) -> None:
+    Path(path).write_text(dump_spec(spec), encoding="utf-8")
+
+
 def canonical_json(value: Any) -> str:
     """JSON with sorted keys and no spacing: one text per value."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
