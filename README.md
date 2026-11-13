@@ -33,20 +33,28 @@ continues where it stopped. `report` prints each run's score with a bootstrap
 95% interval and how many answers changed across repeats, then compares each
 run with the first on the same items.
 
-## Environments
+## Environment
 
-The pinned environments, one per inference engine, are in a separate
-repository, [hermeval-nix](https://github.com/bharatsikka/hermeval-nix).
-With it checked out next to this one, enter an engine's shell from this
-repository's root:
+The pinned environment is a bundle, `hermeval-bundle`, in the Nix overlay
+repository `nix-overlay-sikkabais` (private): Python 3.12, llama.cpp, Ollama
+and uv, at one nixpkgs commit. Enter its shell from this repository's root:
 
 ```sh
-nix develop ../hermeval-nix#llama-cpp
+nix develop /path/to/nix-overlay-sikkabais#hermeval
 ```
 
-The shells there are `base`, `llama-cpp`, `ollama`, `vllm`, `sglang` and
-`vllm-metal`. Every run's manifest records which shell it ran in and
-hermeval-nix's commit.
+Every run's manifest records the bundle's name and the overlay's commit.
+
+vLLM and SGLang are not built by Nix. uv installs them, with the bundle's
+Python, from lock files here that fix the version and hash of every package
+(vLLM 0.33.0, SGLang 0.5.23):
+
+```sh
+cd engines/vllm
+uv sync --locked
+```
+
+These two installs are locked but have not yet been run on a GPU.
 
 To work on hermeval itself, without an engine:
 
@@ -89,6 +97,8 @@ ruff check .
 |---|---|
 | `pkg/python/` | the `hermeval` Python package |
 | `experiments/feasibility/` | the first experiment: specs, results, the GPU plan |
+| `engines/` | uv lock files for the engines Nix does not build (vLLM, SGLang) |
+| `tools/install-nix.sh` | installs Nix on a rented machine that is a container |
 | `flake.nix` | builds and tests the package; a shell for working on it |
 
 ## Licence

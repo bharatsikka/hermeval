@@ -13,3 +13,4 @@ __pycache__/
 # datasets and weights are fetched by hash, never committed
 experiments/*/data/
 experiments/*/models/
+.venv/

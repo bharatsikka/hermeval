@@ -52,22 +52,26 @@ second, so under $10 including disk.
 
 ## On each machine
 
-Copy both repositories from the Mac (no GitHub credentials go on the
-machine):
+Copy hermeval and the Nix overlay from the Mac (no GitHub credentials go on
+the machine; the overlay's notebooks and scratch folders stay behind):
 
 ```sh
 rsync -az --exclude models --exclude data -e "ssh -p PORT -i ~/.ssh/hermeval_gpu" ~/Desktop/hermetic-eval/ root@HOST:/workspace/hermeval/
-rsync -az --exclude .venv -e "ssh -p PORT -i ~/.ssh/hermeval_gpu" ~/Desktop/hermeval-nix/ root@HOST:/workspace/hermeval-nix/
+rsync -az --exclude '*.ipynb' --exclude .ipynb_checkpoints --exclude outputs --exclude work --exclude .DS_Store -e "ssh -p PORT -i ~/.ssh/hermeval_gpu" ~/Documents/Codex/2026-09-23/i-x20/ root@HOST:/workspace/nix-overlay/
 ```
 
 Then, on the machine:
 
 ```sh
-sh /workspace/hermeval-nix/tools/install-nix.sh
+sh /workspace/hermeval/tools/install-nix.sh
 . /etc/profile.d/nix-hermeval.sh
 cd /workspace/hermeval
 nix flake check -L
+nix develop /workspace/nix-overlay#hermeval
 ```
+
+Only the hermeval bundle is built there. The overlay's personal bundle,
+which needs access to a private repository, is never evaluated.
 
 Record the hardware (also stored in every manifest):
 
@@ -90,14 +94,13 @@ hash for the vLLM and SGLang specs.
 Install the two engines Nix does not build:
 
 ```sh
-cd /workspace/hermeval-nix
-nix develop .#vllm -c sh -c 'cd engines/vllm && uv sync --locked'
-nix develop .#sglang -c sh -c 'cd engines/sglang && uv sync --locked'
+cd /workspace/hermeval
+nix develop /workspace/nix-overlay#hermeval -c sh -c 'cd engines/vllm && uv sync --locked'
+nix develop /workspace/nix-overlay#hermeval -c sh -c 'cd engines/sglang && uv sync --locked'
 ```
 
-For each run, in `tmux`, from `/workspace/hermeval` inside that engine's
-shell (`nix develop ../hermeval-nix#llama-cpp`): start the engine with the
-flags in the spec's `engine.flags`, then
+For each run, in `tmux`, from `/workspace/hermeval` inside the hermeval
+shell: start the engine with the flags in the spec's `engine.flags`, then
 
 ```sh
 python -m hermeval check experiments/feasibility/specs/gpu/01-llamacpp-fp16.toml

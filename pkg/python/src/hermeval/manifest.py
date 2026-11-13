@@ -70,7 +70,7 @@ def repository(start: Path) -> dict[str, Any]:
 
 
 def environment() -> dict[str, Any]:
-    """Which pinned environment this is: set by a hermeval-nix shell."""
+    """Which pinned environment this is: set by the hermeval shell of the Nix overlay."""
     return {
         "nix_revision": os.environ.get("HERMEVAL_NIX_REVISION"),
         "bundle": os.environ.get("HERMEVAL_BUNDLE"),
