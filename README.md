@@ -123,6 +123,16 @@ python -m pytest
 ruff check .
 ```
 
+## Changing hermeval
+
+Changes reach `main` through pull requests, never by a direct push: make a
+branch, push it, open a pull request, and merge it (squashed) once CI
+passes. A hook refuses pushes to `main`; enable it once in each checkout:
+
+```sh
+git config core.hooksPath .githooks
+```
+
 ## Where things are
 
 | Path | What |
