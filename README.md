@@ -83,6 +83,9 @@ hashes are declared and the weights the engine loaded match.
 nix flake check -L
 ```
 
+CI runs that check, then `ruff check` and `ruff format --check`, on every
+push to `main` and every pull request.
+
 Or, inside a shell:
 
 ```sh
