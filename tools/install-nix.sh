@@ -26,6 +26,10 @@ filter-syscalls = false
 build-users-group =
 CONF
 
+# The installer would use sudo for this; root containers often have none.
+mkdir -m 0755 -p /nix
+export USER="${USER:-root}"
+
 curl --fail --location --silent --show-error https://nixos.org/nix/install -o /tmp/nix-install
 sh /tmp/nix-install --no-daemon --yes
 . "$HOME/.nix-profile/etc/profile.d/nix.sh"
