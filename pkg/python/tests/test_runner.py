@@ -79,5 +79,52 @@ def test_dataset_hash_is_checked(engine, write_spec, tmp_path):
     directory = run(write_spec(dataset_sha256=actual), tmp_path / "results")
     manifest = json.loads((directory / "manifest.json").read_text())
     assert manifest["unpinned"] == []
-    # The model file was not checked on this machine, so still not hermetic.
+    # This engine cannot say which weights it loaded, so still not hermetic.
+    assert manifest["model"]["served"]["sha256"] is None
+    assert manifest["hermetic"] is False
+
+
+def hermetic(engine, write_spec, tmp_path, name, **options):
+    dataset = sha256_file(tmp_path / "data.jsonl")
+    spec = write_spec(name, dataset_sha256=dataset, **options)
+    directory = run(spec, tmp_path / "results")
+    return json.loads((directory / "manifest.json").read_text())
+
+
+def test_llama_cpp_weights_are_hashed_from_the_file_it_loaded(
+    engine, write_spec, tmp_path
+):
+    weights = tmp_path / "model.gguf"
+    weights.write_bytes(b"weights")
+    engine.model_path = str(weights)
+    loaded = sha256_file(weights)
+
+    manifest = hermetic(
+        engine, write_spec, tmp_path, "a", engine_name="llama.cpp", model_sha256=loaded
+    )
+    assert manifest["model"]["served"]["sha256"] == loaded
+    assert manifest["hermetic"] is True
+
+    manifest = hermetic(
+        engine, write_spec, tmp_path, "b", engine_name="llama.cpp", model_sha256="aa"
+    )
+    assert manifest["hermetic"] is False
+
+
+def test_ollama_weights_are_the_blob_it_serves(engine, write_spec, tmp_path):
+    blob = "9" * 64
+    engine.model_path = f"/store/blobs/sha256-{blob}"
+    manifest = hermetic(
+        engine, write_spec, tmp_path, "a", engine_name="ollama", model_sha256=blob
+    )
+    assert manifest["model"]["served"] == {
+        "source": "ollama /api/show",
+        "sha256": blob,
+    }
+    assert manifest["hermetic"] is True
+
+    # Declaring the hash of the file that was imported is not enough.
+    manifest = hermetic(
+        engine, write_spec, tmp_path, "b", engine_name="ollama", model_sha256="aa"
+    )
     assert manifest["hermetic"] is False

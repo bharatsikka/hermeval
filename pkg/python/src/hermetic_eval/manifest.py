@@ -6,6 +6,7 @@ that two results can be compared input by input.
 
 import json
 import platform
+import re
 import subprocess
 import sys
 import urllib.request
@@ -75,27 +76,76 @@ def engine_reported(endpoint: str) -> Any:
         return {"error": str(error)}
 
 
+def _get_json(url: str, body: dict | None = None) -> Any:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    request = urllib.request.Request(
+        url, data=data, headers={"Content-Type": "application/json"}
+    )
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return json.loads(response.read())
+
+
+def served_model(endpoint: str, engine: str, served_name: str) -> dict[str, Any]:
+    """The weights the engine itself says it loaded, hashed.
+
+    A file on disk is not proof: Ollama, for one, serves its own rewritten
+    copy of an imported GGUF file, with a different hash.
+
+    - llama.cpp: `/props` names the file the server loaded; it is hashed here.
+    - Ollama: `/api/show` names the blob, whose file name is its SHA-256.
+    - other engines: not known, so `sha256` is None.
+    """
+    base = endpoint.removesuffix("/v1")
+    try:
+        if engine == "llama.cpp":
+            path = _get_json(f"{base}/props").get("model_path")
+            if path and Path(path).is_file():
+                return {"source": "llama.cpp /props", "sha256": sha256_file(path)}
+            # A relative path is relative to where the server was started.
+            return {
+                "source": "llama.cpp /props",
+                "sha256": None,
+                "error": f"model file not found from here: {path}",
+            }
+        elif engine == "ollama":
+            shown = _get_json(f"{base}/api/show", {"model": served_name})
+            match = re.search(
+                r"^FROM .*sha256-([0-9a-f]{64})", shown["modelfile"], re.M
+            )
+            if match:
+                return {"source": "ollama /api/show", "sha256": match.group(1)}
+    except (OSError, ValueError, KeyError) as error:
+        return {"source": engine, "sha256": None, "error": str(error)}
+    return {"source": engine, "sha256": None}
+
+
 def build(
     spec: dict[str, Any],
     spec_path: Path,
     endpoint: str,
     dataset_sha256: str,
-    model_sha256: str | None,
+    model_file_sha256: str | None,
 ) -> dict[str, Any]:
     from hermetic_eval import __version__
 
-    missing = unpinned(spec)
-    model_verified = model_sha256 is not None and model_sha256 == spec["model"].get(
-        "sha256"
+    model = spec["model"]
+    served = served_model(
+        endpoint, spec["engine"]["name"], model.get("served_name", model["name"])
     )
+    missing = unpinned(spec)
+    verified = served["sha256"] is not None and served["sha256"] == model.get("sha256")
     return {
         "spec": spec,
         "spec_hash": spec_hash(spec),
         "unpinned": missing,
-        # Hermetic only if every hash is declared and the model file on this
-        # machine was checked against it.
-        "hermetic": not missing and model_verified,
-        "model": {"sha256_observed": model_sha256, "verified": model_verified},
+        # Hermetic only if every hash is declared and the weights the engine
+        # loaded were checked against the declared one.
+        "hermetic": not missing and verified,
+        "model": {
+            "served": served,
+            "file_sha256": model_file_sha256,
+            "verified": verified,
+        },
         "dataset": {"sha256_observed": dataset_sha256},
         "engine_reported": engine_reported(endpoint),
         "host": host(),

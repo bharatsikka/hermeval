@@ -10,6 +10,8 @@ import pytest
 class FakeEngine:
     def __init__(self):
         self.requests = []
+        # The weights file the engine says it loaded (/props, /api/show).
+        self.model_path = None
         # question text -> answer text; tests replace this.
         self.answer = lambda question, count: "The answer is 0"
         engine = self
@@ -27,11 +29,17 @@ class FakeEngine:
                 self.wfile.write(data)
 
             def do_GET(self):
-                self._send({"data": [{"id": "fake-model"}]})
+                if self.path == "/props":
+                    self._send({"model_path": engine.model_path})
+                else:
+                    self._send({"data": [{"id": "fake-model"}]})
 
             def do_POST(self):
                 length = int(self.headers["Content-Length"])
                 body = json.loads(self.rfile.read(length))
+                if self.path == "/api/show":
+                    self._send({"modelfile": f"# shown\nFROM {engine.model_path}\n"})
+                    return
                 engine.requests.append(body)
                 question = body["messages"][-1]["content"]
                 text = engine.answer(question, len(engine.requests))
@@ -72,7 +80,14 @@ def write_spec(tmp_path, engine):
     dataset = tmp_path / "data.jsonl"
     dataset.write_text("".join(json.dumps(item) + "\n" for item in DATASET))
 
-    def write(name="example", repeats=1, engine_version="1", dataset_sha256=""):
+    def write(
+        name="example",
+        repeats=1,
+        engine_version="1",
+        dataset_sha256="",
+        engine_name="fake",
+        model_sha256="aa",
+    ):
         path = tmp_path / f"{name}.toml"
         path.write_text(
             f"""
@@ -84,13 +99,13 @@ endpoint = "{engine.endpoint}"
 dataset_path = "data.jsonl"
 
 [engine]
-name = "fake"
+name = "{engine_name}"
 version = "{engine_version}"
 
 [model]
 name = "fake-model"
 format = "none"
-sha256 = "aa"
+sha256 = "{model_sha256}"
 
 [dataset]
 name = "sums"

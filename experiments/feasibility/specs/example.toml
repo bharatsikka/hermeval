@@ -16,11 +16,14 @@ dataset_path = "../data/gsm8k-test.jsonl"
 [engine]
 name = "llama.cpp"
 version = "9190"
+flags = "-c 4096 -np 1"     # how the server was started
 
 [model]
 name = "to-be-chosen"      # a small open model available as GGUF and MLX
 format = "gguf"
 quantisation = "Q4_K_M"
+# The hash of the weights the engine loads. For llama.cpp that is the GGUF
+# file; Ollama serves its own reordered copy with a different hash.
 sha256 = ""
 # served_name = "..."      # the name the engine knows it by, if different
 
@@ -40,6 +43,9 @@ temperature = 0.0
 seed = 0
 top_p = 1.0
 max_tokens = 512
+# llama.cpp only: do not reuse work from earlier requests. With the default
+# (true), answers change between identical repeats; see the README.
+cache_prompt = false
 context_length = 4096
 
 [scoring]
