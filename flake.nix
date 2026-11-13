@@ -17,13 +17,13 @@
             overlays = [ selectedOverlay ];
           };
           # One bundle per engine, only those that run on this system.
-          inherit (pkgs.hermeticEval) bundles package;
+          inherit (pkgs.hermeval) bundles package;
           shellFor = name: bundle: pkgs.mkShell {
             packages = [ bundle ];
             # Run from the repository root: the package is used from source.
             shellHook = ''
               export PYTHONPATH="$PWD/pkg/python/src''${PYTHONPATH:+:$PYTHONPATH}"
-              echo "hermetic-eval shell: ${name}"
+              echo "hermeval shell: ${name}"
             '';
           };
           shells = builtins.mapAttrs shellFor bundles;

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from hermetic_eval import stats
+from hermeval import stats
 
 
 def load_run(directory: str | Path) -> dict[str, Any]:

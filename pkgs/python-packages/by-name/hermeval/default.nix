@@ -1,4 +1,4 @@
-# The hermetic_eval Python package, built from this repository.
+# The hermeval Python package, built from this repository.
 {
   lib,
   buildPythonPackage,
@@ -8,7 +8,7 @@
   pytestCheckHook,
 }:
 buildPythonPackage {
-  pname = "hermetic-eval";
+  pname = "hermeval";
   version = "0.0.1";
   pyproject = true;
   src = ../../../../pkg/python;
@@ -20,11 +20,11 @@ buildPythonPackage {
   ];
 
   nativeCheckInputs = [ pytestCheckHook ];
-  pythonImportsCheck = [ "hermetic_eval" ];
+  pythonImportsCheck = [ "hermeval" ];
 
   meta = {
     description = "Hermetic LLM evaluation: pinned engines, models, prompts and settings";
     license = lib.licenses.asl20;
-    mainProgram = "hermetic-eval";
+    mainProgram = "hermeval";
   };
 }

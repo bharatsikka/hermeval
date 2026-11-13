@@ -1,10 +1,10 @@
-# Hermetic LLM evaluation (working name)
+# hermeval
 
-An evaluation run (fixed questions, model answers, a score) should be
-hermetic: every input that can change the score is declared and pinned, as
-in a Nix build. That covers the model weights (by content hash, with format
-and quantisation), the inference engine and its version, the dataset, the
-sampling settings, the rendered prompt, and a record of the hardware.
+Hermetic LLM evaluation. An evaluation run (fixed questions, model answers, a
+score) should be hermetic: every input that can change the score is declared
+and pinned, as in a Nix build. That covers the model weights (by content
+hash, with format and quantisation), the inference engine and its version,
+the dataset, the sampling settings, the rendered prompt, and a record of the hardware.
 
 Status: the runner and the analysis work and are tested against a fake
 engine; no real model has been run yet. The first goal is the feasibility
@@ -15,11 +15,11 @@ experiment in [experiments/feasibility](experiments/feasibility/README.md).
 Inside an engine's shell, with the engine serving a model:
 
 ```sh
-python -m hermetic_eval weights path/to/model.gguf
-python -m hermetic_eval hash experiments/feasibility/specs/example.toml
-python -m hermetic_eval check experiments/feasibility/specs/example.toml
-python -m hermetic_eval run experiments/feasibility/specs/example.toml --out experiments/feasibility/results
-python -m hermetic_eval report experiments/feasibility/results/<baseline> experiments/feasibility/results/<other>
+python -m hermeval weights path/to/model.gguf
+python -m hermeval hash experiments/feasibility/specs/example.toml
+python -m hermeval check experiments/feasibility/specs/example.toml
+python -m hermeval run experiments/feasibility/specs/example.toml --out experiments/feasibility/results
+python -m hermeval report experiments/feasibility/results/<baseline> experiments/feasibility/results/<other>
 ```
 
 `weights` prints a model file's hash and, for GGUF files, a hash of its
@@ -68,7 +68,7 @@ ruff check .
 | `environments/` | the Python interpreters a bundle may select, with asserted versions |
 | `overlays/` | builds the bundles from those lists |
 | `pkgs/python-packages/by-name/` | Python packages nixpkgs does not provide, including this one |
-| `pkg/python/` | the `hermetic_eval` Python package |
+| `pkg/python/` | the `hermeval` Python package |
 | `experiments/feasibility/` | the first experiment: specs and results |
 
 ## Licence

@@ -14,8 +14,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from hermetic_eval import gguf
-from hermetic_eval.spec import sha256_file, spec_hash, unpinned
+from hermeval import gguf
+from hermeval.spec import sha256_file, spec_hash, unpinned
 
 
 def _command(*arguments: str, cwd: Path | None = None) -> str | None:
@@ -145,7 +145,7 @@ def build(
     dataset_sha256: str,
     model_file_sha256: str | None,
 ) -> dict[str, Any]:
-    from hermetic_eval import __version__
+    from hermeval import __version__
 
     model = spec["model"]
     served = served_model(
@@ -170,6 +170,6 @@ def build(
         "host": host(),
         "gpus": gpus(),
         "repository": repository(spec_path.parent),
-        "hermetic_eval_version": __version__,
+        "hermeval_version": __version__,
         "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }

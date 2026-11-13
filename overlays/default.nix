@@ -9,7 +9,7 @@ let
     import ./tool-packages.nix { inherit final snapshot; };
 
   bundleFor = _: snapshot: final.symlinkJoin {
-    name = "hermetic-eval-${snapshot.name}";
+    name = "hermeval-${snapshot.name}";
     paths = [ (pythonFor snapshot).environment ] ++ toolsFor snapshot;
   };
 
@@ -19,10 +19,10 @@ let
     (_: snapshot: builtins.elem system snapshot.platforms)
     config.snapshots;
 in {
-  hermeticEval = {
+  hermeval = {
     bundles = lib.mapAttrs bundleFor supported;
     # The Python package, built and tested with the base interpreter.
     package = (pythonFor config.snapshots.base).interpreter.pkgs.callPackage
-      ../pkgs/python-packages/by-name/hermetic-eval { };
+      ../pkgs/python-packages/by-name/hermeval { };
   };
 }

@@ -1,4 +1,4 @@
-# Shared by every bundle. The hermetic_eval package itself is used from
+# Shared by every bundle. The hermeval package itself is used from
 # source in the shells (PYTHONPATH, set in flake.nix).
 [
   "pytest"

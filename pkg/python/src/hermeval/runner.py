@@ -13,8 +13,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from hermetic_eval import manifest, scoring
-from hermetic_eval.spec import (
+from hermeval import manifest, scoring
+from hermeval.spec import (
     canonical_json,
     load_spec,
     sha256_file,

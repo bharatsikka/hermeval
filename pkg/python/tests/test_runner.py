@@ -4,10 +4,10 @@ import pytest
 
 from conftest import write_gguf
 
-from hermetic_eval import run
-from hermetic_eval.gguf import weights_hash
-from hermetic_eval.scoring import last_number
-from hermetic_eval.spec import sha256_file
+from hermeval import run
+from hermeval.gguf import weights_hash
+from hermeval.scoring import last_number
+from hermeval.spec import sha256_file
 
 RIGHT = {
     "Question: What is 2 + 3?": "2 + 3 is 5",

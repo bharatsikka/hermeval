@@ -2,7 +2,7 @@
 
 __version__ = "0.0.1"
 
-from hermetic_eval.runner import run
-from hermetic_eval.spec import load_spec, spec_hash, unpinned
+from hermeval.runner import run
+from hermeval.spec import load_spec, spec_hash, unpinned
 
 __all__ = ["load_spec", "run", "spec_hash", "unpinned"]

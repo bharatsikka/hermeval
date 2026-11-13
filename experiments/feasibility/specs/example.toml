@@ -22,7 +22,7 @@ flags = "-c 4096 -np 1"     # how the server was started
 name = "to-be-chosen"      # a small open model available as GGUF and MLX
 format = "gguf"
 quantisation = "Q4_K_M"
-# Pin the model with one of these (`python -m hermetic_eval weights <file>`
+# Pin the model with one of these (`python -m hermeval weights <file>`
 # prints both):
 #   weights_sha256: hash of a GGUF file's contents whatever their order; the
 #                   same for llama.cpp and for Ollama's reordered copy

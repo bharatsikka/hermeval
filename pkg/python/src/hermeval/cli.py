@@ -1,14 +1,14 @@
-"""Command line: `python -m hermetic_eval run|check|report|hash|weights`."""
+"""Command line: `python -m hermeval run|check|report|hash|weights`."""
 
 import argparse
 import json
 
-from hermetic_eval import gguf, report, runner
-from hermetic_eval.spec import load_spec, sha256_file, spec_hash, unpinned
+from hermeval import gguf, report, runner
+from hermeval.spec import load_spec, sha256_file, spec_hash, unpinned
 
 
 def main(arguments: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="hermetic-eval")
+    parser = argparse.ArgumentParser(prog="hermeval")
     commands = parser.add_subparsers(dest="command", required=True)
 
     run = commands.add_parser("run", help="run a spec against its engine")

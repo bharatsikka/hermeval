@@ -1,7 +1,7 @@
 import pytest
 
-from hermetic_eval import run, stats
-from hermetic_eval.report import table
+from hermeval import run, stats
+from hermeval.report import table
 
 
 def test_accuracy_interval_contains_the_mean_and_is_repeatable():

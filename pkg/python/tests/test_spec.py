@@ -1,6 +1,6 @@
 import pytest
 
-from hermetic_eval import load_spec, spec_hash, unpinned
+from hermeval import load_spec, spec_hash, unpinned
 
 
 def test_hash_ignores_key_order_labels_and_local_paths(write_spec):
