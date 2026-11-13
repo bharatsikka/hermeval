@@ -9,11 +9,13 @@ A run that stops part-way continues from where it stopped when started again.
 """
 
 import json
+import threading
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from hermeval import manifest, scoring
+from hermeval import engines, manifest, scoring
 from hermeval.spec import (
     canonical_json,
     load_spec,
@@ -97,25 +99,74 @@ def prepare(spec_path: str | Path) -> dict[str, Any]:
                 f"the spec declares {declared}"
             )
 
+    scoring_table = spec.get("scoring", {})
+    question_field = scoring_table.get("question_field", "question")
+    items = load_items(dataset_path, spec["dataset"].get("items"))
+    bodies = [
+        request_body(spec, render_messages(spec["prompt"], item[question_field]))
+        for item in items
+    ]
+    engine = spec["engine"]["name"]
+    prompts = [engines.rendered_prompt(endpoint, engine, body) for body in bodies]
+
     record = manifest.build(spec, spec_path, endpoint, dataset_sha256, model_sha256)
+    record["prompts"] = _prompts_summary(spec, prompts)
     return {
         "spec": spec,
         "endpoint": endpoint,
-        "dataset_path": dataset_path,
+        "items": items,
+        "bodies": bodies,
+        "prompts": prompts,
         "manifest": record,
+    }
+
+
+def _prompts_summary(spec: dict[str, Any], prompts: list) -> dict[str, Any]:
+    """One hash for all rendered prompts, checked against the spec's.
+
+    `[prompt] tokens_sha256` in the spec pins what the model receives: the
+    template, the model's chat template and its tokenizer together.
+    """
+    declared = spec["prompt"].get("tokens_sha256")
+    if not prompts or prompts[0] is None:
+        if declared:
+            raise ValueError(
+                f"the spec declares prompt.tokens_sha256, but {spec['engine']['name']} "
+                "cannot report the tokens it renders"
+            )
+        return {"items": len(prompts), "tokens_sha256": None}
+    combined = sha256_text("\n".join(prompt["tokens_sha256"] for prompt in prompts))
+    if declared and declared != combined:
+        raise ValueError(
+            f"the rendered prompts have tokens_sha256 {combined}, "
+            f"the spec declares {declared}"
+        )
+    return {
+        "items": len(prompts),
+        "tokens_sha256": combined,
+        "token_count": sum(prompt["token_count"] for prompt in prompts),
     }
 
 
 def run(spec_path: str | Path, out: str | Path, timeout: float = 600.0) -> Path:
     """Run the spec and return the directory the results are in."""
     prepared = prepare(spec_path)
-    spec, endpoint = prepared["spec"], prepared["endpoint"]
-    dataset_path = prepared["dataset_path"]
+    spec, endpoint, items = prepared["spec"], prepared["endpoint"], prepared["items"]
 
     scoring_table = spec.get("scoring", {})
     score = scoring.METHODS[scoring_table.get("method", "last_number")]
-    question_field = scoring_table.get("question_field", "question")
     answer_field = scoring_table.get("answer_field", "answer")
+    engine = spec["engine"]["name"]
+    served_name = spec["model"].get("served_name", spec["model"]["name"])
+
+    determinism = spec.get("determinism", {})
+    repeats = determinism.get("repeats", 1)
+    cold_start = determinism.get("cold_start", False)
+    # Requests in flight at once. The engine batches them together, so this
+    # is an input: above 1, an answer can depend on what else is in the batch.
+    concurrency = spec.get("batching", {}).get("concurrency", 1)
+    if cold_start and concurrency != 1:
+        raise ValueError("cold_start needs batching.concurrency = 1")
 
     name = spec.get("run", {}).get("name", "run")
     directory = Path(out) / f"{name}-{spec_hash(spec)[:12]}"
@@ -124,30 +175,48 @@ def run(spec_path: str | Path, out: str | Path, timeout: float = 600.0) -> Path:
     if not manifest_path.exists():
         manifest_path.write_text(json.dumps(prepared["manifest"], indent=2) + "\n")
 
-    items = load_items(dataset_path, spec["dataset"].get("items"))
-    repeats = spec.get("determinism", {}).get("repeats", 1)
+    # Set when a request fails, so that those still waiting are not sent.
+    stopped = threading.Event()
+
+    def ask(repeat: int, index: int) -> dict[str, Any]:
+        if stopped.is_set():
+            raise RuntimeError("the run stopped before this request was sent")
+        try:
+            return answer(repeat, index)
+        except BaseException:
+            stopped.set()
+            raise
+
+    def answer(repeat: int, index: int) -> dict[str, Any]:
+        if cold_start:
+            engines.unload(endpoint, engine, served_name)
+        body = prepared["bodies"][index]
+        raw = complete(endpoint, body, timeout)
+        choice = raw["choices"][0]
+        text = choice["message"].get("content") or ""
+        return {
+            "repeat": repeat,
+            "item": index,
+            "request_sha256": sha256_text(canonical_json(body)),
+            "prompt": prepared["prompts"][index],
+            "text": text,
+            "correct": score(text, items[index][answer_field]),
+            "finish_reason": choice.get("finish_reason"),
+            "raw": raw,
+        }
+
     responses_path = directory / "responses.jsonl"
     done = _done(responses_path)
-
-    with open(responses_path, "a", encoding="utf-8") as file:
+    with (
+        open(responses_path, "a", encoding="utf-8") as file,
+        ThreadPoolExecutor(max_workers=concurrency) as pool,
+    ):
         for repeat in range(repeats):
-            for index, item in enumerate(items):
-                if (repeat, index) in done:
-                    continue
-                messages = render_messages(spec["prompt"], item[question_field])
-                body = request_body(spec, messages)
-                raw = complete(endpoint, body, timeout)
-                choice = raw["choices"][0]
-                text = choice["message"].get("content") or ""
-                record = {
-                    "repeat": repeat,
-                    "item": index,
-                    "request_sha256": sha256_text(canonical_json(body)),
-                    "text": text,
-                    "correct": score(text, item[answer_field]),
-                    "finish_reason": choice.get("finish_reason"),
-                    "raw": raw,
-                }
-                file.write(json.dumps(record, ensure_ascii=False) + "\n")
+            todo = [i for i in range(len(items)) if (repeat, i) not in done]
+            # Each answer is stored as soon as it arrives, so with several
+            # requests in flight the file's order is the order of arrival.
+            futures = [pool.submit(ask, repeat, i) for i in todo]
+            for future in as_completed(futures):
+                file.write(json.dumps(future.result(), ensure_ascii=False) + "\n")
                 file.flush()
     return directory

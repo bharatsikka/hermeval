@@ -3,6 +3,7 @@
 import json
 import struct
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -13,6 +14,13 @@ class FakeEngine:
         self.requests = []
         # The weights file the engine says it loaded (/props, /api/show).
         self.model_path = None
+        self.loaded = False
+        self.unloads = 0
+        # To see how many requests are in flight at once.
+        self.delay = 0.0
+        self.lock = threading.Lock()
+        self.in_flight = 0
+        self.most_in_flight = 0
         # question text -> answer text; tests replace this.
         self.answer = lambda question, count: "The answer is 0"
         engine = self
@@ -32,6 +40,9 @@ class FakeEngine:
             def do_GET(self):
                 if self.path == "/props":
                     self._send({"model_path": engine.model_path})
+                elif self.path == "/api/ps":
+                    loaded = [{"name": "fake-model:latest"}] if engine.loaded else []
+                    self._send({"models": loaded})
                 else:
                     self._send({"data": [{"id": "fake-model"}]})
 
@@ -41,6 +52,30 @@ class FakeEngine:
                 if self.path == "/api/show":
                     self._send({"modelfile": f"# shown\nFROM {engine.model_path}\n"})
                     return
+                if self.path == "/apply-template":
+                    # A chat template: each message between markers.
+                    text = "".join(
+                        f"<{m['role']}>{m['content']}</{m['role']}>"
+                        for m in body["messages"]
+                    )
+                    self._send({"prompt": text + "<assistant>"})
+                    return
+                if self.path == "/tokenize":
+                    # A tokenizer: one token per character.
+                    self._send({"tokens": [ord(c) for c in body["content"]]})
+                    return
+                if self.path == "/api/generate":
+                    engine.unloads += 1
+                    engine.loaded = False
+                    self._send({"done": True})
+                    return
+                engine.loaded = True
+                with engine.lock:
+                    engine.in_flight += 1
+                    engine.most_in_flight = max(engine.most_in_flight, engine.in_flight)
+                time.sleep(engine.delay)
+                with engine.lock:
+                    engine.in_flight -= 1
                 engine.requests.append(body)
                 question = body["messages"][-1]["content"]
                 text = engine.answer(question, len(engine.requests))
@@ -89,6 +124,10 @@ def write_spec(tmp_path, engine):
         engine_name="fake",
         model_sha256="aa",
         model_weights_sha256="",
+        template="Question: {question}",
+        tokens_sha256="",
+        concurrency=1,
+        cold_start="false",
     ):
         path = tmp_path / f"{name}.toml"
         path.write_text(
@@ -116,7 +155,8 @@ sha256 = "{dataset_sha256}"
 
 [prompt]
 system = "Answer with a number."
-template = "Question: {{question}}"
+template = "{template}"
+tokens_sha256 = "{tokens_sha256}"
 
 [settings]
 temperature = 0.0
@@ -125,6 +165,10 @@ context_length = 4096
 
 [determinism]
 repeats = {repeats}
+cold_start = {cold_start}
+
+[batching]
+concurrency = {concurrency}
 """
         )
         return path

@@ -38,7 +38,7 @@ def main(arguments: list[str] | None = None) -> None:
         print(f"hermetic: {'yes' if record['hermetic'] else 'no'}")
         for name in record["unpinned"]:
             print(f"not pinned: {name}")
-        print(json.dumps(record["model"], indent=2))
+        print(json.dumps({k: record[k] for k in ("model", "prompts")}, indent=2))
     elif options.command == "weights":
         print(f"sha256          {sha256_file(options.file)}")
         if gguf.is_gguf(options.file):
