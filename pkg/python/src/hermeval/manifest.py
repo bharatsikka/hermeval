@@ -4,6 +4,7 @@ The spec says what was declared; the manifest records what was observed, so
 that two results can be compared input by input.
 """
 
+import functools
 import json
 import os
 import platform
@@ -96,11 +97,27 @@ def _get_json(url: str, body: dict | None = None) -> Any:
         return json.loads(response.read())
 
 
-def _hashes(path: str) -> dict[str, Any]:
+@functools.lru_cache(maxsize=32)
+def _hashes_of(path: str, signature: tuple) -> dict[str, Any]:
     hashes = {"path": path, "sha256": sha256_path(path), "weights_sha256": None}
     if Path(path).is_file() and gguf.is_gguf(path):
         hashes["weights_sha256"] = gguf.weights_hash(path)
     return hashes
+
+
+def _hashes(path: str) -> dict[str, Any]:
+    """A model's hashes. Hashing gigabytes takes a while, so the result is
+    kept for as long as no file's size or modification time changes."""
+    root = Path(path)
+    files = (
+        sorted(p for p in root.rglob("*") if p.is_file()) if root.is_dir() else [root]
+    )
+    signature = tuple(
+        (str(file), status.st_size, status.st_mtime_ns)
+        for file in files
+        for status in [file.stat()]
+    )
+    return dict(_hashes_of(path, signature))
 
 
 def served_model(endpoint: str, engine: str, served_name: str) -> dict[str, Any]:

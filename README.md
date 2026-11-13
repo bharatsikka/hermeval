@@ -86,6 +86,25 @@ pip install "git+https://github.com/bharatsikka/hermeval#subdirectory=pkg/python
 
 ## Run an evaluation
 
+There are two ways to describe an evaluation: in the browser, or by writing
+the spec file yourself. Both produce the same file.
+
+### In the browser
+
+```sh
+hermeval ui run.toml
+```
+
+The UI takes you through the engine, the model, the dataset, the prompt and
+the settings, shows what is still missing at each step, and fills in the
+hashes it observes. See [the UI guide](docs/ui.md) for a walk-through with
+screenshots.
+
+![The hermeval UI: the checklist](docs/images/ui-7-checklist-review.png)
+
+### By hand
+
+
 The steps below use llama.cpp; the other engines differ only in step 3.
 
 **1. Get a model and a dataset.** The model is a GGUF file (or, for vLLM and
@@ -279,6 +298,7 @@ git config core.hooksPath .githooks
 | `pkg/python/` | the `hermeval` Python package |
 | `engines/` | uv lock files for the engines Nix does not build (vLLM, SGLang) |
 | `tools/install-nix.sh` | installs Nix on a rented machine that is a container |
+| `docs/` | guides: [the UI](docs/ui.md) |
 | `experiments/` | experiments made with hermeval: specs, results, notes |
 | `flake.nix` | the package, the shell for running evaluations, the shell for development |
 

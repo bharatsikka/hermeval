@@ -10,6 +10,10 @@ license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = ["numpy", "scipy"]
 
+[project.optional-dependencies]
+# The browser UI (`hermeval ui`): Shiny for Python, MIT licence.
+ui = ["shiny>=1.5"]
+
 [project.scripts]
 hermeval = "hermeval.cli:main"
 

@@ -61,6 +61,14 @@ def rendered_prompt(endpoint: str, engine: str, body: dict) -> dict[str, Any] | 
     }
 
 
+def rendered_text(endpoint: str, engine: str, body: dict) -> str | None:
+    """The prompt as text after the chat template, where the engine can say."""
+    if engine != "llama.cpp":
+        return None
+    reply = call(f"{_base(endpoint)}/apply-template", {"messages": body["messages"]})
+    return reply["prompt"]
+
+
 def unload(endpoint: str, engine: str, served_name: str, wait: float = 60.0) -> None:
     """Unload the model, so the next request starts from nothing.
 

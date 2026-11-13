@@ -12,7 +12,24 @@
       forSystem = system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          python = pkgs.python312;
+          # Shiny (for `hermeval ui`) and two of its dependencies are built
+          # here without running their own test suites. Those suites need
+          # pyarrow, which nixpkgs marks broken on Intel Macs, and a long
+          # list of test-only packages (browsers, LLM clients) that would
+          # otherwise be built on every machine: nixpkgs' binary cache does
+          # not cover them for Python 3.12.
+          withoutTests = package: package.overridePythonAttrs (_: {
+            doCheck = false;
+            nativeCheckInputs = [ ];
+          });
+          python = pkgs.python312.override {
+            self = python;
+            packageOverrides = final: prev: {
+              shiny = withoutTests prev.shiny;
+              shinychat = withoutTests prev.shinychat;
+              narwhals = withoutTests prev.narwhals;
+            };
+          };
           hermeval = python.pkgs.buildPythonPackage {
             pname = "hermeval";
             version = "0.0.1";
@@ -20,7 +37,9 @@
             src = ./pkg/python;
             build-system = [ python.pkgs.hatchling ];
             dependencies = [ python.pkgs.numpy python.pkgs.scipy ];
-            nativeCheckInputs = [ python.pkgs.pytestCheckHook ];
+            # `pip install hermeval[ui]`: the browser UI.
+            optional-dependencies.ui = [ python.pkgs.shiny ];
+            nativeCheckInputs = [ python.pkgs.pytestCheckHook python.pkgs.shiny ];
             pythonImportsCheck = [ "hermeval" ];
             meta = {
               description = "Hermetic LLM evaluation: pinned engines, models, prompts and settings";
@@ -28,7 +47,7 @@
               mainProgram = "hermeval";
             };
           };
-          runPython = python.withPackages (_: [ hermeval ]);
+          runPython = python.withPackages (ps: [ hermeval ps.shiny ]);
           # vLLM and SGLang are installed by uv as Python wheels built for
           # ordinary Linux: they expect the C++ runtime and zlib, which
           # Nix's Python does not put on the library path.
@@ -36,7 +55,7 @@
         in {
           packages.default = hermeval;
 
-          # For running evaluations: the `hermeval` command, llama.cpp and
+          # For running evaluations: the `hermeval` command and its UI, llama.cpp and
           # Ollama at this flake's nixpkgs commit, and uv for the engines
           # Nix does not build (see engines/).
           devShells.default = pkgs.mkShell {
@@ -63,7 +82,7 @@
           # For working on hermeval: the package from source, pytest, ruff.
           devShells.dev = pkgs.mkShell {
             packages = [
-              (python.withPackages (ps: [ ps.numpy ps.scipy ps.pytest ]))
+              (python.withPackages (ps: [ ps.numpy ps.scipy ps.pytest ps.shiny ]))
               pkgs.ruff
             ];
             shellHook = ''

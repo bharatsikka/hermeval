@@ -1,0 +1,90 @@
+import tomllib
+
+import pytest
+
+from hermeval import preflight
+from hermeval.spec import dump_spec, load_spec, spec_hash
+from hermeval.ui import _logic as L
+
+
+def test_a_new_spec_is_complete_and_asks_for_repeatable_answers(tmp_path):
+    spec = L.read_or_new(tmp_path / "new.toml")
+    assert spec["engine"]["name"] == "llama.cpp"
+    assert spec["settings"]["cache_prompt"] is False
+    # The starting spec survives the form unchanged, apart from empty values.
+    saved = L.from_form(spec, L.to_form(spec))
+    assert "version" not in saved["engine"]
+    assert saved["settings"] == spec["settings"]
+    assert tomllib.loads(dump_spec(saved)) == saved
+
+
+def test_opening_and_saving_a_spec_keeps_its_hash(write_spec):
+    spec = load_spec(write_spec(model_weights_sha256="aa", dataset_sha256="bb"))
+    saved = L.from_form(spec, L.to_form(spec))
+    # Empty values go; nothing that is declared changes.
+    assert spec_hash(saved) == spec_hash(
+        {t: {k: v for k, v in c.items() if v != ""} for t, c in spec.items()}
+    )
+    assert saved["model"]["weights_sha256"] == "aa"
+
+
+def test_form_values_become_typed_spec_values(write_spec):
+    spec = load_spec(write_spec())
+    values = L.to_form(spec)
+    values.update(
+        {
+            "settings__temperature": 0,
+            "settings__max_tokens": 256.0,
+            "dataset__items": 50,
+            "batching__concurrency": 8,
+            "model__sha256": "  ",
+            "prompt__system": "",
+        }
+    )
+    saved = L.from_form(spec, values)
+    assert saved["settings"]["temperature"] == 0.0
+    assert saved["settings"]["max_tokens"] == 256
+    assert isinstance(saved["settings"]["max_tokens"], int)
+    assert saved["dataset"]["items"] == 50
+    assert saved["batching"]["concurrency"] == 8
+    assert "sha256" not in saved["model"] and "system" not in saved["prompt"]
+
+
+def test_engine_specific_settings(write_spec):
+    spec = load_spec(write_spec(engine_name="llama.cpp"))
+    values = L.to_form(spec)
+    values["settings__cache_prompt"] = False
+    assert L.from_form(spec, values)["settings"]["cache_prompt"] is False
+    # The llama.cpp setting does not follow the spec to another engine.
+    values["engine__name"] = "ollama"
+    values["determinism__cold_start"] = True
+    saved = L.from_form(spec, values)
+    assert "cache_prompt" not in saved["settings"]
+    assert saved["determinism"]["cold_start"] is True
+
+
+def test_fill_in_suggested_values(engine, write_spec, tmp_path):
+    path = write_spec(engine_name="llama.cpp", model_sha256="")
+    checks = preflight.preflight(path)
+    spec, count = L.apply_fixes(load_spec(path), checks)
+    assert count >= 2
+    assert len(spec["dataset"]["sha256"]) == 64
+    assert spec["settings"]["cache_prompt"] is False
+    assert len(spec["prompt"]["tokens_sha256"]) == 64
+
+
+def test_preview_items(tmp_path):
+    path = tmp_path / "data.jsonl"
+    path.write_text('{"question": "a"}\n\n{"question": "b"}\n[1]\n{"question": "c"}\n')
+    assert [item["question"] for item in L.preview_items(path, 2)] == ["a", "b"]
+    assert L.preview_items(tmp_path / "none.jsonl") == []
+
+
+def test_the_app_builds(tmp_path):
+    pytest.importorskip("shiny")
+    from hermeval.ui import make_app
+
+    app = make_app(tmp_path / "new.toml")
+    assert type(app).__name__ == "App"
+    # Building the app does not create the file; saving does.
+    assert not (tmp_path / "new.toml").exists()

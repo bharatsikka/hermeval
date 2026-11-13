@@ -22,7 +22,7 @@ def test_check_as_json(write_spec, engine, capsys):
     main(["check", str(write_spec()), "--json"])
     result = json.loads(capsys.readouterr().out)
     assert result["blocked"] is False and result["hermetic"] is False
-    assert {"name", "status", "message", "fix"} == set(result["checks"][0])
+    assert {"name", "status", "message", "fix", "apply"} == set(result["checks"][0])
 
 
 def test_run_with_a_wrong_hash_is_one_line(write_spec, engine, tmp_path):

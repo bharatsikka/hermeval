@@ -1,0 +1,183 @@
+"""What the UI does to a spec, without Shiny: fields, defaults, fixes."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+from hermeval.spec import load_spec
+
+ENGINES = {
+    # name: (label, default endpoint)
+    "llama.cpp": ("llama.cpp", "http://127.0.0.1:8080/v1"),
+    "ollama": ("Ollama", "http://127.0.0.1:11434/v1"),
+    "vllm": ("vLLM", "http://127.0.0.1:8000/v1"),
+    "sglang": ("SGLang", "http://127.0.0.1:30000/v1"),
+}
+
+# Every field the UI edits: (table, key, kind). Kinds: text, area, int,
+# float, bool, select. A field left empty is left out of the spec.
+FIELDS = [
+    ("run", "name", "text"),
+    ("local", "endpoint", "text"),
+    ("local", "dataset_path", "text"),
+    ("local", "model_path", "text"),
+    ("engine", "name", "select"),
+    ("engine", "version", "text"),
+    ("engine", "flags", "text"),
+    ("model", "name", "text"),
+    ("model", "served_name", "text"),
+    ("model", "format", "select"),
+    ("model", "quantisation", "text"),
+    ("model", "weights_sha256", "text"),
+    ("model", "sha256", "text"),
+    ("dataset", "name", "text"),
+    ("dataset", "items", "int"),
+    ("dataset", "sha256", "text"),
+    ("prompt", "system", "area"),
+    ("prompt", "template", "area"),
+    ("prompt", "tokens_sha256", "text"),
+    ("settings", "temperature", "float"),
+    ("settings", "seed", "int"),
+    ("settings", "top_p", "float"),
+    ("settings", "max_tokens", "int"),
+    ("settings", "context_length", "int"),
+    ("settings", "cache_prompt", "bool"),
+    ("scoring", "question_field", "text"),
+    ("scoring", "answer_field", "text"),
+    ("determinism", "repeats", "int"),
+    ("determinism", "cold_start", "bool"),
+    ("batching", "concurrency", "int"),
+]
+
+# The fields that have an input in the form (`served_name` is edited in the
+# file only: the form's model name is the name the engine serves).
+FORM_FIELDS = [f for f in FIELDS if (f[0], f[1]) != ("model", "served_name")]
+
+# What a field means when the spec does not have it. Such a value is not
+# written unless the spec already had the key, so opening a spec and saving
+# it unchanged leaves its hash alone.
+DEFAULTS = {
+    ("batching", "concurrency"): 1,
+    ("determinism", "repeats"): 1,
+    ("determinism", "cold_start"): False,
+    ("settings", "cache_prompt"): True,
+    ("dataset", "items"): 0,
+    ("model", "format"): "gguf",
+}
+
+# The order of tables in a saved file.
+TABLES = ["run", "local", "engine", "model", "dataset", "prompt", "settings",
+          "scoring", "determinism", "batching"]  # fmt: skip
+
+NEW_SPEC: dict[str, dict[str, Any]] = {
+    "run": {"name": "my-run"},
+    "local": {"endpoint": ENGINES["llama.cpp"][1], "dataset_path": "questions.jsonl"},
+    "engine": {"name": "llama.cpp", "version": "", "flags": "-c 4096 -np 1"},
+    "model": {"name": "my-model", "format": "gguf"},
+    "dataset": {"name": "my-questions"},
+    "prompt": {
+        "system": "Solve the problem. End with the final number alone on the last line.",
+        "template": "{question}",
+    },
+    "settings": {
+        "temperature": 0.0,
+        "seed": 0,
+        "max_tokens": 512,
+        "cache_prompt": False,
+    },
+    "determinism": {"repeats": 3},
+}
+
+
+def field_id(table: str, key: str) -> str:
+    return f"{table}__{key}"
+
+
+def read_or_new(path: str | Path) -> dict[str, Any]:
+    """The spec at `path`, or a starting spec when there is no file yet."""
+    path = Path(path)
+    if not path.exists():
+        return json.loads(json.dumps(NEW_SPEC))
+    try:
+        return load_spec(path)
+    except ValueError:
+        # A file with tables missing: edit what is there.
+        import tomllib
+
+        with open(path, "rb") as file:
+            return tomllib.load(file)
+
+
+def to_form(spec: dict[str, Any]) -> dict[str, Any]:
+    """The form's values for a spec, by field id."""
+    values = {}
+    for table, key, kind in FORM_FIELDS:
+        value = spec.get(table, {}).get(key, DEFAULTS.get((table, key)))
+        if value is None and kind in ("text", "area", "select"):
+            value = ""
+        values[field_id(table, key)] = value
+    return values
+
+
+def from_form(base: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
+    """The spec after the form's `values` (by field id) are put into `base`.
+
+    Keys the form does not know are kept. An empty text or number removes
+    its key, and so does a value that only repeats the default when the
+    spec did not have the key. `cache_prompt` is for llama.cpp only.
+    """
+    spec = {table: dict(content) for table, content in base.items()}
+    engine = values.get(field_id("engine", "name"), "")
+    for table, key, kind in FORM_FIELDS:
+        if field_id(table, key) not in values:
+            continue
+        value = values[field_id(table, key)]
+        if isinstance(value, str):
+            value = value.strip()
+        keep = value not in (None, "")
+        if keep and kind == "int":
+            value = int(value)
+        if keep and kind == "float":
+            value = float(value)
+        if keep and kind == "bool":
+            value = bool(value)
+        had = key in base.get(table, {})
+        if keep and not had and value == DEFAULTS.get((table, key), object()):
+            keep = False
+        if (table, key) == ("settings", "cache_prompt") and engine != "llama.cpp":
+            keep = False
+        if (table, key) == ("dataset", "items") and not value:
+            keep = False
+        if keep:
+            spec.setdefault(table, {})[key] = value
+        else:
+            spec.get(table, {}).pop(key, None)
+    ordered = {table: spec[table] for table in TABLES if spec.get(table)}
+    ordered.update({t: c for t, c in spec.items() if t not in ordered and c})
+    return ordered
+
+
+def apply_fixes(spec: dict[str, Any], checks: list) -> tuple[dict[str, Any], int]:
+    """The spec with every check's suggested values set; and how many."""
+    spec = {table: dict(content) for table, content in spec.items()}
+    count = 0
+    for check in checks:
+        for table, key, value in check.apply:
+            spec.setdefault(table, {})[key] = value
+            count += 1
+    return spec, count
+
+
+def preview_items(path: Path, count: int = 3) -> list[dict[str, Any]]:
+    """The first items of a JSON Lines file; empty when it cannot be read."""
+    items = []
+    try:
+        with open(path, encoding="utf-8") as file:
+            for line in file:
+                if line.strip():
+                    items.append(json.loads(line))
+                if len(items) == count:
+                    break
+    except (OSError, ValueError):
+        return []
+    return [item for item in items if isinstance(item, dict)]

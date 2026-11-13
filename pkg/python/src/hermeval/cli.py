@@ -1,4 +1,4 @@
-"""Command line: `hermeval run|check|report|hash|weights`."""
+"""Command line: `hermeval run|check|ui|report|hash|weights`."""
 
 import argparse
 import json
@@ -34,6 +34,13 @@ def _main(arguments: list[str] | None = None) -> None:
     check.add_argument("spec")
     check.add_argument("--json", action="store_true", help="the checklist as JSON")
 
+    browser = commands.add_parser("ui", help="build and check a spec in the browser")
+    browser.add_argument("spec", help="the spec file to edit; created if missing")
+    browser.add_argument("--port", type=int, default=8765)
+    browser.add_argument(
+        "--no-browser", action="store_true", help="do not open a browser window"
+    )
+
     weights = commands.add_parser("weights", help="print a model file's hashes")
     weights.add_argument("file")
 
@@ -59,6 +66,21 @@ def _main(arguments: list[str] | None = None) -> None:
             print(preflight.as_text(checks))
         if preflight.blocked(checks):
             sys.exit(1)
+    elif options.command == "ui":
+        from hermeval.ui import make_app
+
+        try:
+            import shiny
+        except ImportError:
+            sys.exit(
+                "hermeval: the UI needs Shiny for Python: pip install 'hermeval[ui]'"
+            )
+        print(f"hermeval UI for {options.spec}: http://127.0.0.1:{options.port}")
+        shiny.run_app(
+            make_app(options.spec),
+            port=options.port,
+            launch_browser=not options.no_browser,
+        )
     elif options.command == "weights":
         print(f"sha256          {sha256_file(options.file)}")
         if gguf.is_gguf(options.file):
