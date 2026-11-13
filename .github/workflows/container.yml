@@ -10,6 +10,10 @@ jobs:
     runs-on: ubuntu-latest
     container: ubuntu:22.04
     timeout-minutes: 45
+    # As on a rented machine. (GitHub sets HOME to a directory root does not
+    # own, which Nix refuses to use.)
+    env:
+      HOME: /root
     steps:
       - run: apt-get update -qq && apt-get install -y -qq git ca-certificates curl xz-utils
       - uses: actions/checkout@v4
