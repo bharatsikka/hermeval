@@ -8,7 +8,10 @@ version = "0.0.1"
 description = "Hermetic LLM evaluation: pinned engines, models, prompts and settings"
 license = "Apache-2.0"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["numpy", "scipy"]
+
+[project.scripts]
+hermetic-eval = "hermetic_eval.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/hermetic_eval"]

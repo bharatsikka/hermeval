@@ -29,3 +29,4 @@ interval's width, build the tool and write the paper. If not, park it.
 
 - `specs/`: one TOML file per configuration (`example.toml` shows the format)
 - `results/`: raw responses and the environment manifest of each run, as JSON
+- `fetch-dataset.sh`: downloads the GSM8K test set into `data/` (not committed) and prints its hash

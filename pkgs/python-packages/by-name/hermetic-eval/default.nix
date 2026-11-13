@@ -3,6 +3,8 @@
   lib,
   buildPythonPackage,
   hatchling,
+  numpy,
+  scipy,
   pytestCheckHook,
 }:
 buildPythonPackage {
@@ -12,6 +14,10 @@ buildPythonPackage {
   src = ../../../../pkg/python;
 
   build-system = [ hatchling ];
+  dependencies = [
+    numpy
+    scipy
+  ];
 
   nativeCheckInputs = [ pytestCheckHook ];
   pythonImportsCheck = [ "hermetic_eval" ];
@@ -19,5 +25,6 @@ buildPythonPackage {
   meta = {
     description = "Hermetic LLM evaluation: pinned engines, models, prompts and settings";
     license = lib.licenses.asl20;
+    mainProgram = "hermetic-eval";
   };
 }

@@ -12,7 +12,11 @@ from pathlib import Path
 from typing import Any
 
 # Tables every spec must have.
-REQUIRED_TABLES = ("engine", "model", "dataset", "settings")
+REQUIRED_TABLES = ("engine", "model", "dataset", "prompt", "settings")
+
+# Tables that do not take part in the spec hash: `run` only labels a run, and
+# `local` says where things are on this machine (paths, the endpoint's port).
+UNHASHED_TABLES = ("run", "local")
 
 # Content hashes that must be filled in before a run counts as hermetic.
 HASH_FIELDS = (("model", "sha256"), ("dataset", "sha256"))
@@ -28,17 +32,31 @@ def load_spec(path: str | Path) -> dict[str, Any]:
     return spec
 
 
+def canonical_json(value: Any) -> str:
+    """JSON with sorted keys and no spacing: one text per value."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def sha256_file(path: str | Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as file:
+        while chunk := file.read(1 << 20):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def spec_hash(spec: dict[str, Any]) -> str:
     """SHA-256 of the spec's canonical JSON form.
 
-    Key order and file formatting do not change the hash; any value does.
-    The `run` table (name, notes) only labels a run, so it is left out.
+    Key order and file formatting do not change the hash; any declared value
+    does. The `run` and `local` tables are left out.
     """
-    declared = {key: value for key, value in spec.items() if key != "run"}
-    canonical = json.dumps(
-        declared, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    )
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    declared = {k: v for k, v in spec.items() if k not in UNHASHED_TABLES}
+    return sha256_text(canonical_json(declared))
 
 
 def unpinned(spec: dict[str, Any]) -> list[str]:

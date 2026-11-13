@@ -1,33 +1,49 @@
 # One configuration of the feasibility experiment. Copy this file and change
-# one axis at a time. Empty sha256 values mean "not pinned yet"; the runner
-# will refuse to call such a run hermetic.
+# one axis at a time. Empty sha256 values mean "not pinned yet": the run
+# works, but its manifest says `hermetic: false`.
 
+# A label only; not part of the spec hash.
 [run]
 name = "example-llamacpp-q4"
+
+# Where things are on this machine; not part of the spec hash. Paths are
+# relative to this file.
+[local]
+endpoint = "http://127.0.0.1:8080/v1"
+dataset_path = "../data/gsm8k-test.jsonl"
+# model_path = "../models/model.gguf"   # set it to have the file's hash checked
 
 [engine]
 name = "llama.cpp"
 version = "9190"
-endpoint = "http://127.0.0.1:8080/v1"
 
 [model]
 name = "to-be-chosen"      # a small open model available as GGUF and MLX
 format = "gguf"
 quantisation = "Q4_K_M"
 sha256 = ""
+# served_name = "..."      # the name the engine knows it by, if different
 
 [dataset]
 name = "gsm8k"
 split = "test"
-items = 500
+items = 500                # the first 500, in file order
 sha256 = ""
 
+[prompt]
+system = "Solve the problem step by step. End with the final number alone on the last line."
+template = "{question}"
+
+# Sent with every request, except context_length (set when the engine starts).
 [settings]
 temperature = 0.0
 seed = 0
 top_p = 1.0
-context_length = 4096
 max_tokens = 512
+context_length = 4096
+
+[scoring]
+method = "last_number"     # the last number in the answer equals the reference
 
 [determinism]
 required = true

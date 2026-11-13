@@ -10,3 +10,6 @@ __pycache__/
 # model weights are fetched by hash, never committed
 *.gguf
 *.safetensors
+# datasets and weights are fetched by hash, never committed
+experiments/*/data/
+experiments/*/models/

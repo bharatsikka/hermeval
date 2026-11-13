@@ -6,7 +6,4 @@
   # Statistics: bootstrap confidence intervals, paired tests
   "numpy"
   "scipy"
-
-  # HTTP client for the engines' OpenAI-compatible endpoints
-  "httpx"
 ]
