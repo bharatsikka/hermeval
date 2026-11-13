@@ -1,29 +1,21 @@
 # Feasibility experiment
 
-Question: how far does an evaluation score move when only the environment
-changes, compared with the score's own confidence interval?
+The first experiment with hermeval. It began as a question, "how far does
+an evaluation score move when only the environment changes, compared with
+the score's own confidence interval?", with a rule fixed in advance: if the
+movement exceeds the interval's width, build the tool; if not, park it.
 
-## Design
+Published work has since answered that question: environment-only changes
+do move scores by more than the intervals (references 1 to 3 in the
+[README](../../README.md#references)). So the rule is met without these
+runs, and the experiment's purpose has changed. It now shows that hermeval
+does its job on real engines:
 
-One small open model, one public auto-scored dataset of about 500 items,
-and one axis varied at a time:
-
-| Axis | Values |
-|---|---|
-| Engine | Ollama, llama.cpp, vllm-metal, vLLM with CUDA |
-| Quantisation | q4, q8, fp16 |
-| Hardware | Mac, two NVIDIA GPU types |
-| Determinism | 10 repeats: vLLM batch-invariant on and off, Ollama |
-
-## Output
-
-One table: score with a bootstrap 95% confidence interval per configuration,
-and the share of answers that changed across repeats.
-
-## Decision rule (fixed before running)
-
-If environment-only changes move the score by more than the confidence
-interval's width, build the tool and write the paper. If not, park it.
+- it notices when the weights or the rendered prompt differ from what the
+  spec declares;
+- it reports differences with intervals, for an axis the published studies
+  leave out (quantisation);
+- it checks what the engines' deterministic modes achieve.
 
 ## Layout
 

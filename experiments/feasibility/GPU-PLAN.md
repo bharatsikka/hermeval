@@ -1,7 +1,9 @@
 # GPU runs: plan and runbook
 
-The feasibility experiment on rented NVIDIA GPUs. The specs are in
-`specs/gpu/` (written by `make-gpu-specs.py`).
+Runs on a rented NVIDIA GPU that show hermeval working on real engines (see
+the [experiment's README](README.md) for why this is no longer a test of
+whether the effect exists). The specs are in `specs/gpu/` (written by
+`make-gpu-specs.py`).
 
 ## Model and dataset
 
@@ -19,36 +21,47 @@ together there.
 
 ## Runs
 
-| # | Run | Changes from the baseline | Repeats | In flight |
+The core six, on one GPU:
+
+| # | Run | Shows | Repeats | In flight |
 |---|---|---|---|---|
 | 01 | llama.cpp, fp16 | the baseline | 3 | 1 |
-| 02 | llama.cpp, q8 | quantisation | 1 | 1 |
-| 03 | llama.cpp, q4 | quantisation | 1 | 1 |
-| 04 | llama.cpp, fp16, batch of 8 | batching | 3 | 8 |
-| 05 | Ollama, fp16, cold start | engine | 1 | 1 |
-| 06 | vLLM, bf16 | engine and format | 3 | 1 |
-| 07 | vLLM, bf16, batch of 32 | batching | 10 | 32 |
-| 08 | vLLM, bf16, batch of 32, batch-invariant | determinism mode | 10 | 32 |
-| 09 | SGLang, bf16 | engine and format | 1 | 1 |
-| 10 | SGLang, bf16, batch of 32 | batching | 10 | 32 |
-| 11 | SGLang, bf16, batch of 32, deterministic | determinism mode | 10 | 32 |
+| 02 | llama.cpp, q8 | quantisation, with intervals | 1 | 1 |
+| 03 | llama.cpp, q4 | quantisation, with intervals | 1 | 1 |
+| 06 | vLLM, bf16 | another engine and weight format; the weights and prompt-token checks | 3 | 1 |
+| 07 | vLLM, bf16, batch of 32 | batching without the deterministic mode | 10 | 32 |
+| 08 | vLLM, bf16, batch of 32, batch-invariant | what the deterministic mode achieves | 10 | 32 |
 
-All eleven run on the first GPU type. On the second, runs 01, 06, 07 and 08
-are repeated with the same specs (so the same spec hashes) into a different
-results directory: only the hardware differs.
+Two deliberate mismatches are also tried, each expected to be refused
+before any question is sent: a spec declaring the wrong weights hash, and
+one declaring the wrong prompt-token hash.
+
+Optional, if time allows; their specs exist:
+
+| # | Run | Shows |
+|---|---|---|
+| 04 | llama.cpp, fp16, batch of 8 | batching in llama.cpp |
+| 05 | Ollama, fp16, cold start | a third engine on the same GGUF weights |
+| 09 | SGLang, bf16 | a fourth engine |
+| 10, 11 | SGLang, batch of 32, deterministic mode off and on | a second deterministic mode |
+
+Repeating runs 01, 06, 07 and 08 on a second GPU type, with the same specs
+into a different results directory, would show a hardware-only difference.
+That is also optional: published work covers it (reference 2).
 
 ## Machines
 
-Two GPU types of different generations, 24 GB each: an RTX A5000 and an
-RTX 4090. Prices seen on 2026-11-13, to be confirmed in the console: A5000
-about $0.16 to $0.27 an hour, RTX 4090 about $0.34 to $0.89 an hour.
+One RTX A5000 (24 GB) for the core runs. Price seen on 2026-11-13, to be
+confirmed in the console: about $0.16 to $0.27 an hour. A second type, such
+as an RTX 4090 (about $0.34 to $0.89 an hour), only for the optional
+hardware comparison.
 
 Each machine needs about 40 GB of disk (the Nix store, two engine installs
 of several GB each, 10 GB of weights) and SSH access with the public key in
 `~/.ssh/hermeval_gpu.pub`.
 
-Estimate, not measured: 5 to 8 hours on the first machine and 2 on the
-second, so under $10 including disk.
+Estimate, not measured: 3 to 5 hours for the core runs, so a few dollars
+including disk.
 
 ## On each machine
 
@@ -118,8 +131,3 @@ directory is copied back to the Mac and committed.
   available in the locked versions (0.33.0 and 0.5.23) on these GPUs.
 - Whether the Nix-pinned Python finds the machine's NVIDIA driver libraries
   (the shells add `/usr/lib/x86_64-linux-gnu` to the library path for this).
-
-## Decision rule (unchanged)
-
-If environment-only changes move the score by more than the baseline's 95%
-interval width, build the tool and write the paper. If not, park it.

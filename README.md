@@ -6,9 +6,38 @@ and pinned, as in a Nix build. That covers the model weights (by content
 hash, with format and quantisation), the inference engine and its version,
 the dataset, the sampling settings, the rendered prompt, and a record of the hardware.
 
-Status: the runner and the analysis work and are tested against a fake
-engine; no real model has been run yet. The first goal is the feasibility
-experiment in [experiments/feasibility](experiments/feasibility/README.md).
+## Why
+
+Recent studies show that the inference stack alone changes benchmark scores.
+With weights, decoding settings and hardware held fixed, the choice of
+inference engine shifted scores by up to 16.6 points [1]; batch size, GPU
+count and GPU type change answers under greedy decoding [2]; and a large
+share of the variability a practitioner sees comes from the backend and its
+defaults [3]. The causes they identify include prefix caching, CUDA graphs,
+engine-specific kernels and defaults, and tokens an engine adds to the
+prompt.
+
+Those papers recommend reporting the engine, its version, precision,
+hardware, decoding and template handling, releasing pinned environments, and
+keeping per-sample outputs [1, 3]. hermeval is a tool for doing that: it
+does not measure the effect again, it makes each of those inputs declared,
+pinned and checked.
+
+| Recommended in [1, 3] | In hermeval |
+|---|---|
+| Report engine, version, precision, hardware, decoding | The spec declares them; the manifest records what was observed |
+| Release pinned environments | A Nix bundle at one nixpkgs commit; hash-locked installs for vLLM and SGLang; the bundle's commit in every manifest |
+| Say how templates are handled | The rendered prompt is hashed as tokens and can be pinned in the spec |
+| Same weights across engines | The weights the engine loaded are hashed, in a way that holds across engines' file layouts |
+| Publish per-sample outputs for paired tests | Every raw response is stored; the report gives paired comparisons |
+| Separate repeat variance from differences between setups | Repeats per spec; answers changed across repeats are reported |
+| Control caching and batching | `cache_prompt`, `cold_start` and `batching.concurrency` are spec inputs |
+
+Status: the runner, the checks and the report work, and have been run on
+llama.cpp and Ollama on a CPU. vLLM and SGLang are supported and tested
+against a fake engine, but have not yet been run on a GPU. A paper is on
+hold until the tool is proven; see
+[experiments/feasibility](experiments/feasibility/README.md).
 
 ## Use
 
@@ -103,6 +132,31 @@ ruff check .
 | `engines/` | uv lock files for the engines Nix does not build (vLLM, SGLang) |
 | `tools/install-nix.sh` | installs Nix on a rented machine that is a container |
 | `flake.nix` | builds and tests the package; a shell for working on it |
+
+## References
+
+1. D. Pape, J. Evertz, L. Schönherr. "The Silent Hyperparameter: Quantifying
+   the Impact of Inference Backends on LLM Reproducibility." arXiv:2605.19537,
+   2026.
+2. Yuan et al. "Understanding and Mitigating Numerical Sources of
+   Nondeterminism in LLM Inference." arXiv:2506.09501, 2025.
+3. S. Masoudian, P. Shafaei, M. Swain, M. Schedl. "What We Observe as LLM
+   Behavior Can Be a Side-effect of Inference Backend." arXiv:2608.04714,
+   2026.
+4. L. Cooper, S. Jeong, H. Jeon, J. Young, H. Kim. "Accelerating the
+   Mitigation of LLM Inference Nondeterminism Across GPU Architectures."
+   arXiv:2609.25624, 2026.
+5. "LLM-42: Enabling Determinism in LLM Inference with Verified
+   Speculation." arXiv:2601.17768, 2026.
+6. Thinking Machines Lab. "Defeating Nondeterminism in LLM Inference." 2025.
+7. vLLM documentation, "Batch invariance"
+   (https://docs.vllm.ai/en/stable/features/batch_invariance/).
+8. "Towards Deterministic Inference in SGLang and Reproducible RL Training."
+   LMSYS blog, 2025
+   (https://www.lmsys.org/blog/2025-09-22-sglang-deterministic).
+
+hermeval uses the deterministic modes of [7] and [8] and checks what they
+achieve; it does not implement deterministic kernels [4, 5, 6].
 
 ## Licence
 
