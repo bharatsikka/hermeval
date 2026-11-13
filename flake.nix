@@ -12,21 +12,23 @@
       forSystem = system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          # Shiny (for `hermeval ui`) and two of its dependencies have test
-          # suites that need pyarrow, which nixpkgs marks broken on Intel
-          # Macs; the packages themselves work. Skip those tests there.
+          # Shiny (for `hermeval ui`) and two of its dependencies are built
+          # here without running their own test suites. Those suites need
+          # pyarrow, which nixpkgs marks broken on Intel Macs, and a long
+          # list of test-only packages (browsers, LLM clients) that would
+          # otherwise be built on every machine: nixpkgs' binary cache does
+          # not cover them for Python 3.12.
           withoutTests = package: package.overridePythonAttrs (_: {
             doCheck = false;
             nativeCheckInputs = [ ];
           });
           python = pkgs.python312.override {
             self = python;
-            packageOverrides = final: prev:
-              pkgs.lib.optionalAttrs (system == "x86_64-darwin") {
-                shiny = withoutTests prev.shiny;
-                shinychat = withoutTests prev.shinychat;
-                narwhals = withoutTests prev.narwhals;
-              };
+            packageOverrides = final: prev: {
+              shiny = withoutTests prev.shiny;
+              shinychat = withoutTests prev.shinychat;
+              narwhals = withoutTests prev.narwhals;
+            };
           };
           hermeval = python.pkgs.buildPythonPackage {
             pname = "hermeval";
