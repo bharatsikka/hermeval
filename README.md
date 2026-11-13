@@ -43,21 +43,45 @@ pinned and checked.
 
 ## Install
 
-With [Nix](https://nixos.org/download/), from a clone of this repository:
+With [Nix](https://nixos.org/download/), nothing needs installing. This
+opens a shell with the `hermeval` command, llama.cpp (`llama-server`),
+Ollama and uv, all fixed by this repository's `flake.lock`:
 
 ```sh
-nix develop
+nix develop github:bharatsikka/hermeval
 ```
 
-That shell has the `hermeval` command, llama.cpp (`llama-server`), Ollama
-and uv, all fixed by `flake.lock`. Runs made in it record the repository's
-commit, which identifies the whole environment.
-
-Without Nix (Python 3.12 or later), install hermeval alone and bring your
-own engine:
+Runs made in that shell record the repository's commit, which identifies
+the whole environment. To use an exact version, name its commit or tag:
 
 ```sh
-pip install ./pkg/python
+nix develop github:bharatsikka/hermeval/<commit>
+```
+
+For the `hermeval` command alone, to use with an engine you already have:
+
+```sh
+nix shell github:bharatsikka/hermeval
+```
+
+In your own flake, add hermeval as an input and take the package from it:
+
+```nix
+{
+  inputs.hermeval.url = "github:bharatsikka/hermeval";
+
+  outputs = { self, nixpkgs, hermeval }: {
+    # hermeval.packages.<system>.default is the package and the command;
+    # hermeval.devShells.<system>.default is the shell with the engines.
+  };
+}
+```
+
+Without Nix (Python 3.12 or later), install hermeval alone with pip and
+bring your own engine:
+
+```sh
+pip install "git+https://github.com/bharatsikka/hermeval#subdirectory=pkg/python"
 ```
 
 ## Run an evaluation
@@ -172,11 +196,14 @@ the first on the same questions (difference, its interval, McNemar's test).
 | vLLM | `vllm` | start it with `VLLM_BATCH_INVARIANT=1` | load the model from a local directory and pin it with `model.sha256`; reports rendered tokens |
 | SGLang | `sglang` | start it with `--enable-deterministic-inference` | load the model from a local directory; cannot report rendered tokens |
 
-vLLM and SGLang are not built by Nix. From the Nix shell on a Linux machine
-with an NVIDIA GPU, uv installs them from lock files that fix the version
-and hash of every package (vLLM 0.33.0, SGLang 0.5.23):
+vLLM and SGLang are not built by Nix. On a Linux machine with an NVIDIA
+GPU, uv installs them from lock files in this repository that fix the
+version and hash of every package (vLLM 0.33.0, SGLang 0.5.23):
 
 ```sh
+git clone https://github.com/bharatsikka/hermeval
+cd hermeval
+nix develop
 cd engines/vllm
 uv sync --locked
 ```
@@ -203,6 +230,8 @@ hashes are declared and the weights the engine loaded match.
 ## Develop
 
 ```sh
+git clone https://github.com/bharatsikka/hermeval
+cd hermeval
 nix develop .#dev
 ```
 
