@@ -10,7 +10,7 @@ import json
 import os
 import tomllib
 import urllib.error
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -34,8 +34,10 @@ class Check:
     status: str  # "ok", "warning" or "blocked"
     message: str
     fix: str = ""
+    # Values that carry out the fix: (table, key, value) to set in the spec.
+    apply: list[tuple[str, str, Any]] = field(default_factory=list)
 
-    def as_dict(self) -> dict[str, str]:
+    def as_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -104,6 +106,7 @@ def _dataset(spec, spec_path, add) -> None:
             WARNING,
             "the dataset is not pinned",
             f'Add to [dataset]: sha256 = "{observed}"',
+            [("dataset", "sha256", observed)],
         )
     elif declared != observed:
         add(
@@ -194,6 +197,7 @@ def _weights(spec, add) -> None:
             WARNING,
             "the weights are not pinned",
             f'Add to [model]: {field} = "{observed}"',
+            [("model", field, observed)],
         )
     elif manifest.model_verified(model, served):
         add("weights", OK, "the engine loaded the declared weights")
@@ -247,6 +251,7 @@ def _prompts(spec, spec_path, add) -> None:
             WARNING,
             f"{len(rendered)} prompts render to {tokens} tokens; not pinned",
             f'Add to [prompt]: tokens_sha256 = "{observed}"',
+            [("prompt", "tokens_sha256", observed)],
         )
     elif declared != observed:
         add(
@@ -296,6 +301,7 @@ def _repeatability(spec, add) -> None:
             (
                 "llama.cpp reuses work between requests",
                 "Add to [settings]: cache_prompt = false",
+                [("settings", "cache_prompt", False)],
             )
         )
     if name == "ollama" and not determinism.get("cold_start"):
@@ -303,6 +309,7 @@ def _repeatability(spec, add) -> None:
             (
                 "Ollama reuses work between requests",
                 "Add to [determinism]: cold_start = true",
+                [("determinism", "cold_start", True)],
             )
         )
     if name == "vllm" and concurrency > 1 and "VLLM_BATCH_INVARIANT=1" not in flags:
@@ -325,8 +332,8 @@ def _repeatability(spec, add) -> None:
         )
     if not problems:
         add("repeatability", OK, "the settings ask for repeatable answers")
-    for message, fix in problems:
-        add("repeatability", WARNING, message, fix)
+    for message, fix, *apply in problems:
+        add("repeatability", WARNING, message, fix, *apply)
 
 
 def _environment(add) -> None:
