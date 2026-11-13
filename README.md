@@ -2,9 +2,17 @@
 
 Hermetic LLM evaluation. An evaluation run (fixed questions, model answers, a
 score) should be hermetic: every input that can change the score is declared
-and pinned, as in a Nix build. That covers the model weights (by content
-hash, with format and quantisation), the inference engine and its version,
-the dataset, the sampling settings, the rendered prompt, and a record of the hardware.
+and pinned, as in a Nix build. That covers the model weights, the inference
+engine and its version, the dataset, the sampling settings, the prompt as the
+model receives it, and a record of the hardware.
+
+hermeval runs a question set against any engine with an OpenAI-compatible
+endpoint (llama.cpp, Ollama, vLLM, SGLang), checks that what the engine
+loaded is what you declared, stores every answer, and compares runs with
+confidence intervals.
+
+Status: early. It has been run on llama.cpp and Ollama on a CPU; vLLM and
+SGLang are supported but not yet run on a GPU.
 
 ## Why
 
@@ -26,70 +34,156 @@ pinned and checked.
 | Recommended in [1, 3] | In hermeval |
 |---|---|
 | Report engine, version, precision, hardware, decoding | The spec declares them; the manifest records what was observed |
-| Release pinned environments | A Nix bundle at one nixpkgs commit; hash-locked installs for vLLM and SGLang; the bundle's commit in every manifest |
+| Release pinned environments | A Nix shell at one nixpkgs commit; hash-locked installs for vLLM and SGLang; the commit in every manifest |
 | Say how templates are handled | The rendered prompt is hashed as tokens and can be pinned in the spec |
 | Same weights across engines | The weights the engine loaded are hashed, in a way that holds across engines' file layouts |
 | Publish per-sample outputs for paired tests | Every raw response is stored; the report gives paired comparisons |
 | Separate repeat variance from differences between setups | Repeats per spec; answers changed across repeats are reported |
 | Control caching and batching | `cache_prompt`, `cold_start` and `batching.concurrency` are spec inputs |
 
-Status: the runner, the checks and the report work, and have been run on
-llama.cpp and Ollama on a CPU. vLLM and SGLang are supported and tested
-against a fake engine, but have not yet been run on a GPU. A paper is on
-hold until the tool is proven; see
-[experiments/feasibility](experiments/feasibility/README.md).
+## Install
 
-## Use
-
-Inside an engine's shell (see Environments), with the engine serving a model:
+With [Nix](https://nixos.org/download/), from a clone of this repository:
 
 ```sh
-python -m hermeval weights path/to/model.gguf
-python -m hermeval hash experiments/feasibility/specs/example.toml
-python -m hermeval check experiments/feasibility/specs/example.toml
-python -m hermeval run experiments/feasibility/specs/example.toml --out experiments/feasibility/results
-python -m hermeval report experiments/feasibility/results/<baseline> experiments/feasibility/results/<other>
+nix develop
 ```
 
-`weights` prints a model file's hash and, for GGUF files, a hash of its
-contents that does not depend on their order in the file. `check` asks the
-running engine which weights it loaded and says whether the spec is hermetic,
-without running anything.
+That shell has the `hermeval` command, llama.cpp (`llama-server`), Ollama
+and uv, all fixed by `flake.lock`. Runs made in it record the repository's
+commit, which identifies the whole environment.
 
-`run` writes `manifest.json` (the spec, its hash, the observed environment)
-and `responses.jsonl` (every raw response, scored). A run that stops
-continues where it stopped. `report` prints each run's score with a bootstrap
-95% interval and how many answers changed across repeats, then compares each
-run with the first on the same items.
-
-## Environment
-
-The pinned environment is a bundle, `hermeval-bundle`, in the Nix overlay
-repository `nix-overlay-sikkabais` (private): Python 3.12, llama.cpp, Ollama
-and uv, at one nixpkgs commit. Enter its shell from this repository's root:
+Without Nix (Python 3.12 or later), install hermeval alone and bring your
+own engine:
 
 ```sh
-nix develop /path/to/nix-overlay-sikkabais#hermeval
+pip install ./pkg/python
 ```
 
-Every run's manifest records the bundle's name and the overlay's commit.
+## Run an evaluation
 
-vLLM and SGLang are not built by Nix. uv installs them, with the bundle's
-Python, from lock files here that fix the version and hash of every package
-(vLLM 0.33.0, SGLang 0.5.23):
+The steps below use llama.cpp; the other engines differ only in step 3.
+
+**1. Get a model and a dataset.** The model is a GGUF file (or, for vLLM and
+SGLang, a model directory). The dataset is a JSON Lines file with one
+question per line:
+
+```json
+{"question": "What is 2 + 3?", "answer": "#### 5"}
+```
+
+An answer counts as right when the last number in the model's reply equals
+the number after `####` (the GSM8K convention).
+
+**2. Hash them.**
+
+```sh
+hermeval weights model.gguf
+shasum -a 256 questions.jsonl
+```
+
+**3. Start the engine.**
+
+```sh
+llama-server -m model.gguf --port 8080 -c 4096 -np 1 --alias my-model
+```
+
+**4. Write a spec**, `run.toml`, declaring every input:
+
+```toml
+[run]
+name = "my-first-run"          # a label; not part of the spec's hash
+
+[local]                        # where things are on this machine; not hashed
+endpoint = "http://127.0.0.1:8080/v1"
+dataset_path = "questions.jsonl"
+
+[engine]
+name = "llama.cpp"             # llama.cpp, ollama, vllm or sglang
+version = "9190"
+flags = "-c 4096 -np 1"
+
+[model]
+name = "my-model"              # the name the engine serves it under
+format = "gguf"
+quantisation = "Q4_K_M"
+weights_sha256 = "..."         # from `hermeval weights`
+
+[dataset]
+name = "my-questions"
+sha256 = "..."
+
+[prompt]
+system = "Solve the problem. End with the final number alone on the last line."
+template = "{question}"
+
+[settings]                     # sent with every request
+temperature = 0.0
+seed = 0
+max_tokens = 512
+cache_prompt = false           # llama.cpp: do not reuse work between requests
+
+[determinism]
+repeats = 3
+```
+
+A fuller example, with every option explained, is
+[experiments/feasibility/specs/example.toml](experiments/feasibility/specs/example.toml).
+
+**5. Check it.** This asks the engine which weights it loaded and how it
+renders the prompts, without sending any question:
+
+```sh
+hermeval check run.toml
+```
+
+It prints `hermetic: yes` when the weights and dataset are pinned and the
+engine's weights match. It also prints the hash of the rendered prompts,
+which you can add to the spec as `prompt.tokens_sha256` to pin them.
+
+**6. Run it.**
+
+```sh
+hermeval run run.toml --out results
+```
+
+Each run gets a directory named after the run and its spec hash, holding
+`manifest.json` (the spec, what was observed, the hardware) and
+`responses.jsonl` (every raw answer, scored). A run that stops continues
+where it stopped when started again.
+
+**7. Compare runs.** Change one thing in a copy of the spec (the
+quantisation, the engine, the batching), run it, then:
+
+```sh
+hermeval report results/my-first-run-1a2b3c4d5e6f results/my-second-run-6f5e4d3c2b1a
+```
+
+The report gives each run's score with a bootstrap 95% interval and the
+share of answers that changed between repeats, then compares each run with
+the first on the same questions (difference, its interval, McNemar's test).
+
+### Other engines
+
+| Engine | `engine.name` | To get repeatable answers | Notes |
+|---|---|---|---|
+| llama.cpp | `llama.cpp` | `cache_prompt = false` in `[settings]` | reports its weights file and rendered tokens |
+| Ollama | `ollama` | `cold_start = true` in `[determinism]` | serves a reordered copy of an imported GGUF file, so pin it with `weights_sha256`; cannot report rendered tokens |
+| vLLM | `vllm` | start it with `VLLM_BATCH_INVARIANT=1` | load the model from a local directory and pin it with `model.sha256`; reports rendered tokens |
+| SGLang | `sglang` | start it with `--enable-deterministic-inference` | load the model from a local directory; cannot report rendered tokens |
+
+vLLM and SGLang are not built by Nix. From the Nix shell on a Linux machine
+with an NVIDIA GPU, uv installs them from lock files that fix the version
+and hash of every package (vLLM 0.33.0, SGLang 0.5.23):
 
 ```sh
 cd engines/vllm
 uv sync --locked
 ```
 
-These two installs are locked but have not yet been run on a GPU.
-
-To work on hermeval itself, without an engine:
-
-```sh
-nix develop
-```
+To send several requests at once, set `concurrency` in a `[batching]` table.
+The engine then batches them, and an answer can depend on what else is in
+the batch.
 
 ## What a spec pins
 
@@ -106,24 +200,26 @@ nix develop
 A run's manifest says `hermetic: true` only when the weights and dataset
 hashes are declared and the weights the engine loaded match.
 
-## Test
+## Develop
+
+```sh
+nix develop .#dev
+```
+
+gives Python with the package from source, pytest and ruff. To run what CI
+runs:
 
 ```sh
 nix flake check -L
 ```
 
-CI runs that check, then `ruff check` and `ruff format --check`, on every
-push to `main` and every pull request.
-
-Or, inside a shell:
-
 ```sh
-cd pkg/python
-python -m pytest
-ruff check .
+ruff check pkg/python
 ```
 
-## Changing hermeval
+```sh
+ruff format --check pkg/python
+```
 
 Changes reach `main` through pull requests, never by a direct push: make a
 branch, push it, open a pull request, and merge it (squashed) once CI
@@ -138,10 +234,10 @@ git config core.hooksPath .githooks
 | Path | What |
 |---|---|
 | `pkg/python/` | the `hermeval` Python package |
-| `experiments/feasibility/` | the first experiment: specs, results, the GPU plan |
 | `engines/` | uv lock files for the engines Nix does not build (vLLM, SGLang) |
 | `tools/install-nix.sh` | installs Nix on a rented machine that is a container |
-| `flake.nix` | builds and tests the package; a shell for working on it |
+| `experiments/` | experiments made with hermeval: specs, results, notes |
+| `flake.nix` | the package, the shell for running evaluations, the shell for development |
 
 ## References
 

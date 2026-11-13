@@ -60,11 +60,10 @@ def test_manifest_records_the_pinned_environment(
     engine, write_spec, tmp_path, monkeypatch
 ):
     monkeypatch.setenv("HERMEVAL_NIX_REVISION", "abc123")
-    monkeypatch.setenv("HERMEVAL_BUNDLE", "llama-cpp")
     engine.answer = lambda question, count: "5"
     directory = run(write_spec(), tmp_path / "results")
     manifest = json.loads((directory / "manifest.json").read_text())
-    assert manifest["environment"] == {"nix_revision": "abc123", "bundle": "llama-cpp"}
+    assert manifest["environment"] == {"nix_revision": "abc123"}
 
 
 def test_run_continues_where_it_stopped(engine, write_spec, tmp_path):

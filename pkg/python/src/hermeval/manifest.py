@@ -70,11 +70,12 @@ def repository(start: Path) -> dict[str, Any]:
 
 
 def environment() -> dict[str, Any]:
-    """Which pinned environment this is: set by the hermeval shell of the Nix overlay."""
-    return {
-        "nix_revision": os.environ.get("HERMEVAL_NIX_REVISION"),
-        "bundle": os.environ.get("HERMEVAL_BUNDLE"),
-    }
+    """The pinned environment, when run in this repository's Nix shell.
+
+    The shell sets HERMEVAL_NIX_REVISION to the repository's commit, which
+    with flake.lock fixes Python, llama.cpp, Ollama and uv.
+    """
+    return {"nix_revision": os.environ.get("HERMEVAL_NIX_REVISION")}
 
 
 def engine_reported(endpoint: str) -> Any:

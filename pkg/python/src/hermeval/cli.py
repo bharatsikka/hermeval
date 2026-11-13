@@ -1,13 +1,25 @@
-"""Command line: `python -m hermeval run|check|report|hash|weights`."""
+"""Command line: `hermeval run|check|report|hash|weights`."""
 
 import argparse
 import json
+import sys
+import urllib.error
 
 from hermeval import gguf, report, runner
 from hermeval.spec import load_spec, sha256_file, spec_hash, unpinned
 
 
 def main(arguments: list[str] | None = None) -> None:
+    """Run a command; a problem the user can fix is one line, not a traceback."""
+    try:
+        _main(arguments)
+    except urllib.error.URLError as error:
+        sys.exit(f"hermeval: cannot reach the engine ({error.reason}); is it running?")
+    except (ValueError, FileNotFoundError, TimeoutError) as error:
+        sys.exit(f"hermeval: {error}")
+
+
+def _main(arguments: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="hermeval")
     commands = parser.add_subparsers(dest="command", required=True)
 

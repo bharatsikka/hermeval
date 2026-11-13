@@ -1,7 +1,7 @@
-# The vllm engine, installed by uv from uv.lock (exact versions and hashes of
-# every package). Python and uv come from the hermeval shell, which Nix pins:
+# vLLM, installed by uv from uv.lock (exact versions and hashes of every
+# package). Python and uv come from this repository's Nix shell:
 #
-#   nix develop /path/to/nix-overlay-sikkabais#hermeval
+#   nix develop
 #   cd engines/vllm
 #   uv sync --locked
 [project]

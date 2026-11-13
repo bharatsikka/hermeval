@@ -3,7 +3,7 @@
     python experiments/feasibility/make-gpu-specs.py
 
 Hashes left empty are filled in on the machine, after the model is
-downloaded there (`python -m hermeval weights <file>` and `check <spec>`).
+downloaded there (`hermeval weights <file>` and `check <spec>`).
 """
 
 from pathlib import Path
@@ -39,7 +39,7 @@ def spec(name, engine, flags, precision, repeats, concurrency=1, extra=""):
         pin = (
             f'sha256 = "{GGUF[precision]}"'
             if engine == "llama.cpp"
-            else 'weights_sha256 = ""   # fill in: python -m hermeval weights <file>'
+            else 'weights_sha256 = ""   # fill in: hermeval weights <file>'
         )
     else:
         path = "../../models/Qwen2.5-1.5B-Instruct"
