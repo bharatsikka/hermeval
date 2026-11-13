@@ -56,6 +56,17 @@ def test_run_stores_responses_scores_and_manifest(engine, write_spec, tmp_path):
     assert manifest["host"]["python"]
 
 
+def test_manifest_records_the_pinned_environment(
+    engine, write_spec, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("HERMEVAL_NIX_REVISION", "abc123")
+    monkeypatch.setenv("HERMEVAL_BUNDLE", "llama-cpp")
+    engine.answer = lambda question, count: "5"
+    directory = run(write_spec(), tmp_path / "results")
+    manifest = json.loads((directory / "manifest.json").read_text())
+    assert manifest["environment"] == {"nix_revision": "abc123", "bundle": "llama-cpp"}
+
+
 def test_run_continues_where_it_stopped(engine, write_spec, tmp_path):
     def fail_on_third(question, count):
         if count == 3:

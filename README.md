@@ -12,7 +12,7 @@ experiment in [experiments/feasibility](experiments/feasibility/README.md).
 
 ## Use
 
-Inside an engine's shell, with the engine serving a model:
+Inside an engine's shell (see Environments), with the engine serving a model:
 
 ```sh
 python -m hermeval weights path/to/model.gguf
@@ -33,30 +33,26 @@ continues where it stopped. `report` prints each run's score with a bootstrap
 95% interval and how many answers changed across repeats, then compares each
 run with the first on the same items.
 
-## Shells
+## Environments
 
-Each engine has its own pinned environment, entered from the repository root:
-
-```sh
-nix develop                # base: Python, tests, analysis; no engine
-nix develop .#llama-cpp    # llama.cpp (llama-server)
-nix develop .#ollama       # Ollama
-nix develop .#vllm         # vLLM with CUDA (x86_64 Linux only)
-nix develop .#sglang       # SGLang with CUDA (x86_64 Linux only)
-nix develop .#vllm-metal   # vLLM on Apple Silicon (aarch64 macOS only)
-```
-
-vLLM and SGLang are not built by Nix. Their shells pin Python and uv, and uv
-installs the engine from a lock file that fixes the version and hash of every
-package (vLLM 0.33.0, SGLang 0.5.23):
+The pinned environments, one per inference engine, are in a separate
+repository, [hermeval-nix](https://github.com/bharatsikka/hermeval-nix).
+With it checked out next to this one, enter an engine's shell from this
+repository's root:
 
 ```sh
-nix develop .#vllm
-cd engines/vllm
-uv sync --locked
+nix develop ../hermeval-nix#llama-cpp
 ```
 
-These two installs are locked but have not yet been run on a GPU.
+The shells there are `base`, `llama-cpp`, `ollama`, `vllm`, `sglang` and
+`vllm-metal`. Every run's manifest records which shell it ran in and
+hermeval-nix's commit.
+
+To work on hermeval itself, without an engine:
+
+```sh
+nix develop
+```
 
 ## What a spec pins
 
@@ -91,14 +87,9 @@ ruff check .
 
 | Path | What |
 |---|---|
-| `flake.nix`, `default.nix` | the flake; `default.nix` lists the engine bundles |
-| `bundles/<engine>/` | what each bundle contains: interpreter, Python packages, tools, platforms |
-| `environments/` | the Python interpreters a bundle may select, with asserted versions |
-| `overlays/` | builds the bundles from those lists |
-| `pkgs/python-packages/by-name/` | Python packages nixpkgs does not provide, including this one |
 | `pkg/python/` | the `hermeval` Python package |
-| `engines/` | uv lock files for the engines Nix does not build (vLLM, SGLang) |
-| `experiments/feasibility/` | the first experiment: specs and results |
+| `experiments/feasibility/` | the first experiment: specs, results, the GPU plan |
+| `flake.nix` | builds and tests the package; a shell for working on it |
 
 ## Licence
 

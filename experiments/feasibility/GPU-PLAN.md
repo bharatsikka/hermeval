@@ -52,18 +52,20 @@ second, so under $10 including disk.
 
 ## On each machine
 
-Copy the repository from the Mac (no GitHub credentials go on the machine):
+Copy both repositories from the Mac (no GitHub credentials go on the
+machine):
 
 ```sh
-rsync -az --exclude models --exclude data -e "ssh -p PORT -i ~/.ssh/hermeval_gpu" ./ root@HOST:/workspace/hermeval/
+rsync -az --exclude models --exclude data -e "ssh -p PORT -i ~/.ssh/hermeval_gpu" ~/Desktop/hermetic-eval/ root@HOST:/workspace/hermeval/
+rsync -az --exclude .venv -e "ssh -p PORT -i ~/.ssh/hermeval_gpu" ~/Desktop/hermeval-nix/ root@HOST:/workspace/hermeval-nix/
 ```
 
 Then, on the machine:
 
 ```sh
-cd /workspace/hermeval
-sh tools/install-nix.sh
+sh /workspace/hermeval-nix/tools/install-nix.sh
 . /etc/profile.d/nix-hermeval.sh
+cd /workspace/hermeval
 nix flake check -L
 ```
 
@@ -88,12 +90,14 @@ hash for the vLLM and SGLang specs.
 Install the two engines Nix does not build:
 
 ```sh
+cd /workspace/hermeval-nix
 nix develop .#vllm -c sh -c 'cd engines/vllm && uv sync --locked'
 nix develop .#sglang -c sh -c 'cd engines/sglang && uv sync --locked'
 ```
 
-For each run, in `tmux`: start the engine with the flags in the spec's
-`engine.flags`, then
+For each run, in `tmux`, from `/workspace/hermeval` inside that engine's
+shell (`nix develop ../hermeval-nix#llama-cpp`): start the engine with the
+flags in the spec's `engine.flags`, then
 
 ```sh
 python -m hermeval check experiments/feasibility/specs/gpu/01-llamacpp-fp16.toml

@@ -5,6 +5,7 @@ that two results can be compared input by input.
 """
 
 import json
+import os
 import platform
 import re
 import subprocess
@@ -65,6 +66,14 @@ def repository(start: Path) -> dict[str, Any]:
         "commit": _command("git", "rev-parse", "HEAD", cwd=start),
         "dirty": bool(_command("git", "status", "--porcelain", cwd=start)),
         "flake_lock_sha256": sha256_file(lock) if lock.exists() else None,
+    }
+
+
+def environment() -> dict[str, Any]:
+    """Which pinned environment this is: set by a hermeval-nix shell."""
+    return {
+        "nix_revision": os.environ.get("HERMEVAL_NIX_REVISION"),
+        "bundle": os.environ.get("HERMEVAL_BUNDLE"),
     }
 
 
@@ -176,6 +185,7 @@ def build(
         "host": host(),
         "gpus": gpus(),
         "repository": repository(spec_path.parent),
+        "environment": environment(),
         "hermeval_version": __version__,
         "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
