@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from hermeval import gguf
-from hermeval.spec import sha256_file, spec_hash, unpinned
+from hermeval.spec import sha256_file, sha256_path, spec_hash, unpinned
 
 
 def _command(*arguments: str, cwd: Path | None = None) -> str | None:
@@ -87,8 +87,8 @@ def _get_json(url: str, body: dict | None = None) -> Any:
 
 
 def _hashes(path: str) -> dict[str, Any]:
-    hashes = {"path": path, "sha256": sha256_file(path), "weights_sha256": None}
-    if gguf.is_gguf(path):
+    hashes = {"path": path, "sha256": sha256_path(path), "weights_sha256": None}
+    if Path(path).is_file() and gguf.is_gguf(path):
         hashes["weights_sha256"] = gguf.weights_hash(path)
     return hashes
 
@@ -101,7 +101,10 @@ def served_model(endpoint: str, engine: str, served_name: str) -> dict[str, Any]
 
     - llama.cpp: `/props` names the file the server loaded.
     - Ollama: `/api/show` names the blob it serves.
-    - other engines: not known, so the hashes are None.
+    - vLLM, SGLang: `/v1/models` names what was loaded as `root`; when that
+      is a directory on this machine, all its files are hashed.
+    - other engines, or a model named only by its hub id: not known, so the
+      hashes are None.
     """
     base = endpoint.removesuffix("/v1")
     unknown = {"source": engine, "sha256": None, "weights_sha256": None}
@@ -116,9 +119,12 @@ def served_model(endpoint: str, engine: str, served_name: str) -> dict[str, Any]
                 r"^FROM (\S*sha256-[0-9a-f]{64})$", shown["modelfile"], re.M
             )
             path = match.group(1) if match else None
+        elif engine in ("vllm", "sglang"):
+            source = f"{engine} /v1/models"
+            path = _get_json(f"{endpoint}/models")["data"][0].get("root")
         else:
             return unknown
-        if path and Path(path).is_file():
+        if path and Path(path).exists():
             return {"source": source, **_hashes(path)}
         # A relative path is relative to where the server was started.
         return {**unknown, "source": source, "error": f"file not found: {path}"}

@@ -20,6 +20,7 @@ from hermeval.spec import (
     canonical_json,
     load_spec,
     sha256_file,
+    sha256_path,
     sha256_text,
     spec_hash,
 )
@@ -91,7 +92,7 @@ def prepare(spec_path: str | Path) -> dict[str, Any]:
 
     model_sha256 = None
     if local.get("model_path"):
-        model_sha256 = sha256_file((spec_path.parent / local["model_path"]).resolve())
+        model_sha256 = sha256_path((spec_path.parent / local["model_path"]).resolve())
         declared = spec["model"].get("sha256")
         if declared and declared != model_sha256:
             raise ValueError(

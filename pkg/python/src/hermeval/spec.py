@@ -46,6 +46,21 @@ def sha256_file(path: str | Path) -> str:
     return digest.hexdigest()
 
 
+def sha256_path(path: str | Path) -> str:
+    """SHA-256 of a file, or of a directory of files.
+
+    Engines such as vLLM load a model from a directory (safetensors files,
+    tokenizer, configuration). Its hash is over every file's path and hash,
+    sorted, so it does not depend on the order the files are listed in.
+    """
+    path = Path(path)
+    if not path.is_dir():
+        return sha256_file(path)
+    files = sorted(p for p in path.rglob("*") if p.is_file())
+    lines = [f"{p.relative_to(path).as_posix()}\t{sha256_file(p)}" for p in files]
+    return sha256_text("\n".join(lines))
+
+
 def spec_hash(spec: dict[str, Any]) -> str:
     """SHA-256 of the spec's canonical JSON form.
 

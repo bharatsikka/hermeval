@@ -14,6 +14,8 @@ class FakeEngine:
         self.requests = []
         # The weights file the engine says it loaded (/props, /api/show).
         self.model_path = None
+        # vLLM and SGLang name what they loaded as `root` in /v1/models.
+        self.root = None
         self.loaded = False
         self.unloads = 0
         # To see how many requests are in flight at once.
@@ -44,7 +46,10 @@ class FakeEngine:
                     loaded = [{"name": "fake-model:latest"}] if engine.loaded else []
                     self._send({"models": loaded})
                 else:
-                    self._send({"data": [{"id": "fake-model"}]})
+                    model = {"id": "fake-model"}
+                    if engine.root:
+                        model["root"] = engine.root
+                    self._send({"data": [model]})
 
             def do_POST(self):
                 length = int(self.headers["Content-Length"])
@@ -61,8 +66,12 @@ class FakeEngine:
                     self._send({"prompt": text + "<assistant>"})
                     return
                 if self.path == "/tokenize":
-                    # A tokenizer: one token per character.
-                    self._send({"tokens": [ord(c) for c in body["content"]]})
+                    # A tokenizer: one token per character. llama.cpp sends
+                    # the rendered text, vLLM the chat messages.
+                    text = body.get("content") or "".join(
+                        m["content"] for m in body["messages"]
+                    )
+                    self._send({"tokens": [ord(c) for c in text]})
                     return
                 if self.path == "/api/generate":
                     engine.unloads += 1

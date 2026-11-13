@@ -67,6 +67,15 @@ What it showed:
   file, but the prompt Ollama sends has the same token count as llama.cpp's,
   and a hand-written ChatML template changed nothing beyond repeat noise.
 
+Checked later on the same model, four questions each:
+
+- **Batching changes answers on a CPU too.** With two requests in flight on
+  llama.cpp (`-np 2`, cache off), two of four answers differ from the
+  one-at-a-time run; both repeats agreed with each other.
+- **`cold_start` makes Ollama repeat**: three repeats, all four identical.
+- **The rendered prompt's token count matches** what llama.cpp reports using
+  for each request (97, 58, 89, 67).
+
 The stored Ollama runs are marked hermetic by an older rule that checked the
 file on disk; under the current rule (the weights the engine reports loading)
 they would not be.

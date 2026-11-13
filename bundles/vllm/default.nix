@@ -1,8 +1,9 @@
-# vLLM with CUDA, for a rented Linux NVIDIA GPU.
+# vLLM with CUDA, for a Linux machine with an NVIDIA GPU.
 #
 # vLLM itself is not built by Nix: a CUDA build from source takes hours,
 # too long for a GPU rented by the hour. Nix pins Python and uv; uv installs
-# vLLM from a lock file with hashes (engines/vllm/, to be added).
+# vLLM from engines/vllm/uv.lock, which fixes the version and hash of every
+# package (`cd engines/vllm; uv sync --locked`).
 let base = import ../base; in
 base // {
   name = "vllm";

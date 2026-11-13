@@ -1,0 +1,22 @@
+# The sglang engine, installed by uv from uv.lock (exact versions and hashes of
+# every package). Nix pins Python and uv; see bundles/sglang/default.nix.
+#
+#   nix develop .#sglang
+#   cd engines/sglang
+#   uv sync --locked
+[project]
+name = "hermeval-engine-sglang"
+version = "0"
+requires-python = "==3.12.*"
+dependencies = [
+  "sglang==0.5.23",
+  # SGLang needs a pre-release of this package. Naming it here lets uv use
+  # that pre-release without allowing pre-releases of everything else.
+  "flash-attn-4>=4.0.0b18",
+]
+
+[tool.uv]
+package = false
+# Resolve only for the machines this engine runs on: x86_64 Linux with an
+# NVIDIA GPU.
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]

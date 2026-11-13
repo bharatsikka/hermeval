@@ -39,6 +39,10 @@ sha256 = ""
 [prompt]
 system = "Solve the problem step by step. End with the final number alone on the last line."
 template = "{question}"
+# Optional: the hash of all rendered prompts as tokens (template, the model's
+# chat template and tokenizer together). `python -m hermeval check` prints
+# it; llama.cpp and vLLM can report it, Ollama and SGLang cannot.
+# tokens_sha256 = ""
 
 # Sent with every request, except context_length (set when the engine starts).
 [settings]
@@ -57,3 +61,9 @@ method = "last_number"     # the last number in the answer equals the reference
 [determinism]
 required = true
 repeats = 10
+# cold_start = true        # Ollama only: unload the model before each request
+
+# Requests in flight at once (default 1). The engine batches them together,
+# so above 1 an answer can depend on what else is in the batch.
+[batching]
+concurrency = 1

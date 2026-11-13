@@ -8,6 +8,7 @@
     llama-cpp = import ./bundles/llama-cpp;
     ollama = import ./bundles/ollama;
     vllm = import ./bundles/vllm;
+    sglang = import ./bundles/sglang;
     vllm-metal = import ./bundles/vllm-metal;
   };
   pythonEnvironments = import ./environments/python-environments.nix;

@@ -42,8 +42,36 @@ nix develop                # base: Python, tests, analysis; no engine
 nix develop .#llama-cpp    # llama.cpp (llama-server)
 nix develop .#ollama       # Ollama
 nix develop .#vllm         # vLLM with CUDA (x86_64 Linux only)
+nix develop .#sglang       # SGLang with CUDA (x86_64 Linux only)
 nix develop .#vllm-metal   # vLLM on Apple Silicon (aarch64 macOS only)
 ```
+
+vLLM and SGLang are not built by Nix. Their shells pin Python and uv, and uv
+installs the engine from a lock file that fixes the version and hash of every
+package (vLLM 0.33.0, SGLang 0.5.23):
+
+```sh
+nix develop .#vllm
+cd engines/vllm
+uv sync --locked
+```
+
+These two installs are locked but have not yet been run on a GPU.
+
+## What a spec pins
+
+| Input | In the spec | Checked against |
+|---|---|---|
+| Weights | `model.weights_sha256` (GGUF) or `model.sha256` (a file or a model directory) | what the engine reports loading |
+| Dataset | `dataset.sha256` | the file |
+| Rendered prompt | `prompt.tokens_sha256` (optional) | the tokens the engine renders (llama.cpp, vLLM) |
+| Settings | `[settings]`, sent with every request | |
+| Requests in flight | `batching.concurrency` | |
+| Reused work | `cache_prompt = false` (llama.cpp), `determinism.cold_start = true` (Ollama) | |
+| Engine | `engine.name`, `engine.version`, `engine.flags` | recorded, not yet checked |
+
+A run's manifest says `hermetic: true` only when the weights and dataset
+hashes are declared and the weights the engine loaded match.
 
 ## Test
 
@@ -69,6 +97,7 @@ ruff check .
 | `overlays/` | builds the bundles from those lists |
 | `pkgs/python-packages/by-name/` | Python packages nixpkgs does not provide, including this one |
 | `pkg/python/` | the `hermeval` Python package |
+| `engines/` | uv lock files for the engines Nix does not build (vLLM, SGLang) |
 | `experiments/feasibility/` | the first experiment: specs and results |
 
 ## Licence

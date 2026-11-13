@@ -7,7 +7,7 @@ from conftest import write_gguf
 from hermeval import run
 from hermeval.gguf import weights_hash
 from hermeval.scoring import last_number
-from hermeval.spec import sha256_file
+from hermeval.spec import sha256_file, sha256_path
 
 RIGHT = {
     "Question: What is 2 + 3?": "2 + 3 is 5",
@@ -174,3 +174,34 @@ def test_weights_hash_ignores_order_and_notices_any_change(tmp_path):
     with pytest.raises(ValueError, match="not a GGUF file"):
         (tmp_path / "5").write_bytes(b"something else")
         weights_hash(tmp_path / "5")
+
+
+def test_vllm_model_directory_is_hashed_whole(engine, write_spec, tmp_path):
+    model = tmp_path / "model"
+    (model / "nested").mkdir(parents=True)
+    (model / "model.safetensors").write_bytes(b"weights")
+    (model / "nested" / "tokenizer.json").write_text("{}")
+    engine.root = str(model)
+    loaded = sha256_path(model)
+
+    manifest = hermetic(
+        engine, write_spec, tmp_path, "a", engine_name="vllm", model_sha256=loaded
+    )
+    assert manifest["model"]["served"]["source"] == "vllm /v1/models"
+    assert manifest["hermetic"] is True
+
+    # Any file changing changes the directory's hash.
+    (model / "nested" / "tokenizer.json").write_text("{ }")
+    assert sha256_path(model) != loaded
+    manifest = hermetic(
+        engine, write_spec, tmp_path, "b", engine_name="vllm", model_sha256=loaded
+    )
+    assert manifest["hermetic"] is False
+
+    # A model named only by its hub id cannot be verified.
+    engine.root = "some-org/some-model"
+    manifest = hermetic(
+        engine, write_spec, tmp_path, "c", engine_name="vllm", model_sha256=loaded
+    )
+    assert manifest["model"]["served"]["sha256"] is None
+    assert manifest["hermetic"] is False
