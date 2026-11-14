@@ -13,6 +13,8 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-15
+
 The first version of hermeval: everything so far.
 
 ### Added
@@ -51,4 +53,5 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/commits/main
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/bharatsikka/hermeval/releases/tag/v0.1.0
