@@ -74,9 +74,13 @@ def test_dump_spec_round_trips_awkward_text(write_spec):
     assert tomllib.loads(dump_spec(spec)) == spec
 
 
-def test_dump_spec_refuses_what_toml_tables_cannot_hold(write_spec):
+def test_dump_spec_writes_nested_tables_inline_and_refuses_the_rest(write_spec):
+    import tomllib
+
     spec = load_spec(write_spec())
-    spec["settings"]["nested"] = {"a": 1}
+    spec["settings"]["nested"] = {"a": 1, "b": [True]}
+    assert tomllib.loads(dump_spec(spec))["settings"]["nested"] == {"a": 1, "b": [True]}
+    spec["settings"]["when"] = object()
     with pytest.raises(TypeError):
         dump_spec(spec)
 

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from hermeval import engines, manifest
-from hermeval.spec import REQUIRED_TABLES, sha256_file, sha256_text
+from hermeval.spec import REQUIRED_TABLES, problems, sha256_file, sha256_text
 
 OK, WARNING, BLOCKED = "ok", "warning", "blocked"
 
@@ -73,6 +73,16 @@ def preflight(spec_path: str | Path) -> list[Check]:
     except tomllib.TOMLDecodeError as error:
         add("spec", BLOCKED, f"not valid TOML: {error}", "Correct the file's syntax.")
         return checks
+    errors, warnings = problems(spec)
+    for message in errors:
+        add(
+            "spec",
+            BLOCKED,
+            message,
+            "Correct the spec; every key is listed at https://github.com/bharatsikka/hermeval/blob/main/docs/outputs.md#the-spec",
+        )
+    if errors:
+        return checks
     missing = [table for table in REQUIRED_TABLES if table not in spec]
     local = spec.get("local", {})
     missing += [
@@ -86,7 +96,9 @@ def preflight(spec_path: str | Path) -> list[Check]:
             "Add them; see the example spec in the README.",
         )
         return checks
-    add("spec", OK, "has every required table")
+    add("spec", OK, "has every required table, and every key is known")
+    for message in warnings:
+        add("spec", WARNING, message, "Check the name if it is meant for hermeval.")
 
     try:
         engines.use_key(spec["local"]["endpoint"].rstrip("/"), local.get("api_key_env"))
@@ -146,7 +158,15 @@ def _dataset(spec, spec_path, add) -> None:
     try:
         with open(path, encoding="utf-8") as file:
             first = json.loads(next(line for line in file if line.strip()))
-    except (StopIteration, ValueError):
+    except StopIteration:
+        add(
+            "dataset format",
+            BLOCKED,
+            "the file has no questions",
+            "Add one JSON object per line.",
+        )
+        return
+    except ValueError:
         add("dataset format", BLOCKED, "not JSON Lines", "One JSON object per line.")
         return
     absent = [field for field in fields if field not in first]
@@ -159,6 +179,20 @@ def _dataset(spec, spec_path, add) -> None:
         )
     else:
         add("dataset format", OK, f"items have the fields {' and '.join(fields)}")
+    with open(path, encoding="utf-8") as file:
+        count = sum(1 for line in file if line.strip())
+    wanted = spec["dataset"].get("items")
+    if wanted and wanted > count:
+        add(
+            "dataset size",
+            WARNING,
+            f"items = {wanted}, but the file has {count} questions; all {count} are used",
+            f"Set [dataset] items = {count} or fewer, so the spec says what runs.",
+            [("dataset", "items", count)],
+        )
+    else:
+        used = f"the first {wanted}" if wanted else "all of them"
+        add("dataset size", OK, f"the file has {count} questions; the run uses {used}")
 
 
 def _engine(spec, add) -> bool:
@@ -347,7 +381,7 @@ def _prompts(spec, spec_path, add) -> None:
             add,
             "text_sha256",
             sha256_text("\n".join(p["text_sha256"] for p in rendered)),
-            f"{len(rendered)} prompts rendered",
+            f"{_count(len(rendered), 'prompt')} rendered",
             "The prompt template or the model's chat template changed.",
         )
     if not rendered or rendered[0] is None or rendered[0].get("tokens_sha256") is None:
@@ -366,9 +400,13 @@ def _prompts(spec, spec_path, add) -> None:
         add,
         "tokens_sha256",
         sha256_text("\n".join(prompt["tokens_sha256"] for prompt in rendered)),
-        f"{len(rendered)} prompts render to {tokens} tokens",
+        f"{_count(len(rendered), 'prompt')} render{'s' if len(rendered) == 1 else ''} to {tokens} tokens",
         "The template, the model's chat template or its tokenizer changed.",
     )
+
+
+def _count(number: int, noun: str) -> str:
+    return f"{number} {noun}{'' if number == 1 else 's'}"
 
 
 def _pin(spec, add, field, observed, what, why) -> None:
@@ -387,7 +425,8 @@ def _pin(spec, add, field, observed, what, why) -> None:
             "prompt",
             BLOCKED,
             f"the rendered prompts hash to {observed}, the spec declares {declared}",
-            why,
+            f"{why} Restore it, or if the change is intended, set in [prompt]: "
+            f'{field} = "{observed}"',
         )
     else:
         add("prompt", OK, f"{what}, as declared ({field})")
@@ -461,8 +500,10 @@ def _repeatability(spec, add) -> None:
         )
     if not problems:
         add("repeatability", OK, "the settings ask for repeatable answers")
+    # determinism.required = true: answers that may not repeat stop the run.
+    status = BLOCKED if determinism.get("required") else WARNING
     for message, fix, *apply in problems:
-        add("repeatability", WARNING, message, fix, *apply)
+        add("repeatability", status, message, fix, *apply)
 
 
 def _hosted(spec, add) -> None:
@@ -520,8 +561,9 @@ def _environment(add) -> None:
         add(
             "environment",
             WARNING,
-            "not in hermeval's Nix shell: the environment is not pinned",
-            "Run inside: nix develop github:bharatsikka/hermeval",
+            "not in hermeval's Nix environment: the environment is not pinned",
+            "Run inside `nix develop github:bharatsikka/hermeval` (`#ui` for the "
+            "UI), or use `nix run github:bharatsikka/hermeval` (`#ui`)",
         )
     elif revision.endswith("-dirty") or revision == "unknown":
         add(
@@ -543,8 +585,27 @@ def as_text(checks: list[Check]) -> str:
         if check.fix:
             lines.append(f"         -> {check.fix}")
     lines.append("")
-    lines.append(f"hermetic: {'yes' if hermetic(checks) else 'no'}")
+    lines.append(summary_line(checks))
     return "\n".join(lines)
+
+
+def summary_line(checks: list[Check]) -> str:
+    """`hermetic: yes` or `no`, with what is still open beside it.
+
+    Hermetic means the inputs are pinned and verified; it does not mean the
+    answers will repeat, which the repeatability items say.
+    """
+    if blocked(checks):
+        count = sum(check.status == BLOCKED for check in checks)
+        return f"hermetic: no ({count} to fix before a run)"
+    open_ = sorted({check.name for check in checks if check.status == WARNING})
+    verdict = "yes" if hermetic(checks) else "no"
+    if not open_:
+        return f"hermetic: {verdict}"
+    note = f"hermetic: {verdict} ({len(open_)} open: {', '.join(open_)})"
+    if "repeatability" in open_:
+        note += "\nThe answers may not repeat: see repeatability."
+    return note
 
 
 def as_json(checks: list[Check]) -> dict[str, Any]:

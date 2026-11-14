@@ -22,6 +22,206 @@ REQUIRED_TABLES = ("engine", "model", "dataset", "prompt", "settings")
 UNHASHED_TABLES = ("run", "local")
 
 
+# The engines hermeval knows how to talk to and check.
+ENGINE_NAMES = ("llama.cpp", "ollama", "vllm", "sglang", "hosted")
+
+# Every key of every table, with the kind of value it takes. Kinds: text,
+# whole (a whole number), number, flag (true or false), wholes (a list of
+# whole numbers), texts (text or a list of texts), any.
+SCHEMA: dict[str, dict[str, str]] = {
+    "run": {"name": "text"},
+    "local": {
+        "endpoint": "text",
+        "dataset_path": "text",
+        "model_path": "text",
+        "api_key_env": "text",
+    },
+    "engine": {
+        "name": "text",
+        "version": "text",
+        "flags": "text",
+        "chat_template": "text",
+        "provider": "text",
+        "router": "any",
+        "fallbacks": "flag",
+    },
+    "model": {
+        "name": "text",
+        "served_name": "text",
+        "format": "text",
+        "quantisation": "text",
+        "revision": "text",
+        "weights_sha256": "text",
+        "sha256": "text",
+    },
+    "dataset": {"name": "text", "split": "text", "items": "whole", "sha256": "text"},
+    "prompt": {
+        "system": "text",
+        "template": "text",
+        "render": "text",
+        "chat_template_path": "text",
+        "chat_template_sha256": "text",
+        "text_sha256": "text",
+        "tokens_sha256": "text",
+    },
+    # Settings are sent to the engine as they are, so a key not listed here
+    # is allowed (an engine's own setting), unless it looks like a typo.
+    "settings": {
+        "temperature": "number",
+        "seed": "whole",
+        "top_p": "number",
+        "top_k": "whole",
+        "min_p": "number",
+        "max_tokens": "whole",
+        "context_length": "whole",
+        "cache_prompt": "flag",
+        "logprobs": "flag",
+        "top_logprobs": "whole",
+        "stream": "flag",
+        "repeat_penalty": "number",
+        "presence_penalty": "number",
+        "frequency_penalty": "number",
+        "stop": "texts",
+    },
+    "scoring": {"method": "text", "question_field": "text", "answer_field": "text"},
+    "determinism": {
+        "required": "flag",
+        "repeats": "whole",
+        "seeds": "wholes",
+        "cold_start": "flag",
+    },
+    "batching": {"concurrency": "whole"},
+}
+
+# Whole numbers that must be at least this.
+MINIMUM = {
+    ("dataset", "items"): 1,
+    ("determinism", "repeats"): 1,
+    ("batching", "concurrency"): 1,
+    ("settings", "max_tokens"): 1,
+    ("settings", "context_length"): 1,
+    ("settings", "top_logprobs"): 0,
+}
+
+_KINDS = {
+    "text": "text in quotes",
+    "whole": "a whole number",
+    "number": "a number",
+    "flag": "true or false",
+    "wholes": "a list of whole numbers, such as [0, 1, 2]",
+    "texts": "text, or a list of texts",
+}
+
+
+def _is_kind(value: Any, kind: str) -> bool:
+    whole = lambda v: isinstance(v, int) and not isinstance(v, bool)  # noqa: E731
+    return {
+        "text": lambda: isinstance(value, str),
+        "whole": lambda: whole(value),
+        "number": lambda: whole(value) or isinstance(value, float),
+        "flag": lambda: isinstance(value, bool),
+        "wholes": lambda: isinstance(value, list) and all(whole(v) for v in value),
+        "texts": lambda: (
+            isinstance(value, str)
+            or (isinstance(value, list) and all(isinstance(v, str) for v in value))
+        ),
+        "any": lambda: True,
+    }[kind]()
+
+
+def _like(word: str, choices) -> str:
+    """' Did you mean X?' for the closest choice, or nothing."""
+    import difflib
+
+    close = difflib.get_close_matches(word, list(choices), n=1, cutoff=0.75)
+    return f" Did you mean {close[0]}?" if close else ""
+
+
+def problems(spec: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """What is wrong with a spec's keys and values: (errors, warnings).
+
+    Errors are unknown tables and keys, values of the wrong kind, and values
+    out of range. A setting hermeval does not know is a warning (it is sent
+    to the engine as is), unless it is close to one it knows: then it is
+    taken for a typo.
+    """
+    from hermeval.scoring import METHODS
+
+    errors: list[str] = []
+    warnings: list[str] = []
+    for table, content in spec.items():
+        if table not in SCHEMA:
+            errors.append(
+                f"[{table}] is not a table hermeval knows.{_like(table, SCHEMA)}"
+            )
+            continue
+        if not isinstance(content, dict):
+            errors.append(f"{table} must be a table: [{table}]")
+            continue
+        known = SCHEMA[table]
+        for key, value in content.items():
+            if key not in known:
+                hint = _like(key, known)
+                if table == "settings" and not hint:
+                    warnings.append(
+                        f"settings.{key} is not a setting hermeval knows; it is "
+                        "sent to the engine as it is"
+                    )
+                else:
+                    errors.append(f"{table}.{key} is not a key hermeval knows.{hint}")
+                continue
+            kind = known[key]
+            if not _is_kind(value, kind):
+                errors.append(f"{table}.{key} must be {_KINDS[kind]}, not {value!r}")
+                continue
+            least = MINIMUM.get((table, key))
+            if least is not None and value < least:
+                errors.append(
+                    f"{table}.{key} must be at least {least}, not {value}"
+                    + (
+                        "; leave it out to use every question"
+                        if (table, key) == ("dataset", "items")
+                        else ""
+                    )
+                )
+    engine = spec.get("engine", {})
+    name = engine.get("name") if isinstance(engine, dict) else None
+    if isinstance(name, str) and name not in ENGINE_NAMES:
+        errors.append(
+            f'engine.name "{name}" is not one of {", ".join(ENGINE_NAMES)}.'
+            + _like(name, ENGINE_NAMES)
+        )
+    choices = {
+        ("prompt", "render"): ("engine", "hermeval"),
+        ("scoring", "method"): tuple(METHODS),
+    }
+    for (table, key), allowed in choices.items():
+        value = (
+            spec.get(table, {}).get(key) if isinstance(spec.get(table), dict) else None
+        )
+        if isinstance(value, str) and value not in allowed:
+            errors.append(
+                f'{table}.{key} "{value}" must be one of {", ".join(allowed)}.'
+                + _like(value, allowed)
+            )
+    settings = spec.get("settings", {})
+    if isinstance(settings, dict) and _is_kind(
+        settings.get("temperature", 0), "number"
+    ):
+        if settings.get("temperature", 0) < 0:
+            errors.append("settings.temperature must be 0 or more")
+    seeds = (
+        spec.get("determinism", {}).get("seeds")
+        if isinstance(spec.get("determinism"), dict)
+        else None
+    )
+    if seeds == []:
+        errors.append(
+            "determinism.seeds is empty; list at least one seed, or leave it out"
+        )
+    return errors, warnings
+
+
 def load_spec(path: str | Path) -> dict[str, Any]:
     """Read a spec file and check that it has the required tables."""
     with open(path, "rb") as file:
@@ -41,6 +241,11 @@ def _toml_value(value: Any) -> str:
         return json.dumps(value, ensure_ascii=False)
     if isinstance(value, list):
         return "[" + ", ".join(_toml_value(item) for item in value) + "]"
+    if isinstance(value, dict):
+        pairs = ", ".join(
+            f"{json.dumps(k)} = {_toml_value(v)}" for k, v in value.items()
+        )
+        return "{ " + pairs + " }" if pairs else "{}"
     raise TypeError(f"cannot write {type(value).__name__} to a spec")
 
 

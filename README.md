@@ -73,9 +73,12 @@ hermeval is a Nix flake and a Python package.
 | `nix shell github:bharatsikka/hermeval` | `hermeval` in your shell, for an engine you already have |
 | `nix profile install github:bharatsikka/hermeval` | `hermeval` installed in your profile |
 
-Add `/<commit>` or `/<tag>` after the repository name for an exact version.
-The default package and shell come entirely from the binary cache; the UI
-builds one Python package locally the first time.
+Add `/<commit>` or `/<tag>` after the repository name for an exact version
+(for example `github:bharatsikka/hermeval/v0.1.2`). Nix remembers where a
+branch pointed for an hour; add `--refresh` to get the latest commit sooner.
+Everything comes from the NixOS binary cache except hermeval itself, which
+builds in about a minute the first time (and, for the UI, Shiny with two of
+its dependencies).
 
 As an input of your own flake, the overlay adds `pkgs.hermeval`:
 
@@ -107,18 +110,35 @@ Python 3.12 or later; bring your own engine.
 pip install "git+https://github.com/bharatsikka/hermeval#subdirectory=pkg/python"
 ```
 
-For the UI, install `hermeval[ui]` the same way.
+With the UI:
+
+```sh
+pip install "hermeval[ui] @ git+https://github.com/bharatsikka/hermeval#subdirectory=pkg/python"
+```
+
+hermeval is not on PyPI yet, so `pip install hermeval` does not work.
 
 ## Quick start
 
-Start an engine with a model, here llama.cpp with a GGUF file:
+In a hermeval shell (`nix develop github:bharatsikka/hermeval`), get a small
+model and a question set. Qwen2.5-0.5B-Instruct (about 490 MB, Apache-2.0)
+answers in seconds on a laptop's CPU; GSM8K's test set (1,319 school maths
+questions, MIT licence) is already in the format hermeval reads:
 
 ```sh
-llama-server -m model.gguf --port 8080 -np 1 --alias my-model
+curl -L -o model.gguf https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf
+curl -L -o questions.jsonl https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/test.jsonl
 ```
 
-Write the spec in the browser (it creates `run.toml` and fills in the
-hashes it observes), or by hand as [below](#configuration):
+Start an engine with the model, here llama.cpp:
+
+```sh
+llama-server -m model.gguf --port 8080 -c 4096 -np 1 --alias my-model
+```
+
+Write the spec in the browser (it creates `run.toml`, starts with the first
+20 questions, and fills in the hashes it observes), or by hand by copying
+the [example below](#configuration):
 
 ```sh
 nix run github:bharatsikka/hermeval#ui
@@ -135,7 +155,9 @@ hermeval report results/<baseline> results/<other>
 ```
 
 `hermeval check` prints a checklist and exits with status 1 when something
-blocks the run:
+blocks the run; `hermeval run` goes through the same checklist first and
+will not start until nothing is blocked. Each warning comes with the line
+to add, and in the UI **Fill them in** adds them all:
 
 ```text
 ok       dataset: the file matches the declared hash
@@ -146,15 +168,19 @@ warning  prompt: 20 prompts render to 1867 tokens; not pinned
          -> Add to [prompt]: tokens_sha256 = "6970bd67..."
 ok       repeatability: the settings ask for repeatable answers
 
-hermetic: yes
+hermetic: yes (1 open: prompt)
 ```
+
+*Hermetic* means the dataset and weights are pinned and the engine loaded
+those weights; whether the answers repeat is what the repeatability items
+and the report's repeats say ([more](docs/outputs.md#hermetic)).
 
 ## Command-line interface
 
 | Command | Does | Options |
 |---|---|---|
 | `hermeval check SPEC` | checks everything the run depends on, without sending a question | `--json` |
-| `hermeval run SPEC` | runs the spec; resumes if interrupted | `--out DIR` (default `results`), `--timeout SECONDS` per answer |
+| `hermeval run SPEC` | runs the spec after the same checks as `check`; resumes if interrupted; prints the score and the results directory | `--out DIR` (default `results`), `--timeout SECONDS` per answer |
 | `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv` |
 | `hermeval ui [SPEC]` | edits, checks and runs a spec (default `run.toml`), and compares runs, in the browser | `--port` (default 8765), `--no-browser` |
 | `hermeval weights FILE` | prints a model file's hash, and for GGUF its order-independent weights hash | |
@@ -174,7 +200,9 @@ The same functions are available from Python: `hermeval.run`,
 
 ## Configuration
 
-A spec is a TOML file. Tables marked *required* must be present.
+A spec is a TOML file. Tables marked *required* must be present. This one
+matches the quick start; copy it as `run.toml`, and `hermeval check` tells
+you each hash to fill in. Empty hashes mean "not pinned yet".
 
 ```toml
 [run]                          # a label; not part of the spec's hash
@@ -191,21 +219,21 @@ version = "9190"               # checked against what the engine reports
 flags = "-c 4096 -np 1"        # how it was started
 
 [model]                        # required
-name = "my-model"              # the name the engine serves it under
+name = "my-model"              # requested under this name (served_name if it differs)
 format = "gguf"
 quantisation = "Q4_K_M"
-weights_sha256 = "26d1c3db..." # from `hermeval weights`; or sha256 for other formats
+weights_sha256 = ""            # from `hermeval check` or `hermeval weights model.gguf`
 
 [dataset]                      # required: JSON Lines, one question per line
 name = "gsm8k"
-items = 500                    # optional: the first N
-sha256 = "3730d312..."
+items = 20                     # optional: the first N; leave out for all
+sha256 = ""                    # from `hermeval check`
 
 [prompt]                       # required
 system = "Solve the problem. End with the final number alone on the last line."
 template = "{question}"
 render = "engine"              # or "hermeval": apply the chat template in hermeval
-tokens_sha256 = "..."          # optional: pins the rendered tokens
+# tokens_sha256 = ""           # optional: pins the rendered tokens
 
 [settings]                     # required: sent with every request
 temperature = 0.0
@@ -228,8 +256,10 @@ cold_start = false             # Ollama: unload the model before each request
 concurrency = 1                # requests in flight at once
 ```
 
-Every key is described in [What a run records](docs/outputs.md); an
-annotated example is
+Unknown tables and keys are refused, with the nearest known name
+suggested. [The spec reference](docs/outputs.md#the-spec) lists every key,
+its type and meaning, and the [dataset format](docs/outputs.md#the-dataset);
+an annotated example is
 [experiments/feasibility/specs/example.toml](experiments/feasibility/specs/example.toml).
 
 ## Supported engines
@@ -302,7 +332,7 @@ demonstrate the tool rather than establish general results. See
 |---|---|
 | [hermeval, explained simply](docs/explained.md) | an introduction for LLM users without technical background |
 | [The UI guide](docs/ui.md) | the browser UI, screen by screen |
-| [What a run records](docs/outputs.md) | every spec key, output field and report measure, with its source |
+| [The spec and what a run records](docs/outputs.md) | every spec key, output field and report measure, with its source |
 | [Licences](docs/licences.md) | the licences of all dependencies, tools, data and models |
 | [Changelog](CHANGELOG.md) and [releasing](docs/releasing.md) | what changed in each version, and how a release is made |
 | [The first experiment](experiments/feasibility/README.md) | what was run and found, and the GPU plan |
@@ -327,8 +357,8 @@ nix flake check -L     # what CI runs
 | `consistency` | one version everywhere, no broken link in the docs, a valid example spec, engine lock files for the pinned Python |
 | `ruff`, `licence`, `citation` | lint and formatting; a licence header on every source file; a valid `CITATION.cff` |
 
-The Python tests (about 140) cover the edge cases too: broken or truncated
-files, datasets missing fields, engines that drop the connection or answer
+The Python tests (about 170) cover the edge cases too: broken or truncated
+files, datasets missing fields, typos in a spec, engines that drop the connection or answer
 with something that is not JSON, stopping and resuming, and result files
 written by older versions. CI runs the whole check on Linux for every pull
 request, and on macOS when `flake.nix` or `flake.lock` changes.

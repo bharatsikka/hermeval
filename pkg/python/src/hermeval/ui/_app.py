@@ -162,7 +162,7 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             ),
             text("local", "endpoint", "Address", "http://127.0.0.1:8080/v1"),
             text("engine", "version", "Version", "for example 9190"),
-            text("engine", "flags", "How it was started", "-c 4096 -np 1"),
+            text("engine", "flags", "How it was started", "for example -c 4096 -np 1"),
             text(
                 "engine",
                 "provider",
@@ -595,10 +595,23 @@ def make_app(path: str | Path) -> App:
     def app_ui(request: Any) -> Tag:
         # Built for each browser session, so a reload shows the file as it
         # is now, not as it was when the app started.
-        return _page(path, L.to_form(L.read_or_new(path)))
+        try:
+            spec = L.read_or_new(path)
+        except ValueError as error:
+            # The file was broken after the UI started: say so, not a 500.
+            return ui.page_fluid(
+                tags.h3("hermeval"),
+                tags.p(str(error)),
+                tags.p("Correct the file and reload this page."),
+            )
+        return _page(path, L.to_form(spec))
 
     def server(input: Any, output: Any, session: Any) -> None:
-        saved = reactive.value(L.read_or_new(path))
+        try:
+            first = L.read_or_new(path)
+        except ValueError:
+            return  # the page says what is wrong with the file
+        saved = reactive.value(first)
         on_disk = reactive.value(path.exists())
         checks = reactive.value([])
         checked = reactive.value(False)
@@ -631,6 +644,16 @@ def make_app(path: str | Path) -> App:
 
         def write(spec: dict[str, Any]) -> None:
             path.parent.mkdir(parents=True, exist_ok=True)
+            if L.has_comments(path):
+                # The UI writes plain tables; keep the hand-written file.
+                backup = path.with_name(path.name + ".bak")
+                backup.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+                ui.notification_show(
+                    f"The file's comments are not kept when the UI saves; the "
+                    f"file as it was is in {backup.name}.",
+                    type="warning",
+                    duration=8,
+                )
             save_spec(spec, path)
             saved.set(spec)
             on_disk.set(True)
@@ -777,6 +800,12 @@ def make_app(path: str | Path) -> App:
 
         @render.ui
         def status() -> Tag:
+            if not on_disk():
+                return tags.div(
+                    tags.span("New spec", class_="big"),
+                    "Fill in the tabs, then Save and check to create the file.",
+                    class_="hv-status pending",
+                )
             if unsaved():
                 return tags.div(
                     tags.span("Unsaved changes", class_="big"),
@@ -797,7 +826,16 @@ def make_app(path: str | Path) -> App:
             if preflight.hermetic(found):
                 return tags.div(
                     tags.span("Hermetic", class_="big"),
-                    "Ready to run" + (f"; {reviews} to review" if reviews else "."),
+                    "Ready to run"
+                    + (f"; {reviews} to review" if reviews else ".")
+                    + (
+                        " The answers may not repeat: see the checklist."
+                        if any(
+                            c.status == "warning" and c.name == "repeatability"
+                            for c in found
+                        )
+                        else ""
+                    ),
                     class_="hv-status ok",
                 )
             return tags.div(
@@ -1121,7 +1159,8 @@ def server_with_runs(
                         if now.get("resumed")
                         else ""
                     )
-                    + f"; {right} right so far"
+                    + f"; {right} right"
+                    + (" so far" if now["status"] == "running" else "")
                     + (f" ({100 * right / stored:.0f}%)" if stored else "")
                     + f"; {elapsed:.0f} s{left}",
                     class_="hv-hint",
@@ -1303,7 +1342,12 @@ def server_with_runs(
                             class_="hv-hint",
                             style="margin:0 0 .3rem",
                         ),
-                        tags.div(row["question"][-300:], class_="hv-question"),
+                        tags.div(
+                            row["question"]
+                            if len(row["question"]) <= 300
+                            else row["question"][:297] + "...",
+                            class_="hv-question",
+                        ),
                         tags.div(
                             tags.div(
                                 tags.div(

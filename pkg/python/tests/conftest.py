@@ -333,7 +333,7 @@ def write_spec(tmp_path, engine):
         repeats=1,
         engine_version="77",
         dataset_sha256="",
-        engine_name="fake",
+        engine_name="hosted",
         model_sha256="aa",
         model_weights_sha256="",
         template="Question: {question}",

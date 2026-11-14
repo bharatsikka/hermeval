@@ -331,7 +331,29 @@ def run(
     Setting `cancel` stops the run after the answers in flight; it raises
     `Stopped`, and starting the run again continues where it stopped.
     """
+    # The same checklist as `hermeval check`: a run never starts with an
+    # item to fix, so a stored result is never one the checks would refuse.
+    from hermeval import preflight
+
+    checks = preflight.preflight(spec_path)
+    if preflight.blocked(checks):
+        refused = [c for c in checks if c.status == preflight.BLOCKED]
+        lines = [f"the checklist has {len(refused)} item(s) to fix before a run:"]
+        for check in refused:
+            lines.append(f"  {check.name}: {check.message}")
+            if check.fix:
+                lines.append(f"    -> {check.fix}")
+        lines.append(f"(hermeval check {spec_path} shows the whole checklist)")
+        raise ValueError("\n".join(lines))
     prepared = prepare(spec_path)
+    prepared["manifest"]["checklist"] = {
+        "hermetic": preflight.hermetic(checks),
+        "open": [
+            {"name": c.name, "message": c.message}
+            for c in checks
+            if c.status == preflight.WARNING
+        ],
+    }
     spec, endpoint, items = prepared["spec"], prepared["endpoint"], prepared["items"]
 
     scoring_table = spec.get("scoring", {})

@@ -16,6 +16,18 @@ done
 hermeval ui 2> ui.txt && fail "ui without Shiny should fail" || true
 grep -q 'nix run github:bharatsikka/hermeval#ui' ui.txt || fail "ui without Shiny"
 
+# A typo in a spec is named, with the key meant, and blocks the checklist.
+sed 's/^temperature = /temprature = /' experiments/feasibility/specs/example.toml > typo.toml
+sed -i.orig 's|"../data/|"experiments/feasibility/data/|' typo.toml
+if hermeval check typo.toml > typo.txt; then fail "a typo should block"; fi
+grep -q 'Did you mean temperature?' typo.txt || fail "typo suggestion"
+if hermeval run typo.toml --out typo-results 2> typo-run.txt; then fail "run with a typo"; fi
+grep -q 'Did you mean temperature?' typo-run.txt || fail "run names the typo"
+
+# A folder of runs, given where a run is expected, gets a hint.
+if hermeval report experiments/feasibility/results 2> folder.txt; then fail "report on a folder"; fi
+grep -q 'holds runs, but is not one' folder.txt || fail "report folder hint"
+
 # A spec's hash, and what it leaves unpinned.
 hermeval hash experiments/feasibility/specs/example.toml > hash.txt
 head -1 hash.txt | grep -Eq '^[0-9a-f]{64}$' || fail "hash"
@@ -62,7 +74,7 @@ python3 -c 'import json; d = json.load(open("check.json")); assert d["blocked"] 
 
 # A run against it fails in one line, not a traceback.
 if hermeval run spec.toml --out results 2> run.txt; then fail "run should fail"; fi
-grep -q '^hermeval: cannot reach the engine' run.txt || fail "run error"
+grep -q '^hermeval: the checklist has 1 item(s) to fix' run.txt && grep -q 'engine: cannot reach' run.txt || fail "run error"
 if grep -q Traceback run.txt; then fail "traceback"; fi
 
 # Every result stored in the repository still reads, whatever version of

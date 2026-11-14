@@ -51,4 +51,4 @@ def test_report_compares_two_runs(engine, write_spec, tmp_path):
 
     report = table([first, second])
     assert f"Against {first.name}" in report
-    assert f"| {first.name} | 4 | 2 | 25.0 |" in report
+    assert f"| {first.name} | 4 | 2 | 25.0% |" in report

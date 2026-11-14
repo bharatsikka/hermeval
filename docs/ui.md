@@ -25,9 +25,15 @@ hermeval ui
 
 Both edit `run.toml` in the current folder; name another spec to edit that
 instead (`nix run github:bharatsikka/hermeval#ui -- my.toml`, or
-`hermeval ui my.toml`). If it does not exist yet, the UI starts
-from a sensible template and creates the file when you first save. A browser
+`hermeval ui my.toml`). If it does not exist yet, the UI starts from a
+template (the first 20 questions, and nothing it cannot know, such as how
+you started the engine) and creates the file when you first save. A browser
 window opens at `http://127.0.0.1:8765`.
+
+The UI writes the spec as plain tables, so comments in a hand-written file
+are not kept: before it first overwrites a file with comments, it copies it
+to `run.toml.bak` and says so. A file that is not valid TOML is refused when
+the UI starts, with the line at fault.
 
 The UI is an optional part of hermeval, kept out of the default package to
 keep that small. With Nix, `nix run github:bharatsikka/hermeval#ui` starts it
@@ -39,7 +45,12 @@ options). For a shell with the UI and the engines:
 nix develop github:bharatsikka/hermeval#ui
 ```
 
-With pip, install the extra: `pip install 'hermeval[ui]'`.
+With pip, install the extra from the repository (hermeval is not on PyPI
+yet):
+
+```sh
+pip install "hermeval[ui] @ git+https://github.com/bharatsikka/hermeval#subdirectory=pkg/python"
+```
 
 On a remote machine, add `--no-browser` and forward the port over SSH:
 
@@ -76,10 +87,11 @@ The status box always tells you where you stand:
 
 | Status | Meaning |
 |---|---|
+| New spec | The file does not exist yet; Save and check creates it. |
 | Unsaved changes | You changed something; save to check it. |
 | Not ready to run | Something stops the run. The checklist says what. |
 | Ready to run, not hermetic | The run would work, but something is not pinned. |
-| Hermetic | The dataset and the weights are pinned, and the engine loaded those weights. |
+| Hermetic | The dataset and the weights are pinned, and the engine loaded those weights. It also says how many items are left to review, and whether the answers may not repeat. |
 
 ## 1. Engine
 

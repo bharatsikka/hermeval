@@ -114,12 +114,16 @@
           apps = {
             default = {
               type = "app";
-              program = "${hermeval}/bin/hermeval";
+              program = "${pkgs.writeShellScript "hermeval" ''
+                export HERMEVAL_NIX_REVISION="${revision}"
+                exec ${hermeval}/bin/hermeval "$@"
+              ''}";
               meta.description = "hermeval: check, run and compare LLM evaluations";
             };
             ui = {
               type = "app";
               program = "${pkgs.writeShellScript "hermeval-ui" ''
+                export HERMEVAL_NIX_REVISION="${revision}"
                 exec ${hermeval-with-ui}/bin/hermeval ui "$@"
               ''}";
               meta.description = "hermeval's browser UI";
@@ -159,7 +163,7 @@
             # The version, the documentation's links, the README's example
             # spec and the engine lock files agree with the code.
             consistency = pkgs.runCommand "hermeval-consistency" {
-              nativeBuildInputs = [ python ];
+              nativeBuildInputs = [ (python.withPackages (_: [ hermeval ])) ];
             } ''
               python3 ${./tests/nix/consistency.py} ${self}
               touch $out

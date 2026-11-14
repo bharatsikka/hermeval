@@ -103,7 +103,7 @@ def test_engine_specific_advice(engine, write_spec, tmp_path):
 def test_a_broken_spec_file(tmp_path):
     assert preflight.preflight(tmp_path / "none.toml")[0].status == "blocked"
     path = tmp_path / "spec.toml"
-    path.write_text('[engine]\nname = "x"\n')
+    path.write_text('[engine]\nname = "llama.cpp"\n')
     (check,) = preflight.preflight(path)
     assert check.status == "blocked"
     assert "model" in check.message and "local.endpoint" in check.message

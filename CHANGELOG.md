@@ -23,11 +23,57 @@ that produced it.
 - `hermeval --help` lists the commands with examples, and every command's
   `--help` says what it does.
 
+- The spec is validated: unknown tables and keys are refused with the
+  nearest known name suggested ("Did you mean temperature?"), values of the
+  wrong type or out of range are refused, and `engine.name` must be one of
+  the engines hermeval supports. A setting hermeval does not know is sent
+  to the engine as before, with a warning.
+- A full spec reference in docs/outputs.md: every key, its type and
+  meaning, the dataset format, and what "hermetic" means.
+- `determinism.required = true` now stops a run whose settings would make
+  answers unrepeatable, instead of only warning.
+- `hermeval check` warns when `dataset.items` is larger than the dataset.
+- `hermeval run` prints the score and interval when it finishes, and says
+  when every answer was already stored.
+- Each manifest records what the checklist left open (`checklist`).
+- The README's quick start says where to get a small model and GSM8K.
+
 ### Changed
 
+- `hermeval run` goes through the whole checklist first and refuses to
+  start while anything is blocked, as `hermeval check` does. Before, a wrong
+  engine version or model name blocked `check` but not `run`.
+- `dataset.items = 0` is refused (leave it out to use every question); the
+  UI starts new specs with the first 20 questions.
+- The hermetic verdict lists what is still open beside it and says when the
+  answers may not repeat.
+- `nix run` (both apps) counts as hermeval's pinned environment, like
+  `nix develop`.
 - `hermeval ui` edits `run.toml` when no spec is named.
 - Without the UI installed, `hermeval ui` points to `nix run
   github:bharatsikka/hermeval#ui`.
+
+### Fixed
+
+- The UI showed "Internal Server Error" for a spec that is not valid TOML;
+  it now refuses it at start in one line, and a page reload says what is
+  wrong.
+- The UI saved "-c 4096 -np 1" as how the engine was started without being
+  told; it is now only an example in the field.
+- Saving from the UI dropped a hand-written file's comments silently; the
+  file is now copied to `.bak` first, with a notice. Specs with nested
+  tables can be saved.
+- `hermeval report` on a folder of runs, and commands given a missing file,
+  printed raw `Errno` messages; they now say what to do.
+- The installation docs and error messages gave `pip install
+  'hermeval[ui]'`, which cannot work while hermeval is not on PyPI.
+- A prompt hash mismatch now says how to update the hash if the change is
+  intended; the README's example spec no longer has placeholder hashes that
+  block the checklist.
+- Small corrections: the scores table shows %, "1 prompt renders", the Run
+  tab no longer says "so far" after a run, long questions in the side-by-side
+  view end with "...", and docs/outputs.md (when the across-runs measures
+  appear, which engines accept token probabilities, the pass@k row).
 
 ## [0.1.0] - 2026-11-15
 

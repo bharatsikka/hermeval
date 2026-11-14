@@ -89,7 +89,7 @@ def test_cold_start_unloads_before_every_request(engine, write_spec, tmp_path):
     run(spec, tmp_path / "results")
     assert engine.unloads == 8
 
-    with pytest.raises(ValueError, match="cache_prompt = false"):
+    with pytest.raises(ValueError, match="cold_start is for Ollama"):
         run(
             write_spec("b", engine_name="llama.cpp", cold_start="true"),
             tmp_path / "results",

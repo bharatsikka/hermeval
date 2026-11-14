@@ -18,7 +18,7 @@ def test_check_prints_the_checklist_and_fails_when_blocked(write_spec, engine, c
     output = capsys.readouterr().out
     assert "BLOCKED  engine: cannot reach" in output
     assert "-> Start the engine, for example: llama-server" in output
-    assert output.rstrip().endswith("hermetic: no")
+    assert output.rstrip().endswith("hermetic: no (1 to fix before a run)")
 
 
 def test_check_as_json(write_spec, engine, capsys):
@@ -39,8 +39,11 @@ def test_run_shows_progress(write_spec, engine, tmp_path, capsys):
     engine.answer = lambda question, count: "5"
     main(["run", str(write_spec()), "--out", str(tmp_path / "results")])
     captured = capsys.readouterr()
-    progress = [line.rsplit("  ", 1)[0] for line in captured.err.splitlines()]
+    *answers, outcome = captured.err.splitlines()
+    progress = [line.rsplit("  ", 1)[0] for line in answers]
     assert progress == ["1/4  right", "2/4  wrong", "3/4  wrong", "4/4  wrong"]
+    assert outcome.startswith("score 25.0% (95% interval ")
+    assert outcome.endswith("on 4 questions, 1 pass; hermetic: no")
     assert captured.err.splitlines()[0].endswith("s")
     assert "example-" in captured.out
 
