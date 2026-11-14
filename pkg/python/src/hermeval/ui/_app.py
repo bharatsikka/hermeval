@@ -8,6 +8,10 @@ checklist of everything; and the file that results. The app edits the same
 TOML file the command line reads.
 """
 
+import html
+import json
+import threading
+import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
@@ -15,7 +19,7 @@ from urllib.parse import parse_qs
 from htmltools import HTML, Tag, tags
 from shiny import App, reactive, render, ui
 
-from hermeval import engines, gguf, preflight, runner, template
+from hermeval import engines, gguf, preflight, report, runner, template
 from hermeval.spec import (
     REQUIRED_TABLES,
     dump_spec,
@@ -27,7 +31,17 @@ from hermeval.spec import (
 from hermeval.ui import _logic as L
 
 ASSETS = Path(__file__).parent / "assets"
-TABS = ["Engine", "Model", "Dataset", "Prompt", "Settings", "Checklist", "Spec file"]
+TABS = [
+    "Engine",
+    "Model",
+    "Dataset",
+    "Prompt",
+    "Settings",
+    "Checklist",
+    "Run",
+    "Compare",
+    "Spec file",
+]
 # The checks shown on each tab, by name.
 TAB_CHECKS = {
     "Engine": ("engine", "served model", "engine version", "environment"),
@@ -333,6 +347,63 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
         ),
         ui.output_ui("checklist"),
     )
+    run_tab = ui.nav_panel(
+        "Run",
+        _lede(
+            "Runs the saved spec against the engine. Every answer is stored as "
+            "it arrives. A run that is stopped or interrupted continues where "
+            "it stopped when started again."
+        ),
+        tags.div(
+            ui.input_text("results_folder", "Results folder", value="results"),
+            class_="hv-grid",
+        ),
+        _hint("Relative to the spec file's folder; the command line's --out."),
+        tags.div(
+            ui.input_action_button("run_start", "Run", class_="btn-primary"),
+            ui.input_action_button("run_stop", "Stop", class_="btn-outline-secondary"),
+            class_="hv-actions",
+        ),
+        ui.output_ui("run_status"),
+    )
+    compare_tab = ui.nav_panel(
+        "Compare",
+        _lede(
+            "Compares runs on the same questions. The baseline comes first; "
+            "every other run is compared with it, as `hermeval report` does."
+        ),
+        tags.div(
+            ui.input_select("compare_baseline", "Baseline", choices={}),
+            ui.input_selectize(
+                "compare_others", "Compare with", choices={}, multiple=True
+            ),
+            class_="hv-grid",
+        ),
+        tags.div(
+            ui.input_action_button(
+                "compare_refresh", "Refresh the list", class_="btn-outline-secondary"
+            ),
+            ui.download_button(
+                "compare_json", "Download JSON", class_="btn-outline-secondary"
+            ),
+            ui.download_button(
+                "compare_csv", "Download CSV", class_="btn-outline-secondary"
+            ),
+            class_="hv-actions",
+        ),
+        ui.output_ui("compare_report"),
+        tags.div("Answers side by side", class_="hv-out-label"),
+        tags.div(
+            ui.input_select("side_run", "Run", choices={}),
+            tags.div(
+                ui.input_checkbox("side_only", "Only answers that differ", value=True),
+                class_="hv-boxes",
+                style="align-self:end",
+            ),
+            class_="hv-grid",
+        ),
+        ui.output_ui("side_by_side"),
+    )
     file_tab = ui.nav_panel(
         "Spec file",
         _lede(
@@ -372,6 +443,8 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             prompt_tab,
             settings_tab,
             checklist_tab,
+            run_tab,
+            compare_tab,
             file_tab,
             id="tabs",
         ),
@@ -385,8 +458,54 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
     )
 
 
+def _report_table(markdown: str) -> Tag:
+    """The report's Markdown tables, as HTML."""
+    blocks, rows = [], []
+
+    def flush():
+        nonlocal rows
+        if rows:
+            header, *body = rows
+            blocks.append(
+                tags.table(
+                    tags.thead(tags.tr(*[tags.th(cell) for cell in header])),
+                    tags.tbody(
+                        *[tags.tr(*[tags.td(cell) for cell in row]) for row in body]
+                    ),
+                    class_="hv-table hv-report",
+                )
+            )
+        rows = []
+
+    for line in markdown.splitlines():
+        if line.startswith("|"):
+            cells = [cell.strip() for cell in line.strip("|").split("|")]
+            if all(set(cell) <= {"-"} for cell in cells):
+                continue
+            rows.append(cells)
+        else:
+            flush()
+            if line.strip():
+                blocks.append(tags.div(line.strip(), class_="hv-out-label"))
+    flush()
+    return tags.div(*blocks, class_="hv-scroll")
+
+
+def _pair(text: str, shared: int) -> Tag:
+    """An answer with the part after the two answers part highlighted.
+
+    Written as one string: the answer keeps its own line breaks, so the
+    markup must not add any."""
+    rest = f"<mark>{html.escape(text[shared:])}</mark>" if text[shared:] else ""
+    return HTML(f'<div class="hv-answer">{html.escape(text[:shared])}{rest}</div>')
+
+
 def make_app(path: str | Path) -> App:
     path = Path(path).resolve()
+    # One run at a time, shared by every browser window on this spec.
+    lock = threading.Lock()
+    cancel = threading.Event()
+    state: dict[str, Any] = {"status": "idle", "thread": None}
 
     def app_ui(request: Any) -> Tag:
         # Built for each browser session, so a reload shows the file as it
@@ -438,7 +557,7 @@ def make_app(path: str | Path) -> App:
             query = parse_qs(session.clientdata.url_search().lstrip("?"))
             tab = query.get("tab", [""])[0]
             if tab in TABS:
-                ui.update_navs("tabs", selected=tab)
+                ui.update_navset("tabs", selected=tab)
             if query.get("theme", [""])[0] == "dark":
                 ui.update_dark_mode("dark")
             with reactive.isolate():
@@ -764,4 +883,372 @@ def make_app(path: str | Path) -> App:
                 tags.div(dump_spec(spec), class_="hv-out"),
             )
 
-    return App(app_ui, server)
+    return App(app_ui, server_with_runs(server, path, lock, cancel, state))
+
+
+def server_with_runs(
+    server: Any,
+    path: Path,
+    lock: threading.Lock,
+    cancel: threading.Event,
+    state: dict[str, Any],
+) -> Any:
+    """The form's server, with the Run and Compare tabs added."""
+
+    def full(input: Any, output: Any, session: Any) -> None:
+        server(input, output, session)
+        runs = reactive.value([])
+        # Changed when a run is started or stopped, so the status redraws.
+        nudged = reactive.value(0)
+
+        def folder() -> Path:
+            return (
+                path.parent / (input.results_folder().strip() or "results")
+            ).resolve()
+
+        # ---- Run
+
+        def on_start(directory: Path, stored: int, total: int) -> None:
+            right = 0
+            responses = directory / "responses.jsonl"
+            if stored and responses.is_file():
+                with open(responses, encoding="utf-8") as file:
+                    right = sum(
+                        json.loads(line)["correct"] for line in file if line.strip()
+                    )
+            with lock:
+                state.update(
+                    directory=str(directory),
+                    stored=stored,
+                    resumed=stored,
+                    total=total,
+                    right=right,
+                    started=time.monotonic(),
+                )
+
+        def on_progress(stored: int, total: int, record: dict) -> None:
+            with lock:
+                state["stored"] = stored
+                state["right"] = state.get("right", 0) + bool(record["correct"])
+                state["last"] = record["text"]
+
+        def work(folder_now: Path) -> None:
+            try:
+                directory = runner.run(
+                    path,
+                    folder_now,
+                    progress=on_progress,
+                    cancel=cancel,
+                    on_start=on_start,
+                )
+                outcome = {"status": "finished", "directory": str(directory)}
+            except runner.Stopped as stopped:
+                outcome = {"status": "stopped", "directory": str(stopped.directory)}
+            except Exception as error:  # shown to the user, not raised
+                outcome = {"status": "failed", "error": str(error)}
+            with lock:
+                state.update(outcome)
+                state["ended"] = time.monotonic()
+
+        @reactive.effect
+        @reactive.event(input.run_start)
+        def _run_start() -> None:
+            with lock:
+                busy = state["thread"] is not None and state["thread"].is_alive()
+            if busy:
+                ui.notification_show("A run is already going.", type="warning")
+                return
+            if not path.exists():
+                ui.notification_show("Save the spec first.", type="warning")
+                return
+            found = preflight.preflight(path)
+            if preflight.blocked(found):
+                ui.notification_show(
+                    "The checklist has items to fix before the run can start.",
+                    type="error",
+                )
+                ui.update_navset("tabs", selected="Checklist")
+                return
+            cancel.clear()
+            thread = threading.Thread(target=work, args=(folder(),), daemon=True)
+            with lock:
+                state.clear()
+                state.update(status="running", thread=thread, stored=0, total=0)
+            thread.start()
+            nudged.set(nudged() + 1)
+
+        @reactive.effect
+        @reactive.event(input.run_stop)
+        def _run_stop() -> None:
+            cancel.set()
+            nudged.set(nudged() + 1)
+            ui.notification_show(
+                "Stopping after the answers already asked for.", type="message"
+            )
+
+        @render.ui
+        def run_status() -> Tag:
+            nudged()
+            with lock:
+                now = dict(state)
+            if now["status"] == "running":
+                reactive.invalidate_later(1)
+            if now["status"] == "idle":
+                return tags.div(
+                    "No run yet. Save and check the spec, then press Run.",
+                    class_="hv-empty",
+                )
+            total, stored = now.get("total") or 0, now.get("stored") or 0
+            share = stored / total if total else 0
+            right = now.get("right", 0)
+            elapsed = (now.get("ended") or time.monotonic()) - now.get(
+                "started", time.monotonic()
+            )
+            fresh = stored - now.get("resumed", 0)
+            left = (
+                f", about {round(elapsed / fresh * (total - stored))} s left"
+                if now["status"] == "running" and fresh and total > stored
+                else ""
+            )
+            box = {
+                "running": ("Running", "pending"),
+                "finished": ("Finished", "ok"),
+                "stopped": ("Stopped: start again to continue", "neutral"),
+                "failed": ("Failed", "bad"),
+            }[now["status"]]
+            parts = [
+                tags.div(tags.span(box[0], class_="big"), class_=f"hv-status {box[1]}"),
+            ]
+            if now["status"] == "failed":
+                parts.append(tags.div(now.get("error", ""), class_="hv-out"))
+                return tags.div(*parts, class_="hv-run")
+            parts += [
+                tags.div(
+                    tags.div(style=f"width:{100 * share:.1f}%"), class_="hv-progress"
+                ),
+                tags.div(
+                    f"{stored} of {total} answers"
+                    + (
+                        f" (continued from {now['resumed']})"
+                        if now.get("resumed")
+                        else ""
+                    )
+                    + f"; {right} right so far"
+                    + (f" ({100 * right / stored:.0f}%)" if stored else "")
+                    + f"; {elapsed:.0f} s{left}",
+                    class_="hv-hint",
+                    style="margin:.4rem 0 .8rem",
+                ),
+            ]
+            if now.get("last"):
+                parts += [
+                    tags.div("Last answer", class_="hv-out-label"),
+                    tags.div(now["last"][-600:], class_="hv-message"),
+                ]
+            if now.get("directory"):
+                parts += [
+                    tags.div("Results", class_="hv-out-label"),
+                    tags.div(
+                        now["directory"], class_="hv-file", style="max-width:56rem"
+                    ),
+                ]
+            if now["status"] == "finished":
+                summary = Path(now["directory"]) / "summary.json"
+                if summary.is_file():
+                    found = json.loads(summary.read_text())
+
+                    def value(key, scale=1.0, unit=""):
+                        number = found.get(key)
+                        return "–" if number is None else f"{scale * number:.1f}{unit}"
+
+                    parts.append(
+                        tags.table(
+                            tags.tbody(
+                                tags.tr(
+                                    tags.th("Score"), tags.td(value("score", 100, "%"))
+                                ),
+                                tags.tr(
+                                    tags.th("95% interval"),
+                                    tags.td(
+                                        f"{value('interval_low', 100)} to "
+                                        f"{value('interval_high', 100)}"
+                                    ),
+                                ),
+                                tags.tr(
+                                    tags.th("Answers changed between repeats"),
+                                    tags.td(value("answers_changed", 100, "%")),
+                                ),
+                                tags.tr(
+                                    tags.th("Seconds per answer"),
+                                    tags.td(value("seconds_mean")),
+                                ),
+                                tags.tr(
+                                    tags.th("Hermetic"),
+                                    tags.td("yes" if found.get("hermetic") else "no"),
+                                ),
+                            ),
+                            class_="hv-table",
+                            style="max-width:30rem;margin-top:1rem",
+                        )
+                    )
+                parts.append(
+                    ui.input_action_button(
+                        "run_compare", "Compare this run", class_="btn-outline-primary"
+                    )
+                )
+            return tags.div(*parts, class_="hv-run")
+
+        @reactive.effect
+        @reactive.event(input.run_compare)
+        def _run_compare() -> None:
+            with lock:
+                directory = state.get("directory")
+            refresh(prefer=directory)
+            ui.update_navset("tabs", selected="Compare")
+
+        # ---- Compare
+
+        def label(run: dict) -> str:
+            mark = "" if run["finished"] else " (unfinished)"
+            return f"{run['name']}: {run['engine']}, {run['answers']} answers{mark}"
+
+        def refresh(prefer: str | None = None) -> None:
+            found = L.list_runs(folder())
+            runs.set(found)
+            choices = {run["path"]: label(run) for run in found}
+            with reactive.isolate():
+                baseline = input.compare_baseline()
+                others = list(input.compare_others() or [])
+            if baseline not in choices:
+                baseline = next(iter(choices), None)
+            if prefer in choices and baseline in (prefer, None):
+                # A run to compare is compared against another run.
+                baseline = next((p for p in choices if p != prefer), prefer)
+            others = [o for o in others if o in choices and o != baseline]
+            if prefer in choices and prefer != baseline and prefer not in others:
+                others.append(prefer)
+            ui.update_select("compare_baseline", choices=choices, selected=baseline)
+            ui.update_selectize("compare_others", choices=choices, selected=others)
+
+        @reactive.effect
+        @reactive.event(input.compare_refresh, input.tabs)
+        def _refresh() -> None:
+            if input.tabs() == "Compare" or input.compare_refresh():
+                refresh()
+
+        def chosen() -> list[str]:
+            baseline = input.compare_baseline()
+            if not baseline:
+                return []
+            others = [o for o in (input.compare_others() or []) if o != baseline]
+            return [baseline, *others]
+
+        @render.ui
+        def compare_report() -> Tag:
+            directories = chosen()
+            if not directories:
+                return tags.div(
+                    "No runs found in the results folder yet.", class_="hv-empty"
+                )
+            try:
+                return _report_table(report.table(directories))
+            except ValueError as error:
+                return tags.div(f"Cannot compare: {error}", class_="hv-empty")
+
+        @render.download(filename="hermeval-report.json")
+        def compare_json():
+            yield report.as_json(chosen())
+
+        @render.download(filename="hermeval-report.csv")
+        def compare_csv():
+            yield report.as_csv(chosen())
+
+        @reactive.effect
+        def _side_choices() -> None:
+            others = [
+                o
+                for o in (input.compare_others() or [])
+                if o != input.compare_baseline()
+            ]
+            names = {o: Path(o).name for o in others}
+            with reactive.isolate():
+                keep = input.side_run()
+            ui.update_select(
+                "side_run",
+                choices=names,
+                selected=keep if keep in names else next(iter(names), None),
+            )
+
+        @render.ui
+        def side_by_side() -> Tag:
+            baseline, other = input.compare_baseline(), input.side_run()
+            if not baseline or not other:
+                return tags.div(
+                    "Choose a run to compare with the baseline.", class_="hv-empty"
+                )
+            try:
+                rows = L.side_by_side(baseline, other, input.side_only())
+            except ValueError as error:
+                return tags.div(f"Cannot compare: {error}", class_="hv-empty")
+            if not rows:
+                return tags.div(
+                    "Every answer is the same in both runs.", class_="hv-empty"
+                )
+
+            def verdict(correct: bool) -> Tag:
+                return _badge(
+                    "ok" if correct else "blocked", "right" if correct else "wrong"
+                )
+
+            cards = []
+            for row in rows[:30]:
+                where = (
+                    f"they part at token {row['parted_at_token']}"
+                    if row["parted_at_token"] is not None
+                    else ("identical" if row["same"] else "they differ")
+                )
+                cards.append(
+                    tags.div(
+                        tags.div(
+                            tags.b(f"Question {row['item'] + 1}"),
+                            f": {where}",
+                            class_="hv-hint",
+                            style="margin:0 0 .3rem",
+                        ),
+                        tags.div(row["question"][-300:], class_="hv-question"),
+                        tags.div(
+                            tags.div(
+                                tags.div(
+                                    "Baseline ",
+                                    verdict(row["baseline_correct"]),
+                                    class_="hv-out-label",
+                                ),
+                                _pair(row["baseline"], row["shared"]),
+                            ),
+                            tags.div(
+                                tags.div(
+                                    "Compared ",
+                                    verdict(row["other_correct"]),
+                                    class_="hv-out-label",
+                                ),
+                                _pair(row["other"], row["shared"]),
+                            ),
+                            class_="hv-pair",
+                        ),
+                        class_="hv-check",
+                        style="display:block",
+                    )
+                )
+            more = len(rows) - 30
+            note = [tags.div(f"and {more} more", class_="hv-hint")] if more > 0 else []
+            return tags.div(
+                tags.div(
+                    f"{len(rows)} question{'s' if len(rows) != 1 else ''}. "
+                    "The highlighted part is where the two answers stop being the same.",
+                    class_="hv-hint",
+                ),
+                tags.div(*cards, class_="hv-checks"),
+                *note,
+            )
+
+    return full

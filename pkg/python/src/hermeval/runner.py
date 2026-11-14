@@ -34,8 +34,20 @@ from hermeval.spec import (
 
 def load_items(path: Path, limit: int | None) -> list[dict[str, Any]]:
     """Dataset items from a JSON Lines file: the first `limit`, in file order."""
+    items = []
     with open(path, encoding="utf-8") as file:
-        items = [json.loads(line) for line in file if line.strip()]
+        for number, line in enumerate(file, start=1):
+            if not line.strip():
+                continue
+            try:
+                item = json.loads(line)
+            except ValueError as error:
+                raise ValueError(
+                    f"{path}, line {number}: not JSON ({error})"
+                ) from error
+            if not isinstance(item, dict):
+                raise ValueError(f"{path}, line {number}: not a JSON object")
+            items.append(item)
     return items[:limit] if limit else items
 
 
@@ -223,6 +235,19 @@ def render_all(
     engine ("engine", the default; messages are sent), or hermeval
     ("hermeval"; the finished text is sent, as the published studies do).
     """
+    if not items:
+        raise ValueError("the dataset has no questions")
+    fields = spec.get("scoring", {})
+    for field in (
+        fields.get("question_field", "question"),
+        fields.get("answer_field", "answer"),
+    ):
+        missing = next((i for i, item in enumerate(items) if field not in item), None)
+        if missing is not None:
+            raise ValueError(
+                f"question {missing + 1} of the dataset has no field '{field}' "
+                "(set question_field and answer_field in [scoring] if it is named otherwise)"
+            )
     mode = spec["prompt"].get("render", "engine")
     if mode not in ("engine", "hermeval"):
         raise ValueError(
@@ -281,16 +306,30 @@ def _prompts_summary(spec: dict[str, Any], prompts: list) -> dict[str, Any]:
     return found
 
 
+class Stopped(RuntimeError):
+    """The run was asked to stop. The answers stored so far are kept."""
+
+    def __init__(self, directory: Path):
+        super().__init__(f"stopped; the answers so far are in {directory}")
+        self.directory = directory
+
+
 def run(
     spec_path: str | Path,
     out: str | Path,
     timeout: float = 600.0,
     progress: Callable[[int, int, dict[str, Any]], None] | None = None,
+    cancel: threading.Event | None = None,
+    on_start: Callable[[Path, int, int], None] | None = None,
 ) -> Path:
     """Run the spec and return the directory the results are in.
 
     `progress`, if given, is called after each stored answer with the number
     of answers stored so far, the total, and the answer's record.
+    `on_start`, if given, is called once with the results directory, the
+    answers already stored (from an earlier, interrupted run) and the total.
+    Setting `cancel` stops the run after the answers in flight; it raises
+    `Stopped`, and starting the run again continues where it stopped.
     """
     prepared = prepare(spec_path)
     spec, endpoint, items = prepared["spec"], prepared["endpoint"], prepared["items"]
@@ -298,6 +337,7 @@ def run(
     scoring_table = spec.get("scoring", {})
     score = scoring.METHODS[scoring_table.get("method", "last_number")]
     answer_field = scoring_table.get("answer_field", "answer")
+    question_field = scoring_table.get("question_field", "question")
     engine = spec["engine"]["name"]
     served_name = spec["model"].get("served_name", spec["model"]["name"])
 
@@ -321,6 +361,9 @@ def run(
     stopped = threading.Event()
 
     def ask(seed: int | None, repeat: int, index: int) -> dict[str, Any]:
+        if cancel is not None and cancel.is_set():
+            stopped.set()
+            raise Stopped(directory)
         if stopped.is_set():
             raise RuntimeError("the run stopped before this request was sent")
         try:
@@ -351,6 +394,7 @@ def run(
             # The item itself, so the answer can be matched to its question
             # without relying on the dataset's order.
             "item_sha256": sha256_text(canonical_json(items[index])),
+            "question": str(items[index][question_field]),
             "request_sha256": sha256_text(canonical_json(body)),
             "prompt": prepared["prompts"][index],
             "text": text,
@@ -377,6 +421,8 @@ def run(
     stored = len(done)
     seeds = seeds_of(spec)
     total = len(seeds) * repeats * len(items)
+    if on_start:
+        on_start(directory, stored, total)
     with (
         open(responses_path, "a", encoding="utf-8") as file,
         ThreadPoolExecutor(max_workers=concurrency) as pool,

@@ -4,8 +4,10 @@
 """Command line: `hermeval run|check|ui|report|hash|weights`."""
 
 import argparse
+import http.client
 import json
 import sys
+import tomllib
 import urllib.error
 
 from hermeval import gguf, preflight, report, runner
@@ -16,9 +18,22 @@ def main(arguments: list[str] | None = None) -> None:
     """Run a command; a problem the user can fix is one line, not a traceback."""
     try:
         _main(arguments)
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", errors="replace").strip()[:300]
+        sys.exit(
+            f"hermeval: the engine answered {error.code} {error.reason}"
+            + (f": {detail}" if detail else "")
+        )
     except urllib.error.URLError as error:
         sys.exit(f"hermeval: cannot reach the engine ({error.reason}); is it running?")
-    except (ValueError, FileNotFoundError, TimeoutError) as error:
+    except runner.Stopped as error:
+        sys.exit(f"hermeval: {error}")
+    except (http.client.HTTPException, ConnectionError) as error:
+        sys.exit(
+            f"hermeval: the connection to the engine failed ({type(error).__name__}: "
+            f"{error}); the answers so far are kept, so running again continues"
+        )
+    except (ValueError, OSError, tomllib.TOMLDecodeError) as error:
         sys.exit(f"hermeval: {error}")
 
 

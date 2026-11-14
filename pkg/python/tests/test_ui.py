@@ -150,3 +150,39 @@ def test_who_renders_the_template(write_spec):
     saved = L.from_form(spec, values)
     assert saved["prompt"]["render"] == "hermeval"
     assert saved["prompt"]["chat_template_path"] == "t.jinja"
+
+
+def test_runs_are_listed_and_compared_side_by_side(engine, write_spec, tmp_path):
+    from hermeval import run
+
+    engine.answer = lambda question, count: "It is 5"
+    first = run(write_spec("first"), tmp_path / "results")
+    engine.answer = lambda question, count: "It is 5" if "2 + 3" in question else "6"
+    second = run(write_spec("second", engine_version="78"), tmp_path / "results")
+    (tmp_path / "results" / "not-a-run").mkdir()
+
+    listed = L.list_runs(tmp_path / "results")
+    assert {r["name"] for r in listed} == {first.name, second.name}
+    assert all(r["finished"] and r["answers"] == 4 for r in listed)
+    assert L.list_runs(tmp_path / "nowhere") == []
+
+    rows = L.side_by_side(first, second)
+    assert [r["item"] for r in rows] == [1, 2, 3]
+    assert rows[0]["question"] == "What is 10 * 100?"
+    assert rows[0]["shared"] == 0 and rows[0]["baseline"] == "It is 5"
+    assert len(L.side_by_side(first, second, only_different=False)) == 4
+
+
+def test_the_report_becomes_html_tables(engine, write_spec, tmp_path):
+    pytest.importorskip("shiny")
+    from hermeval import report, run
+    from hermeval.ui._app import _pair, _report_table
+
+    engine.answer = lambda question, count: "5"
+    one = run(write_spec("a"), tmp_path / "results")
+    two = run(write_spec("b", engine_version="78"), tmp_path / "results")
+    html = str(_report_table(report.table([one, two])))
+    assert html.count("<table") >= 5 and "Against" in html and "|" not in html
+    assert (
+        str(_pair("It is 5", 6)) == '<div class="hv-answer">It is <mark>5</mark></div>'
+    )

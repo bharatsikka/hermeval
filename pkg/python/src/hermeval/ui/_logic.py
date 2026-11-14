@@ -163,7 +163,13 @@ def from_form(base: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
         if keep and kind == "bool":
             value = bool(value)
         if keep and kind == "ints":
-            value = [int(part) for part in value.replace(",", " ").split()]
+            # Whole numbers only; anything else typed in is left out.
+            value = [
+                int(part)
+                for part in value.replace(",", " ").split()
+                if part.lstrip("-").isdigit()
+            ]
+            keep = bool(value)
         had = key in base.get(table, {})
         if keep and not had and value == DEFAULTS.get((table, key), object()):
             keep = False
@@ -216,3 +222,91 @@ def preview_items(path: Path, count: int = 3) -> list[dict[str, Any]]:
     except (OSError, ValueError):
         return []
     return [item for item in items if isinstance(item, dict)]
+
+
+# ---- Run and Compare
+
+
+def list_runs(folder: str | Path) -> list[dict[str, Any]]:
+    """The result directories in `folder`, newest first."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return []
+    found = []
+    for directory in folder.iterdir():
+        manifest_path = directory / "manifest.json"
+        if not manifest_path.is_file():
+            continue
+        try:
+            manifest = json.loads(manifest_path.read_text())
+        except ValueError:
+            continue
+        responses = directory / "responses.jsonl"
+        answers = 0
+        if responses.is_file():
+            with open(responses, encoding="utf-8") as file:
+                answers = sum(1 for line in file if line.strip())
+        engine = manifest.get("spec", {}).get("engine", {})
+        found.append(
+            {
+                "name": directory.name,
+                "path": str(directory),
+                "engine": engine.get("name", ""),
+                "started_at": manifest.get("started_at", ""),
+                "answers": answers,
+                "finished": (directory / "summary.json").is_file(),
+                "hermetic": bool(manifest.get("hermetic")),
+            }
+        )
+    return sorted(found, key=lambda run: run["started_at"], reverse=True)
+
+
+def question_of(record: dict[str, Any]) -> str:
+    """The question an answer was to, as sent: the last message, or the
+    finished prompt text."""
+    if record.get("question"):
+        return str(record["question"])
+    request = record.get("request") or {}
+    messages = request.get("messages")
+    if messages:
+        return str(messages[-1].get("content", ""))
+    if request.get("prompt"):
+        return str(request["prompt"])
+    return f"question {record.get('item', '?') + 1}"
+
+
+def side_by_side(
+    baseline: str | Path, other: str | Path, only_different: bool = True
+) -> list[dict[str, Any]]:
+    """Each question's answer in two runs (first pass of each), with where
+    the answers part: the characters they share before the first difference,
+    and the token there when token probabilities were recorded."""
+    from hermeval import metrics
+
+    first = metrics.load(baseline)["passes"][0]["records"]
+    second = metrics.load(other)["passes"][0]["records"]
+    rows = []
+    for a, b in zip(first, second, strict=False):
+        same = a["text"] == b["text"]
+        if only_different and same:
+            continue
+        shared = 0
+        for x, y in zip(a["text"], b["text"], strict=False):
+            if x != y:
+                break
+            shared += 1
+        parted = metrics.divergence(a, b)
+        rows.append(
+            {
+                "item": a["item"],
+                "question": question_of(a),
+                "baseline": a["text"],
+                "other": b["text"],
+                "shared": shared,
+                "same": same,
+                "baseline_correct": a["correct"],
+                "other_correct": b["correct"],
+                "parted_at_token": parted[0] if parted and parted[1] < 1.0 else None,
+            }
+        )
+    return rows
