@@ -1,11 +1,134 @@
-# What a run records, and what the report measures
+# The spec, what a run records, and what the report measures
 
 Everything hermeval writes is plain JSON, so another program (or a paper's
-appendix) can use it without hermeval. This page says what is in each file
-and what each number in the report means.
+appendix) can use it without hermeval. This page lists every key of a spec,
+says what is in each file a run writes, and what each number in the report
+means.
 
 The measures are the ones used by the studies hermeval builds on; the
 numbers in square brackets are the [references in the README](../README.md#references).
+
+## The spec
+
+A spec is a TOML file. hermeval refuses a table or key it does not know,
+and suggests the one you probably meant (`temprature` gives "Did you mean
+temperature?"). The one exception is `[settings]`: its keys are sent to the
+engine as they are, so an engine's own setting is allowed, with a warning.
+`[run]` and `[local]` are not part of the spec's hash; everything else is.
+
+**`[run]`** (optional)
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name` | text | a label for the run and its results directory |
+
+**`[local]`** (required): where things are on this machine. Paths are
+relative to the spec file.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `endpoint` | text | the engine's OpenAI-compatible address, ending in `/v1` |
+| `dataset_path` | text | the questions file (see [The dataset](#the-dataset)) |
+| `model_path` | text | optional: the model file or directory, so hermeval can hash it and read its chat template |
+| `api_key_env` | text | hosted services: the name of the environment variable holding the key |
+
+**`[engine]`** (required)
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name` | text | `llama.cpp`, `ollama`, `vllm`, `sglang` or `hosted` |
+| `version` | text | checked against what the engine reports; a mismatch stops the run |
+| `flags` | text | how the engine was started, recorded so others can start it the same way |
+| `chat_template` | text | a note on the engine's templating, recorded only |
+| `provider`, `router`, `fallbacks` | text, text, true/false | hosted services; see [below](#hosted-services-and-routers) |
+
+**`[model]`** (required)
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name` | text | the model's name; also the name it is requested by, unless `served_name` is set |
+| `served_name` | text | the name the engine serves it under (llama.cpp's `--alias`, Ollama's model name), if different from `name` |
+| `format`, `quantisation`, `revision` | text | recorded with the run, for example `gguf`, `Q4_K_M`, a hub revision |
+| `weights_sha256` | text | pins a GGUF model: a hash of its contents that does not depend on their order, so it matches in every engine (`hermeval weights FILE`) |
+| `sha256` | text | pins any other model: the hash of the file, or of every file in a directory |
+
+**`[dataset]`** (required)
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name`, `split` | text | recorded with the run |
+| `items` | whole number, at least 1 | use only the first N questions, in file order; leave it out to use them all |
+| `sha256` | text | pins the questions file; a different file stops the run |
+
+**`[prompt]`** (required)
+
+| Key | Type | Meaning |
+|---|---|---|
+| `system` | text | the system message sent before every question |
+| `template` | text | what each question is put into; `{question}` is replaced by it |
+| `render` | `engine` or `hermeval` | who applies the model's chat template; see [below](#who-applies-the-chat-template) |
+| `chat_template_path`, `chat_template_sha256` | text | with `render = "hermeval"`: a template file to use instead of the model's own, and the template's hash |
+| `tokens_sha256` | text | pins the rendered prompts as tokens, where the engine reports them (llama.cpp, vLLM) |
+| `text_sha256` | text | pins the finished prompt text, with `render = "hermeval"` |
+
+**`[settings]`** (required): sent with every request, except
+`context_length`.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `temperature` | number, 0 or more | 0 always picks the most likely token, for repeatable answers |
+| `seed` | whole number | fixes the engine's random choices |
+| `max_tokens` | whole number | the longest answer; without it each engine uses its own limit |
+| `top_p`, `top_k`, `min_p` | number | sampling limits; they matter only above temperature 0 |
+| `repeat_penalty`, `presence_penalty`, `frequency_penalty`, `stop` | number, or text for `stop` | passed to the engine as given |
+| `cache_prompt` | true/false | llama.cpp: `false` stops reuse of work between requests, which changes answers |
+| `logprobs`, `top_logprobs` | true/false, whole number | record token probabilities (and the 5 most likely alternatives) for token-level comparison |
+| `stream` | true/false | receive answers token by token, to time them; see [Streaming](#streaming-for-timing) |
+| `context_length` | whole number | the context the engine was started with; recorded, not sent |
+
+**`[scoring]`** (optional)
+
+| Key | Type | Meaning |
+|---|---|---|
+| `method` | `last_number` or `gsm8k` | how an answer is read; see [Scoring](#scoring) |
+| `question_field`, `answer_field` | text | the dataset's field names, if not `question` and `answer` |
+
+**`[determinism]`** (optional)
+
+| Key | Type | Meaning |
+|---|---|---|
+| `repeats` | whole number, at least 1 | how many times to run the same pass |
+| `seeds` | list of whole numbers | run the dataset once per seed |
+| `cold_start` | true/false | Ollama: unload the model before every request |
+| `required` | true/false | `true`: a setting that makes answers unrepeatable stops the run instead of being a warning |
+
+**`[batching]`** (optional)
+
+| Key | Type | Meaning |
+|---|---|---|
+| `concurrency` | whole number, at least 1 | requests in flight at once; above 1, an answer can depend on what else is in the batch |
+
+### The dataset
+
+A JSON Lines file: one JSON object per line, each with a question and its
+reference answer, by default in the fields `question` and `answer`:
+
+```json
+{"question": "Tom has 3 apples and buys 2 more. How many has he?", "answer": "3 + 2 = 5\n#### 5"}
+```
+
+The reference value is the number after `####` (the GSM8K convention), or
+the last number in the answer when there is no `####`, so `"answer": "5"`
+works too.
+
+### Hermetic
+
+A run is *hermetic* when the dataset and the weights are pinned by hash and
+the engine was seen to load those weights, with nothing in the checklist to
+fix. It says the inputs are known; it does not say the answers repeat. The
+checklist's repeatability items, and repeats in the report, say that.
+`hermeval check` and the end of a run list what is still open beside the
+verdict, and every manifest records it under `checklist`.
 
 ## The files of a run
 
@@ -24,6 +147,7 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 |---|---|
 | `spec`, `spec_hash` | the spec as run, and its hash; two runs with the same hash declared the same inputs |
 | `hermetic`, `unpinned` | whether the dataset and weights were pinned and the weights verified; what was left unpinned |
+| `checklist` | what `hermeval check` left open when the run started (its warnings), and its verdict |
 | `model` | the hashes of the weights the engine loaded, and whether they match the spec |
 | `dataset` | the dataset file's hash |
 | `prompts` | who applied the chat template (`render`), the template's source and hash, and the hashes and number of tokens of all rendered prompts |
@@ -73,7 +197,8 @@ top_logprobs = 5
 ```
 
 Without them, runs can be compared by their text and verdicts but not token
-by token. All four engines accept these two settings.
+by token. llama.cpp, Ollama, vLLM and SGLang accept these two settings;
+hosted services mostly do.
 
 ## Who applies the chat template
 
@@ -173,7 +298,6 @@ same numbers for other programs.
 | After the first token | streamed runs: tokens per second once the first has arrived |
 | Unexplained prompt tokens | questions where the engine counted more or fewer prompt tokens than the rendered prompt has: a sign it added a token of its own |
 | System fingerprints, Models reported, Providers reported | every value seen during the run; more than one fingerprint means something behind the endpoint changed, and the report says so |
-
 | pass@k | with several passes: the chance that at least one of k answers to a question is right (pass@1 is the mean score over all passes) [2] |
 
 ### Each run against the baseline
@@ -196,7 +320,7 @@ same numbers for other programs.
 
 ### Across all runs
 
-With three or more runs, the report also measures how much the same
+With two or more runs, the report also measures how much the same
 questions vary across all of them at once, as [2] does across its runtime
 configurations: the spread and range of the score ("Std@Acc"), the share of
 questions whose verdict is not the same in every run, the share whose

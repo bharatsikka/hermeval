@@ -126,10 +126,16 @@ def test_llama_cpp_weights_are_hashed_from_the_file_it_loaded(
     assert manifest["model"]["served"]["sha256"] == loaded
     assert manifest["hermetic"] is True
 
-    manifest = hermetic(
-        engine, write_spec, tmp_path, "b", engine_name="llama.cpp", model_sha256="aa"
-    )
-    assert manifest["hermetic"] is False
+    # The wrong weights: the run is refused, as `hermeval check` refuses it.
+    with pytest.raises(ValueError, match="the spec declares"):
+        hermetic(
+            engine,
+            write_spec,
+            tmp_path,
+            "b",
+            engine_name="llama.cpp",
+            model_sha256="aa",
+        )
 
 
 def test_ollama_serves_a_reordered_copy_of_the_same_weights(
@@ -161,15 +167,16 @@ def test_ollama_serves_a_reordered_copy_of_the_same_weights(
     assert manifest["hermetic"] is True
 
     # Declaring only the hash of the file that was imported is not enough.
-    manifest = hermetic(
-        engine,
-        write_spec,
-        tmp_path,
-        "b",
-        engine_name="ollama",
-        model_sha256=sha256_file(imported),
-    )
-    assert manifest["hermetic"] is False
+    # The wrong weights: the run is refused, as `hermeval check` refuses it.
+    with pytest.raises(ValueError, match="the spec declares"):
+        hermetic(
+            engine,
+            write_spec,
+            tmp_path,
+            "b",
+            engine_name="ollama",
+            model_sha256=sha256_file(imported),
+        )
 
 
 def test_weights_hash_ignores_order_and_notices_any_change(tmp_path):
@@ -211,10 +218,11 @@ def test_vllm_model_directory_is_hashed_whole(engine, write_spec, tmp_path):
     # Any file changing changes the directory's hash.
     (model / "nested" / "tokenizer.json").write_text("{ }")
     assert sha256_path(model) != loaded
-    manifest = hermetic(
-        engine, write_spec, tmp_path, "b", engine_name="vllm", model_sha256=loaded
-    )
-    assert manifest["hermetic"] is False
+    # The wrong weights: the run is refused, as `hermeval check` refuses it.
+    with pytest.raises(ValueError, match="the spec declares"):
+        hermetic(
+            engine, write_spec, tmp_path, "b", engine_name="vllm", model_sha256=loaded
+        )
 
     # A model named only by its hub id cannot be verified.
     engine.root = "some-org/some-model"

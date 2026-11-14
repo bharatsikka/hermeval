@@ -89,9 +89,10 @@ TABLES = ["run", "local", "engine", "model", "dataset", "prompt", "settings",
 NEW_SPEC: dict[str, dict[str, Any]] = {
     "run": {"name": "my-run"},
     "local": {"endpoint": ENGINES["llama.cpp"][1], "dataset_path": "questions.jsonl"},
-    "engine": {"name": "llama.cpp", "version": "", "flags": "-c 4096 -np 1"},
+    "engine": {"name": "llama.cpp", "version": ""},
     "model": {"name": "my-model", "format": "gguf"},
-    "dataset": {"name": "my-questions"},
+    # A few questions to start with, not the whole file by surprise.
+    "dataset": {"name": "my-questions", "items": 20},
     "prompt": {
         "system": "Solve the problem. End with the final number alone on the last line.",
         "template": "{question}",
@@ -114,17 +115,33 @@ def field_id(table: str, key: str) -> str:
 
 def read_or_new(path: str | Path) -> dict[str, Any]:
     """The spec at `path`, or a starting spec when there is no file yet."""
+    import tomllib
+
     path = Path(path)
     if not path.exists():
         return json.loads(json.dumps(NEW_SPEC))
     try:
         return load_spec(path)
+    except tomllib.TOMLDecodeError as error:
+        raise ValueError(
+            f"{path} is not valid TOML ({error}); correct it, or start the UI "
+            "on another file"
+        ) from None
     except ValueError:
         # A file with tables missing: edit what is there.
-        import tomllib
-
         with open(path, "rb") as file:
             return tomllib.load(file)
+
+
+def has_comments(path: str | Path) -> bool:
+    """Whether a spec file has comments, which saving from the UI drops."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return any(
+        line.lstrip().startswith("#") or " #" in line for line in text.splitlines()
+    )
 
 
 def to_form(spec: dict[str, Any]) -> dict[str, Any]:

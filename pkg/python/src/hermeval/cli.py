@@ -46,6 +46,8 @@ def main(arguments: list[str] | None = None) -> None:
             f"hermeval: the connection to the engine failed ({type(error).__name__}: "
             f"{error}); the answers so far are kept, so running again continues"
         )
+    except FileNotFoundError as error:
+        sys.exit(f"hermeval: {error.filename or error} does not exist")
     except (ValueError, OSError, tomllib.TOMLDecodeError) as error:
         sys.exit(f"hermeval: {error}")
 
@@ -92,7 +94,7 @@ def _main(arguments: list[str] | None = None) -> None:
         "ui",
         help="build and check a spec in the browser",
         description="Edit, check and run a spec, and compare runs, in the browser. "
-        "Needs the UI: with Nix, nix run github:bharatsikka/hermeval#ui.",
+        "With Nix it comes with nix run github:bharatsikka/hermeval#ui.",
     )
     browser.add_argument(
         "spec",
@@ -145,7 +147,20 @@ def _main(arguments: list[str] | None = None) -> None:
                 flush=True,
             )
 
-        print(runner.run(options.spec, options.out, options.timeout, show))
+        def started(directory, stored: int, total: int) -> None:
+            if total and stored >= total:
+                print(
+                    f"all {total} answers are already stored in {directory}; "
+                    "nothing to ask",
+                    file=sys.stderr,
+                )
+
+        directory = runner.run(
+            options.spec, options.out, options.timeout, show, on_start=started
+        )
+        summary = json.loads((directory / "summary.json").read_text())
+        print(_summary_line(summary), file=sys.stderr)
+        print(directory)
     elif options.command == "check":
         checks = preflight.preflight(options.spec)
         if options.json:
@@ -162,9 +177,13 @@ def _main(arguments: list[str] | None = None) -> None:
         except ImportError:
             sys.exit(
                 "hermeval: the UI needs Shiny for Python. With Nix: nix run "
-                "github:bharatsikka/hermeval#ui; with pip: "
-                "pip install 'hermeval[ui]'."
+                "github:bharatsikka/hermeval#ui; with pip: pip install "
+                '"hermeval[ui] @ git+https://github.com/bharatsikka/hermeval'
+                '#subdirectory=pkg/python".'
             )
+        from hermeval.ui._logic import read_or_new
+
+        read_or_new(options.spec)  # a broken file is refused here, in one line
         print(f"hermeval UI for {options.spec}: http://127.0.0.1:{options.port}")
         shiny.run_app(
             make_app(options.spec),
@@ -176,6 +195,8 @@ def _main(arguments: list[str] | None = None) -> None:
         if gguf.is_gguf(options.file):
             print(f"weights_sha256  {gguf.weights_hash(options.file)}")
     elif options.command == "report":
+        for run_path in options.runs:
+            _is_run(run_path)
         render = {
             "markdown": report.table,
             "json": report.as_json,
@@ -187,6 +208,45 @@ def _main(arguments: list[str] | None = None) -> None:
         print(spec_hash(spec))
         for name in unpinned(spec):
             print(f"not pinned: {name}")
+
+
+def _summary_line(summary: dict) -> str:
+    """The run's outcome in one line, for the terminal."""
+
+    def percent(value):
+        return f"{100 * value:.1f}%" if isinstance(value, int | float) else "?"
+
+    line = f"score {percent(summary.get('score'))}"
+    if summary.get("interval_low") is not None:
+        line += (
+            f" (95% interval {percent(summary['interval_low'])} to "
+            f"{percent(summary['interval_high'])})"
+        )
+    passes = summary.get("passes", 1)
+    line += f" on {summary.get('items')} questions, {passes} pass{'es' if passes != 1 else ''}"
+    line += f"; hermetic: {'yes' if summary.get('hermetic') else 'no'}"
+    return line
+
+
+def _is_run(path: str) -> None:
+    """Refuse, with a hint, a path that is not a run's results directory."""
+    from pathlib import Path
+
+    folder = Path(path)
+    if (folder / "manifest.json").is_file():
+        return
+    if not folder.exists():
+        raise ValueError(f"{path} does not exist")
+    inside = sorted(p.name for p in folder.iterdir() if (p / "manifest.json").is_file())
+    if inside:
+        example = " ".join(str(folder / name) for name in inside[:2])
+        raise ValueError(
+            f"{path} holds runs, but is not one; name the runs inside it, "
+            f"for example: hermeval report {example}"
+        )
+    raise ValueError(
+        f"{path} is not a run's results directory (it has no manifest.json)"
+    )
 
 
 if __name__ == "__main__":

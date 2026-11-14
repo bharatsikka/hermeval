@@ -54,6 +54,24 @@ else:
     for table in ("engine", "model", "dataset", "prompt", "settings"):
         if table not in spec:
             problems.append(f"README example spec: no [{table}]")
+    # and hermeval itself finds nothing wrong with it.
+    from hermeval.spec import SCHEMA
+    from hermeval.spec import problems as spec_problems
+
+    errors, warnings = spec_problems(spec)
+    problems += [f"README example spec: {message}" for message in errors + warnings]
+
+# The spec reference documents every key hermeval knows.
+outputs = (root / "docs/outputs.md").read_text()
+reference = outputs.split("## The spec", 1)[1].split("\n## ", 1)[0]
+for table, keys in SCHEMA.items():
+    section = re.search(rf"\*\*`\[{table}\]`\*\*(.*?)(?=\*\*`\[|\n### |\Z)", reference, re.S)
+    if not section:
+        problems.append(f"docs/outputs.md: the spec reference has no [{table}]")
+        continue
+    for key in keys:
+        if f"`{key}`" not in section.group(1):
+            problems.append(f"docs/outputs.md: the spec reference does not describe {table}.{key}")
 
 # The engine lock files are for the Python the flake pins.
 for lock in sorted(root.glob("engines/*/pyproject.toml")):

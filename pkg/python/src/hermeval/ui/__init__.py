@@ -22,6 +22,7 @@ def make_app(path: str | os.PathLike[str]) -> Any:
         from hermeval.ui._app import make_app as build
     except ImportError as error:  # pragma: no cover - depends on the extra
         raise ImportError(
-            "The UI needs Shiny for Python: pip install 'hermeval[ui]'"
+            "The UI needs Shiny for Python; see "
+            "https://github.com/bharatsikka/hermeval#installation"
         ) from error
     return build(path)
