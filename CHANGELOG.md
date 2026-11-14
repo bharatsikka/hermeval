@@ -13,15 +13,9 @@ that produced it.
 
 ## [Unreleased]
 
-## [0.1.1] - 2026-11-15
+## [0.1.2] - 2026-11-15
 
 ### Added
-
-- `nix run github:bharatsikka/hermeval#ui` starts the browser UI directly,
-  on `run.toml` or a spec named after `--`; `nix run` alone is the command
-  line.
-- `hermeval --help` lists the commands with examples, and every command's
-  `--help` says what it does.
 
 - The spec is validated: unknown tables and keys are refused with the
   nearest known name suggested ("Did you mean temperature?"), values of the
@@ -49,9 +43,6 @@ that produced it.
   answers may not repeat.
 - `nix run` (both apps) counts as hermeval's pinned environment, like
   `nix develop`.
-- `hermeval ui` edits `run.toml` when no spec is named.
-- Without the UI installed, `hermeval ui` points to `nix run
-  github:bharatsikka/hermeval#ui`.
 
 ### Fixed
 
@@ -74,6 +65,22 @@ that produced it.
   tab no longer says "so far" after a run, long questions in the side-by-side
   view end with "...", and docs/outputs.md (when the across-runs measures
   appear, which engines accept token probabilities, the pass@k row).
+
+## [0.1.1] - 2026-11-15
+
+### Added
+
+- `nix run github:bharatsikka/hermeval#ui` starts the browser UI directly,
+  on `run.toml` or a spec named after `--`; `nix run` alone is the command
+  line.
+- `hermeval --help` lists the commands with examples, and every command's
+  `--help` says what it does.
+
+### Changed
+
+- `hermeval ui` edits `run.toml` when no spec is named.
+- Without the UI installed, `hermeval ui` points to `nix run
+  github:bharatsikka/hermeval#ui`.
 
 ## [0.1.0] - 2026-11-15
 
@@ -115,6 +122,7 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/bharatsikka/hermeval/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/bharatsikka/hermeval/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/bharatsikka/hermeval/releases/tag/v0.1.0
