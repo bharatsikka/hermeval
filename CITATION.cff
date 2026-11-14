@@ -1,0 +1,86 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+cff-version: 1.2.0
+message: "If you use hermeval, please cite it as below."
+type: software
+title: "hermeval: hermetic LLM evaluation"
+abstract: >-
+  hermeval runs a question set against an LLM inference engine and makes the
+  result reproducible: every input that can change the score (the weights,
+  the engine and its version, the dataset, the sampling settings, the prompt
+  as the model receives it, the hardware and the software environment) is
+  declared, checked against what the engine actually uses, and recorded with
+  every answer, so that runs can be compared answer by answer and token by
+  token.
+authors:
+  - given-names: Bharat
+    family-names: Sikka
+version: 0.0.1
+license: Apache-2.0
+repository-code: "https://github.com/bharatsikka/hermeval"
+url: "https://github.com/bharatsikka/hermeval"
+keywords:
+  - large language models
+  - evaluation
+  - reproducibility
+  - inference engines
+  - nix
+references:
+  - type: article
+    title: "The Silent Hyperparameter: Quantifying the Impact of Inference Backends on LLM Reproducibility"
+    authors:
+      - family-names: Pape
+        given-names: David
+      - family-names: Evertz
+        given-names: Jonathan
+      - family-names: Schönherr
+        given-names: Lea
+    year: 2026
+    identifiers:
+      - type: other
+        value: "arXiv:2605.19537"
+    url: "https://arxiv.org/abs/2605.19537"
+  - type: article
+    title: "Understanding and Mitigating Numerical Sources of Nondeterminism in LLM Inference"
+    authors:
+      - family-names: Yuan
+        given-names: Jiayi
+      - family-names: Li
+        given-names: Hao
+      - family-names: Ding
+        given-names: Xinheng
+      - family-names: Xie
+        given-names: Wenya
+      - family-names: Li
+        given-names: Yu-Jhe
+      - family-names: Zhao
+        given-names: Wentian
+      - family-names: Wan
+        given-names: Kun
+      - family-names: Shi
+        given-names: Jing
+      - family-names: Hu
+        given-names: Xia
+      - family-names: Liu
+        given-names: Zirui
+    year: 2025
+    identifiers:
+      - type: other
+        value: "arXiv:2506.09501"
+    url: "https://arxiv.org/abs/2506.09501"
+  - type: article
+    title: "What We Observe as LLM Behavior Can Be a Side-effect of Inference Backend"
+    authors:
+      - family-names: Masoudian
+        given-names: Shahed
+      - family-names: Shafaei
+        given-names: Passant
+      - family-names: Swain
+        given-names: Monorama
+      - family-names: Schedl
+        given-names: Markus
+    year: 2026
+    identifiers:
+      - type: other
+        value: "arXiv:2608.04714"
+    url: "https://arxiv.org/abs/2608.04714"

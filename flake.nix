@@ -129,6 +129,11 @@
               overlays = [ self.overlays.default ];
             }).hermeval;
             with-ui = hermeval-with-ui;
+            # The citation file is valid CITATION.cff.
+            citation = pkgs.runCommand "hermeval-citation" { nativeBuildInputs = [ pkgs.cffconvert ]; } ''
+              cffconvert --validate -i ${./CITATION.cff}
+              touch $out
+            '';
             # Every source file names its licence, and the Python package
             # carries the same LICENSE and NOTICE as the repository.
             licence = pkgs.runCommand "hermeval-licence" { } ''
