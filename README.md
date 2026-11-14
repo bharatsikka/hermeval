@@ -137,7 +137,10 @@ the settings, shows what is still missing at each step, and fills in the
 hashes it observes. See [the UI guide](docs/ui.md) for a walk-through with
 screenshots.
 
-![The hermeval UI: the checklist](docs/images/ui-7-checklist-review.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ui-7-checklist-review-dark.png">
+  <img alt="The hermeval UI: the checklist" src="docs/images/ui-7-checklist-review.png">
+</picture>
 
 ### By hand
 
