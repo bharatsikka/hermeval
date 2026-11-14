@@ -321,52 +321,73 @@ def _prompts(spec, spec_path, add) -> None:
 
     name = spec["engine"]["name"]
     endpoint = spec["local"]["endpoint"].rstrip("/")
-    declared = spec["prompt"].get("tokens_sha256")
+    mode = spec["prompt"].get("render", "engine")
     dataset = (spec_path.parent / spec["local"]["dataset_path"]).resolve()
-    question = spec.get("scoring", {}).get("question_field", "question")
     try:
         items = runner.load_items(dataset, spec["dataset"].get("items"))
-        rendered = [
-            engines.rendered_prompt(
-                endpoint,
-                name,
-                runner.request_body(
-                    spec, runner.render_messages(spec["prompt"], item[question])
-                ),
-            )
-            for item in items
-        ]
+        found = runner.render_all(spec, spec_path, endpoint, items)
     except (OSError, ValueError, KeyError) as error:
-        add("prompt", WARNING, f"could not render the prompts: {error}")
+        status = BLOCKED if mode == "hermeval" else WARNING
+        add("prompt", status, f"could not render the prompts: {error}")
         return
-    if not rendered or rendered[0] is None:
-        status = BLOCKED if declared else WARNING
+    rendered = found["prompts"]
+    if mode == "hermeval":
+        template = found["template"]
         add(
-            "prompt",
-            status,
-            f"{name} cannot report the tokens it renders",
-            "Remove prompt.tokens_sha256." if declared else "",
+            "chat template",
+            OK,
+            f"hermeval applies the model's chat template ({template['source']}, "
+            f"sha256 {template['sha256'][:12]}) and sends the finished text",
         )
+        _pin(
+            spec,
+            add,
+            "text_sha256",
+            sha256_text("\n".join(p["text_sha256"] for p in rendered)),
+            f"{len(rendered)} prompts rendered",
+            "The prompt template or the model's chat template changed.",
+        )
+    if not rendered or rendered[0] is None or rendered[0].get("tokens_sha256") is None:
+        declared = spec["prompt"].get("tokens_sha256")
+        if mode == "engine" or declared:
+            add(
+                "prompt",
+                BLOCKED if declared else WARNING,
+                f"{name} cannot report the tokens it renders",
+                "Remove prompt.tokens_sha256." if declared else "",
+            )
         return
-    observed = sha256_text("\n".join(prompt["tokens_sha256"] for prompt in rendered))
     tokens = sum(prompt["token_count"] for prompt in rendered)
+    _pin(
+        spec,
+        add,
+        "tokens_sha256",
+        sha256_text("\n".join(prompt["tokens_sha256"] for prompt in rendered)),
+        f"{len(rendered)} prompts render to {tokens} tokens",
+        "The template, the model's chat template or its tokenizer changed.",
+    )
+
+
+def _pin(spec, add, field, observed, what, why) -> None:
+    """A prompt hash against the declared one."""
+    declared = spec["prompt"].get(field)
     if not declared:
         add(
             "prompt",
             WARNING,
-            f"{len(rendered)} prompts render to {tokens} tokens; not pinned",
-            f'Add to [prompt]: tokens_sha256 = "{observed}"',
-            [("prompt", "tokens_sha256", observed)],
+            f"{what}; not pinned",
+            f'Add to [prompt]: {field} = "{observed}"',
+            [("prompt", field, observed)],
         )
     elif declared != observed:
         add(
             "prompt",
             BLOCKED,
             f"the rendered prompts hash to {observed}, the spec declares {declared}",
-            "The template, the model's chat template or its tokenizer changed.",
+            why,
         )
     else:
-        add("prompt", OK, f"{len(rendered)} prompts render to the declared tokens")
+        add("prompt", OK, f"{what}, as declared ({field})")
 
 
 def _repeatability(spec, add) -> None:

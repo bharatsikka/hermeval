@@ -38,6 +38,9 @@ FIELDS = [
     ("dataset", "sha256", "text"),
     ("prompt", "system", "area"),
     ("prompt", "template", "area"),
+    ("prompt", "render", "select"),
+    ("prompt", "chat_template_path", "text"),
+    ("prompt", "text_sha256", "text"),
     ("prompt", "tokens_sha256", "text"),
     ("settings", "temperature", "float"),
     ("settings", "seed", "int"),
@@ -73,6 +76,7 @@ DEFAULTS = {
     ("settings", "stream"): False,
     ("dataset", "items"): 0,
     ("model", "format"): "gguf",
+    ("prompt", "render"): "engine",
 }
 
 # The order of tables in a saved file.

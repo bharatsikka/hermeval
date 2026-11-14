@@ -28,6 +28,10 @@ class FakeEngine:
         self.fingerprint = lambda count: "fp_test"
         # Streaming: seconds between pieces.
         self.token_delay = 0.0
+        # The paths finished text was sent to, and whether completions give
+        # token probabilities in the older format (vLLM, SGLang).
+        self.paths = []
+        self.legacy_logprobs = False
         # vLLM and SGLang name what they loaded as `root` in /v1/models.
         self.root = None
         self.loaded = False
@@ -65,6 +69,77 @@ class FakeEngine:
                     self.wfile.flush()
                     time.sleep(engine.token_delay)
                 self.wfile.write(b"data: [DONE]\n\n")
+
+            def _raw(self, body):
+                """Finished text: OpenAI-style completions, or Ollama's
+                native API (one JSON object per line when streamed)."""
+                engine.requests.append(body)
+                engine.paths.append(self.path)
+                text = engine.answer(body["prompt"], len(engine.requests))
+                count = len(body["prompt"]) + engine.extra_prompt_tokens
+
+                def token(character):
+                    return {
+                        "token": character,
+                        "bytes": list(character.encode()),
+                        "logprob": engine.logprob,
+                        "top_logprobs": [
+                            {"token": character, "logprob": engine.logprob}
+                        ],
+                    }
+
+                if self.path == "/api/generate":
+                    pieces = [
+                        {
+                            "response": c,
+                            **(
+                                {"logprobs": [token(c)]} if body.get("logprobs") else {}
+                            ),
+                            "done": False,
+                        }
+                        for c in text
+                    ]
+                    last = {
+                        "model": body["model"],
+                        "response": "",
+                        "done": True,
+                        "done_reason": "stop",
+                        "prompt_eval_count": count,
+                        "eval_count": len(text),
+                        "context": [1, 2, 3],
+                    }
+                    if body.get("stream"):
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/x-ndjson")
+                        self.end_headers()
+                        for piece in [*pieces, last]:
+                            self.wfile.write((json.dumps(piece) + "\n").encode())
+                        return
+                    whole = {**last, "response": text}
+                    if body.get("logprobs"):
+                        whole["logprobs"] = [token(c) for c in text]
+                    self._send(whole)
+                    return
+                choice = {"index": 0, "text": text, "finish_reason": "stop"}
+                if body.get("logprobs"):
+                    if engine.legacy_logprobs:  # vLLM, SGLang
+                        choice["logprobs"] = {
+                            "tokens": list(text),
+                            "token_logprobs": [engine.logprob] * len(text),
+                            "top_logprobs": [{c: engine.logprob} for c in text],
+                        }
+                    else:  # llama.cpp
+                        choice["logprobs"] = {"content": [token(c) for c in text]}
+                self._send(
+                    {
+                        "model": body["model"],
+                        "choices": [choice],
+                        "usage": {
+                            "prompt_tokens": count,
+                            "completion_tokens": len(text),
+                        },
+                    }
+                )
 
             def _send(self, payload):
                 data = json.dumps(payload).encode()
@@ -125,15 +200,20 @@ class FakeEngine:
                 if self.path == "/tokenize":
                     # A tokenizer: one token per character. llama.cpp sends
                     # the rendered text, vLLM the chat messages.
-                    text = body.get("content") or "".join(
-                        m["content"] for m in body["messages"]
+                    text = (
+                        body.get("content")
+                        or body.get("prompt")
+                        or "".join(m["content"] for m in body["messages"])
                     )
                     self._send({"tokens": [ord(c) for c in text]})
                     return
-                if self.path == "/api/generate":
+                if self.path == "/api/generate" and "prompt" not in body:
                     engine.unloads += 1
                     engine.loaded = False
                     self._send({"done": True})
+                    return
+                if self.path in ("/v1/completions", "/api/generate"):
+                    self._raw(body)
                     return
                 engine.loaded = True
                 with engine.lock:
@@ -252,6 +332,7 @@ def write_spec(tmp_path, engine):
         seeds="",
         engine_extra="",
         local_extra="",
+        prompt_extra="",
     ):
         path = tmp_path / f"{name}.toml"
         path.write_text(
@@ -283,6 +364,7 @@ sha256 = "{dataset_sha256}"
 system = "Answer with a number."
 template = "{template}"
 tokens_sha256 = "{tokens_sha256}"
+{prompt_extra}
 
 [settings]
 temperature = 0.0
