@@ -250,7 +250,11 @@ def measure(run: dict) -> dict[str, Any]:
     ]
     timed = [(n, s) for n, s in timed if n is not None and s]
     rendered = [
-        r for r in first if r.get("prompt") and r.get("prompt_tokens") is not None
+        r
+        for r in first
+        if r.get("prompt")
+        and r["prompt"].get("token_count") is not None
+        and r.get("prompt_tokens") is not None
     ]
     return {
         "name": run["name"],

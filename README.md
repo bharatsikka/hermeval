@@ -35,7 +35,7 @@ pinned and checked.
 |---|---|
 | Report engine, version, precision, hardware, decoding | The spec declares them; the manifest records what was observed |
 | Release pinned environments | A Nix shell at one nixpkgs commit; hash-locked installs for vLLM and SGLang; the commit in every manifest |
-| Say how templates are handled | The rendered prompt is hashed as tokens and can be pinned in the spec |
+| Say how templates are handled; apply the chat template outside the engine [1, 2] | `render = "hermeval"` applies the model's own template and sends finished text; the rendered prompt is hashed (text and tokens) and can be pinned |
 | Same weights across engines | The weights the engine loaded are hashed, in a way that holds across engines' file layouts |
 | Publish per-sample outputs for paired tests | Every raw response is stored; the report gives paired comparisons |
 | Separate repeat variance from differences between setups | Repeats per spec; answers changed across repeats are reported |
@@ -307,6 +307,7 @@ the batch.
 | Weights | `model.weights_sha256` (GGUF) or `model.sha256` (a file or a model directory) | what the engine reports loading |
 | Dataset | `dataset.sha256` | the file |
 | Rendered prompt | `prompt.tokens_sha256` (optional) | the tokens the engine renders (llama.cpp, vLLM) |
+| Who applies the chat template | `prompt.render` (`engine` or `hermeval`) | with `hermeval`: the template's hash (`prompt.chat_template_sha256`) and the finished text (`prompt.text_sha256`) |
 | Settings | `[settings]`, sent with every request | |
 | Requests in flight | `batching.concurrency` | |
 | Reused work | `cache_prompt = false` (llama.cpp), `determinism.cold_start = true` (Ollama) | |

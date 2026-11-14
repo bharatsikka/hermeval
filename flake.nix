@@ -39,7 +39,7 @@
             pyproject = true;
             src = ./pkg/python;
             build-system = [ python.pkgs.hatchling ];
-            dependencies = [ python.pkgs.numpy python.pkgs.scipy ];
+            dependencies = [ python.pkgs.numpy python.pkgs.scipy python.pkgs.jinja2 ];
             nativeCheckInputs = [ python.pkgs.pytestCheckHook ];
             pythonImportsCheck = [ "hermeval" ];
             meta = {
@@ -106,7 +106,7 @@
             # For working on hermeval: the package from source, pytest, ruff.
             dev = pkgs.mkShell {
               packages = [
-                (python.withPackages (ps: [ ps.numpy ps.scipy ps.pytest ps.shiny ]))
+                (python.withPackages (ps: [ ps.numpy ps.scipy ps.jinja2 ps.pytest ps.shiny ]))
                 pkgs.ruff
               ];
               shellHook = ''

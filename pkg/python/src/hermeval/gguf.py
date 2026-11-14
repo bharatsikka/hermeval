@@ -12,6 +12,7 @@ import hashlib
 import mmap
 import struct
 from pathlib import Path
+from typing import Any
 
 MAGIC = b"GGUF"
 _SCALARS = {
@@ -121,3 +122,43 @@ def weights_hash(path: str | Path) -> str:
     finally:
         data.close()
     return hashlib.sha256(b"\n".join(sorted(entries))).hexdigest()
+
+
+def _decode(reader: _Reader, kind: int) -> Any:
+    """Read one metadata value as a Python value."""
+    if kind == _STRING:
+        return reader.string().decode("utf-8", errors="replace")
+    if kind == _ARRAY:
+        item_kind = reader.scalar("I")
+        count = reader.scalar("Q")
+        return [_decode(reader, item_kind) for _ in range(count)]
+    return reader.scalar(_SCALARS[kind])
+
+
+def metadata(path: str | Path, keys: set[str]) -> dict[str, Any]:
+    """The values of the metadata `keys` that a GGUF file has.
+
+    Values not asked for are skipped without being decoded, so asking for a
+    few small keys of a large file is quick.
+    """
+    with open(path, "rb") as file:
+        data = mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ)
+    try:
+        if data[:4] != MAGIC:
+            raise ValueError(f"{path} is not a GGUF file")
+        reader = _Reader(data)
+        reader.position = 4
+        reader.scalar("I")
+        reader.scalar("Q")
+        metadata_count = reader.scalar("Q")
+        found = {}
+        for _ in range(metadata_count):
+            key = reader.string().decode("utf-8", errors="replace")
+            kind = reader.scalar("I")
+            if key in keys:
+                found[key] = _decode(reader, kind)
+            else:
+                reader.value(kind, hashlib.sha256())
+        return found
+    finally:
+        data.close()

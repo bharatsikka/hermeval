@@ -134,3 +134,16 @@ def test_streaming_and_hosted_fields(write_spec):
     values["settings__stream"] = False
     saved = L.from_form(spec, values)
     assert "provider" not in saved["engine"] and "stream" not in saved["settings"]
+
+
+def test_who_renders_the_template(write_spec):
+    spec = load_spec(write_spec())
+    values = L.to_form(spec)
+    assert values["prompt__render"] == "engine"
+    # The default is not written into a spec that did not have it.
+    assert "render" not in L.from_form(spec, values)["prompt"]
+    values["prompt__render"] = "hermeval"
+    values["prompt__chat_template_path"] = "t.jinja"
+    saved = L.from_form(spec, values)
+    assert saved["prompt"]["render"] == "hermeval"
+    assert saved["prompt"]["chat_template_path"] == "t.jinja"

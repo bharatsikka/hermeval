@@ -12,7 +12,7 @@ from urllib.parse import parse_qs
 from htmltools import HTML, Tag, tags
 from shiny import App, reactive, render, ui
 
-from hermeval import engines, gguf, preflight, runner
+from hermeval import engines, gguf, preflight, runner, template
 from hermeval.spec import (
     REQUIRED_TABLES,
     dump_spec,
@@ -223,6 +223,35 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             class_="hv-wide",
         ),
         _hint("{question} is replaced by each question from the dataset."),
+        tags.div(
+            ui.input_select(
+                "prompt__render",
+                "Who applies the model's chat template",
+                {
+                    "engine": "The engine (messages are sent)",
+                    "hermeval": "hermeval (finished text is sent, as the published studies do)",
+                },
+                selected=start["prompt__render"] or "engine",
+            ),
+            text(
+                "prompt",
+                "chat_template_path",
+                "Template file (optional: otherwise the model file's own)",
+                "template.jinja",
+            ),
+            class_="hv-grid",
+        ),
+        _hint(
+            "When hermeval applies it, the template is read from the model file "
+            "(set the model's path on the Model tab), so it is pinned with the "
+            "weights, and no engine can wrap the prompt differently."
+        ),
+        tags.div(
+            text(
+                "prompt", "text_sha256", "Hash of the finished prompt text (optional)"
+            ),
+            class_="hv-mono hv-wide",
+        ),
         tags.div(
             text("prompt", "tokens_sha256", "Hash of the rendered prompts (optional)"),
             class_="hv-mono hv-wide",
@@ -491,6 +520,29 @@ def make_app(path: str | Path) -> App:
                 shown.set(("message", "The dataset file could not be read."))
                 return
             field = spec.get("scoring", {}).get("question_field", "question")
+            if spec["prompt"].get("render") == "hermeval":
+                # hermeval applies the template itself: no engine is asked.
+                try:
+                    found = template.find(spec, path)
+                    finished = template.render(
+                        found,
+                        runner.render_messages(spec["prompt"], str(items[0][field])),
+                    )
+                except (OSError, ValueError, KeyError) as error:
+                    shown.set(("message", f"Could not apply the template: {error}"))
+                    return
+                count = None
+                try:
+                    count = engines.text_prompt(
+                        spec["local"]["endpoint"].rstrip("/"),
+                        spec["engine"]["name"],
+                        spec["model"].get("served_name", spec["model"]["name"]),
+                        finished,
+                    )["token_count"]
+                except (OSError, ValueError, KeyError):
+                    pass
+                shown.set(("text", finished, count))
+                return
             try:
                 body = runner.request_body(
                     spec, runner.render_messages(spec["prompt"], str(items[0][field]))
@@ -678,7 +730,11 @@ def make_app(path: str | Path) -> App:
                 return tags.div(result[1], class_="hv-empty")
             return tags.div(
                 tags.div(
-                    f"What the model receives ({result[2]} tokens)",
+                    (
+                        f"What the model receives ({result[2]} tokens)"
+                        if result[2] is not None
+                        else "What the model receives"
+                    ),
                     class_="hv-out-label",
                 ),
                 tags.div(result[1], class_="hv-out"),

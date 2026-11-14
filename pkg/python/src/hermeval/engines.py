@@ -89,6 +89,154 @@ def rendered_prompt(endpoint: str, engine: str, body: dict) -> dict[str, Any] | 
     }
 
 
+# ---- Sending finished text, for render = "hermeval"
+
+# Settings with another name in Ollama's native API.
+_OLLAMA_OPTIONS = {"max_tokens": "num_predict"}
+
+
+def raw_route(engine: str) -> str:
+    """Where finished text goes. Ollama's OpenAI-style completions endpoint
+    wraps the text in the model's template again, so Ollama gets it through
+    its native API with `raw` set; the other engines take it as it is on
+    `/v1/completions`."""
+    return "ollama-generate" if engine == "ollama" else "completions"
+
+
+def raw_body(spec: dict[str, Any], text: str) -> dict[str, Any]:
+    """The request for finished prompt text, with every setting."""
+    settings = {k: v for k, v in spec["settings"].items() if k != "context_length"}
+    model = spec["model"].get("served_name", spec["model"]["name"])
+    logprobs = settings.pop("logprobs", False)
+    top = settings.pop("top_logprobs", 0)
+    if spec["engine"]["name"] == "ollama":
+        stream = bool(settings.pop("stream", False))
+        settings.pop("cache_prompt", None)
+        body: dict[str, Any] = {
+            "model": model,
+            "prompt": text,
+            "raw": True,
+            "stream": stream,
+        }
+        if logprobs:
+            body["logprobs"] = True
+            body["top_logprobs"] = top
+        body["options"] = {_OLLAMA_OPTIONS.get(k, k): v for k, v in settings.items()}
+        return body
+    body = {"model": model, "prompt": text, **settings}
+    if logprobs:
+        # The completions API asks for the number of alternatives.
+        body["logprobs"] = top or 1
+    if settings.get("stream"):
+        body["stream_options"] = {"include_usage": True}
+    return body
+
+
+def route_url(endpoint: str, route: str) -> str:
+    if route == "ollama-generate":
+        return f"{_base(endpoint)}/api/generate"
+    return (
+        f"{endpoint}/{'completions' if route == 'completions' else 'chat/completions'}"
+    )
+
+
+def legacy_tokens(logprobs: dict | None) -> list[dict]:
+    """Token probabilities in the older completions format (separate lists
+    of tokens, their log-probabilities and their alternatives) in the format
+    the rest of hermeval reads."""
+    if not logprobs:
+        return []
+    if "content" in logprobs:
+        return list(logprobs["content"] or [])
+    tokens = logprobs.get("tokens") or []
+    chosen = logprobs.get("token_logprobs") or []
+    alternatives = logprobs.get("top_logprobs") or []
+    found = []
+    for index, token in enumerate(tokens):
+        others = alternatives[index] if index < len(alternatives) else None
+        found.append(
+            {
+                "token": token,
+                "bytes": list(token.encode("utf-8")),
+                "logprob": chosen[index] if index < len(chosen) else None,
+                "top_logprobs": [
+                    {"token": key, "bytes": list(key.encode("utf-8")), "logprob": value}
+                    for key, value in (others or {}).items()
+                ],
+            }
+        )
+    return found
+
+
+def as_chat(text: str, finish: Any, tokens: list[dict], rest: dict[str, Any]) -> dict:
+    """A reply in the shape of a chat completion, whatever route it took."""
+    choice: dict[str, Any] = {
+        "index": 0,
+        "message": {"role": "assistant", "content": text},
+        "finish_reason": finish,
+    }
+    if tokens:
+        choice["logprobs"] = {"content": tokens}
+    return {**rest, "object": "chat.completion", "choices": [choice]}
+
+
+def normalise(route: str, reply: dict[str, Any]) -> dict[str, Any]:
+    """Any engine's reply, as a chat completion."""
+    if route == "chat":
+        return reply
+    if route == "completions":
+        choice = (reply.get("choices") or [{}])[0]
+        rest = {k: v for k, v in reply.items() if k != "choices"}
+        return as_chat(
+            choice.get("text") or "",
+            choice.get("finish_reason"),
+            legacy_tokens(choice.get("logprobs")),
+            rest,
+        )
+    # Ollama's native reply: counts and timing under other names.
+    rest = {
+        "model": reply.get("model"),
+        "usage": {
+            "prompt_tokens": reply.get("prompt_eval_count"),
+            "completion_tokens": reply.get("eval_count"),
+        },
+        "engine_reply": {
+            k: v
+            for k, v in reply.items()
+            if k not in ("context", "response", "logprobs")
+        },
+    }
+    return as_chat(
+        reply.get("response") or "",
+        reply.get("done_reason"),
+        list(reply.get("logprobs") or []),
+        rest,
+    )
+
+
+def text_prompt(endpoint: str, engine: str, model: str, text: str) -> dict[str, Any]:
+    """Finished prompt text: its hash, and its tokens where the engine can
+    tokenize it without adding anything."""
+    found: dict[str, Any] = {
+        "text_sha256": sha256_text(text),
+        "token_count": None,
+        "tokens_sha256": None,
+    }
+    base = _base(endpoint)
+    tokens = None
+    if engine == "llama.cpp":
+        tokens = call(
+            f"{base}/tokenize",
+            {"content": text, "add_special": True, "parse_special": True},
+        )["tokens"]
+    elif engine == "vllm":
+        tokens = call(f"{base}/tokenize", {"model": model, "prompt": text})["tokens"]
+    if tokens is not None:
+        found["token_count"] = len(tokens)
+        found["tokens_sha256"] = sha256_text(canonical_json(tokens))
+    return found
+
+
 def observed(endpoint: str, engine: str, served_name: str) -> dict[str, Any]:
     """What the engine says about itself, beyond the weights it loaded.
 

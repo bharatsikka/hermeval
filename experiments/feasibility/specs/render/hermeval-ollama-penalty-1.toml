@@ -1,0 +1,47 @@
+# The same questions with the chat template applied by the engine and by
+# hermeval (render = "hermeval"). Each engine should answer identically.
+
+[run]
+name = "render-hermeval-ollama-penalty-1"
+
+[local]
+endpoint = "http://127.0.0.1:11434/v1"
+dataset_path = "../../data/gsm8k-test.jsonl"
+model_path = "../../models/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+
+[engine]
+name = "ollama"
+version = "0.32.3"
+flags = "Modelfile.chatml-rp1: repeat_penalty 1.0"
+
+[model]
+name = "Qwen2.5-0.5B-Instruct"
+served_name = "qwen2.5-0.5b-instruct-rp1"
+format = "gguf"
+quantisation = "Q4_K_M"
+weights_sha256 = "26d1c3dbbfd7e24e78f224e82f816e2da12f826b5e339ee238d1082485086623"
+
+[dataset]
+name = "gsm8k"
+split = "test"
+items = 10
+sha256 = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+
+[prompt]
+system = "Solve the problem step by step. End with the final number alone on the last line."
+template = "{question}"
+render = "hermeval"
+
+[settings]
+temperature = 0.0
+seed = 0
+top_p = 1.0
+max_tokens = 512
+logprobs = true
+top_logprobs = 5
+stream = true
+
+
+[determinism]
+repeats = 1
+cold_start = true

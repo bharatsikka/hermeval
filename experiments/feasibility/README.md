@@ -96,6 +96,24 @@ and then about 37 tokens a second.
 `hermeval check` now warns about the penalty: it flagged the first Ollama
 model and passed the second.
 
+### The chat template applied by hermeval (2026-11-14)
+
+With `render = "hermeval"`, hermeval reads the chat template from the GGUF
+file, applies it itself, and sends finished text: to llama.cpp's
+completions endpoint, and to Ollama's native API in raw mode. Ten questions,
+each engine both ways (specs in `specs/render/`):
+
+| Comparison | Answers differ | Log-probability error | Prompt tokens |
+|---|---|---|---|
+| llama.cpp: engine's template against hermeval's | 0% | 0.0000 | 946 both ways |
+| Ollama: engine's template against hermeval's | 0% | 0.0000 | 946 both ways |
+| hermeval's template: llama.cpp against Ollama | 30% (same verdicts) | 0.021 | 946 both |
+
+On each engine the two ways give the same answers, token for token, so
+hermeval renders exactly what the engines do for this model. Between the
+two engines the remaining differences are numerical, as before. hermeval's
+rendering also matched llama.cpp's own `/apply-template` byte for byte.
+
 The stored Ollama runs are marked hermetic by an older rule that checked the
 file on disk; under the current rule (the weights the engine reports loading)
 they would not be.

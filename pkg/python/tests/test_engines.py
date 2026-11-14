@@ -59,7 +59,8 @@ def test_an_engine_without_tokenize_has_no_prompt_hash(engine, write_spec, tmp_p
     engine.answer = answer
     directory = run(write_spec(), tmp_path / "results")
     manifest = json.loads((directory / "manifest.json").read_text())
-    assert manifest["prompts"] == {"items": 4, "tokens_sha256": None}
+    assert manifest["prompts"]["tokens_sha256"] is None
+    assert manifest["prompts"]["render"] == "engine"
     assert records(directory)[0]["prompt"] is None
 
 

@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from hermeval import engines, manifest, scoring
+from hermeval import engines, manifest, scoring, template
 from hermeval.spec import (
     canonical_json,
     load_spec,
@@ -61,28 +61,43 @@ def request_body(spec: dict[str, Any], messages: list[dict[str, str]]) -> dict:
     return body
 
 
-def complete(endpoint: str, body: dict, timeout: float) -> tuple[dict, dict | None]:
-    """Send one request; return the engine's reply and, for a streamed
-    request, its timing.
+def complete(
+    endpoint: str, body: dict, timeout: float, route: str = "chat"
+) -> tuple[dict, dict | None]:
+    """Send one request; return the engine's reply as a chat completion and,
+    for a streamed request, its timing.
 
     A streamed reply arrives as many small pieces. They are put back
     together into the shape of a whole reply, so that everything after this
     reads both kinds the same way. The timing has the seconds until the
     first token arrived and the seconds between each later arrival.
     """
+    url = engines.route_url(endpoint, route)
     request = urllib.request.Request(
-        f"{endpoint}/chat/completions",
+        url,
         data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json", **engines.auth(endpoint)},
+        headers={"Content-Type": "application/json", **engines.auth(url)},
     )
     started = time.monotonic()
     with urllib.request.urlopen(request, timeout=timeout) as response:
         if not body.get("stream"):
-            return json.loads(response.read()), None
+            return engines.normalise(route, json.loads(response.read())), None
+        if route == "ollama-generate":
+            return _assemble_lines(response, started)
         return _assemble(response, started)
 
 
+def _timing(arrivals: list[float]) -> dict[str, Any]:
+    return {
+        "first_token_seconds": round(arrivals[0], 4) if arrivals else None,
+        "token_gaps": [
+            round(b - a, 5) for a, b in zip(arrivals, arrivals[1:], strict=False)
+        ],
+    }
+
+
 def _assemble(response: Any, started: float) -> tuple[dict, dict]:
+    """Server-sent events, from a chat or completions endpoint."""
     reply: dict[str, Any] = {}
     text: list[str] = []
     tokens: list[dict] = []
@@ -100,29 +115,38 @@ def _assemble(response: Any, started: float) -> tuple[dict, dict]:
             if key != "choices":
                 reply[key] = value
         for choice in piece.get("choices") or []:
-            content = (choice.get("delta") or {}).get("content") or ""
-            new = ((choice.get("logprobs") or {}).get("content")) or []
+            content = (
+                (choice.get("delta") or {}).get("content") or choice.get("text") or ""
+            )
+            new = engines.legacy_tokens(choice.get("logprobs"))
             if content or new:
                 arrivals.append(time.monotonic() - started)
             text.append(content)
             tokens.extend(new)
             finish = choice.get("finish_reason") or finish
-    choice = {
-        "index": 0,
-        "message": {"role": "assistant", "content": "".join(text)},
-        "finish_reason": finish,
-    }
-    if tokens:
-        choice["logprobs"] = {"content": tokens}
-    reply["object"] = "chat.completion"
-    reply["choices"] = [choice]
-    timing = {
-        "first_token_seconds": round(arrivals[0], 4) if arrivals else None,
-        "token_gaps": [
-            round(b - a, 5) for a, b in zip(arrivals, arrivals[1:], strict=False)
-        ],
-    }
-    return reply, timing
+    return engines.as_chat("".join(text), finish, tokens, reply), _timing(arrivals)
+
+
+def _assemble_lines(response: Any, started: float) -> tuple[dict, dict]:
+    """One JSON object per line, as Ollama's native API streams."""
+    text: list[str] = []
+    tokens: list[dict] = []
+    last: dict[str, Any] = {}
+    arrivals: list[float] = []
+    for line in response:
+        line = line.decode("utf-8").strip()
+        if not line:
+            continue
+        piece = json.loads(line)
+        if piece.get("response") or piece.get("logprobs"):
+            arrivals.append(time.monotonic() - started)
+        text.append(piece.get("response") or "")
+        tokens.extend(piece.get("logprobs") or [])
+        last = piece
+        if piece.get("done"):
+            break
+    whole = {**last, "response": "".join(text), "logprobs": tokens}
+    return engines.normalise("ollama-generate", whole), _timing(arrivals)
 
 
 def _done(path: Path) -> set[tuple[int | None, int, int]]:
@@ -171,53 +195,87 @@ def prepare(spec_path: str | Path) -> dict[str, Any]:
                 f"the spec declares {declared}"
             )
 
-    scoring_table = spec.get("scoring", {})
-    question_field = scoring_table.get("question_field", "question")
     items = load_items(dataset_path, spec["dataset"].get("items"))
-    bodies = [
-        request_body(spec, render_messages(spec["prompt"], item[question_field]))
-        for item in items
-    ]
-    engine = spec["engine"]["name"]
-    prompts = [engines.rendered_prompt(endpoint, engine, body) for body in bodies]
+    rendered = render_all(spec, spec_path, endpoint, items)
 
     record = manifest.build(spec, spec_path, endpoint, dataset_sha256, model_sha256)
-    record["prompts"] = _prompts_summary(spec, prompts)
+    record["prompts"] = _prompts_summary(spec, rendered["prompts"])
+    record["prompts"]["render"] = spec["prompt"].get("render", "engine")
+    record["prompts"]["template"] = rendered["template"]
     return {
         "spec": spec,
         "endpoint": endpoint,
         "items": items,
-        "bodies": bodies,
-        "prompts": prompts,
+        **rendered,
         "manifest": record,
+    }
+
+
+def render_all(
+    spec: dict[str, Any], spec_path: Path, endpoint: str, items: list[dict]
+) -> dict[str, Any]:
+    """Every item's request, and its prompt as the model will receive it.
+
+    `[prompt] render` says who applies the model's chat template: the
+    engine ("engine", the default; messages are sent), or hermeval
+    ("hermeval"; the finished text is sent, as the published studies do).
+    """
+    mode = spec["prompt"].get("render", "engine")
+    if mode not in ("engine", "hermeval"):
+        raise ValueError(
+            f'prompt.render is "{mode}"; it must be "engine" or "hermeval"'
+        )
+    question_field = spec.get("scoring", {}).get("question_field", "question")
+    engine = spec["engine"]["name"]
+    messages = [render_messages(spec["prompt"], item[question_field]) for item in items]
+    if mode == "engine":
+        bodies = [request_body(spec, m) for m in messages]
+        prompts = [engines.rendered_prompt(endpoint, engine, body) for body in bodies]
+        return {"route": "chat", "bodies": bodies, "prompts": prompts, "template": None}
+    found = template.find(spec, spec_path)
+    texts = [template.render(found, m) for m in messages]
+    model = spec["model"].get("served_name", spec["model"]["name"])
+    return {
+        "route": engines.raw_route(engine),
+        "bodies": [engines.raw_body(spec, text) for text in texts],
+        "prompts": [
+            engines.text_prompt(endpoint, engine, model, text) for text in texts
+        ],
+        "template": {"source": found["source"], "sha256": found["sha256"]},
     }
 
 
 def _prompts_summary(spec: dict[str, Any], prompts: list) -> dict[str, Any]:
     """One hash for all rendered prompts, checked against the spec's.
 
-    `[prompt] tokens_sha256` in the spec pins what the model receives: the
-    template, the model's chat template and its tokenizer together.
+    `[prompt] tokens_sha256` pins the tokens the model receives (the
+    template, the model's chat template and its tokenizer together), where
+    the engine can report them. With `render = "hermeval"`,
+    `[prompt] text_sha256` pins the finished text, on any engine.
     """
-    declared = spec["prompt"].get("tokens_sha256")
-    if not prompts or prompts[0] is None:
-        if declared:
+    found: dict[str, Any] = {"items": len(prompts), "tokens_sha256": None}
+    for field in ("tokens_sha256", "text_sha256"):
+        declared = spec["prompt"].get(field)
+        hashes = [p.get(field) if p else None for p in prompts]
+        if prompts and all(hashes):
+            combined = sha256_text("\n".join(hashes))
+            found[field] = combined
+            if declared and declared != combined:
+                raise ValueError(
+                    f"the rendered prompts have {field} {combined}, "
+                    f"the spec declares {declared}"
+                )
+        elif declared:
             raise ValueError(
-                f"the spec declares prompt.tokens_sha256, but {spec['engine']['name']} "
+                f"the spec declares prompt.{field}, but {spec['engine']['name']} "
                 "cannot report the tokens it renders"
+                if field == "tokens_sha256"
+                else 'the spec declares prompt.text_sha256, which needs render = "hermeval"'
             )
-        return {"items": len(prompts), "tokens_sha256": None}
-    combined = sha256_text("\n".join(prompt["tokens_sha256"] for prompt in prompts))
-    if declared and declared != combined:
-        raise ValueError(
-            f"the rendered prompts have tokens_sha256 {combined}, "
-            f"the spec declares {declared}"
-        )
-    return {
-        "items": len(prompts),
-        "tokens_sha256": combined,
-        "token_count": sum(prompt["token_count"] for prompt in prompts),
-    }
+    counts = [p.get("token_count") if p else None for p in prompts]
+    if prompts and all(c is not None for c in counts):
+        found["token_count"] = sum(counts)
+    return found
 
 
 def run(
@@ -273,9 +331,12 @@ def run(
             engines.unload(endpoint, engine, served_name)
         body = prepared["bodies"][index]
         if seed is not None:
-            body = {**body, "seed": seed}
+            if "options" in body:  # Ollama's native API
+                body = {**body, "options": {**body["options"], "seed": seed}}
+            else:
+                body = {**body, "seed": seed}
         started = time.monotonic()
-        raw, timing = complete(endpoint, body, timeout)
+        raw, timing = complete(endpoint, body, timeout, prepared["route"])
         seconds = time.monotonic() - started
         choice = raw["choices"][0]
         text = choice["message"].get("content") or ""

@@ -26,7 +26,7 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 | `hermetic`, `unpinned` | whether the dataset and weights were pinned and the weights verified; what was left unpinned |
 | `model` | the hashes of the weights the engine loaded, and whether they match the spec |
 | `dataset` | the dataset file's hash |
-| `prompts` | the hash and number of tokens of all rendered prompts, where the engine can report them |
+| `prompts` | who applied the chat template (`render`), the template's source and hash, and the hashes and number of tokens of all rendered prompts |
 | `engine_observed.version` | the version the engine reports about itself |
 | `engine_observed.generation_defaults` | the settings the engine applies when a request does not give them |
 | `engine_observed.chat_template`, `chat_template_sha256` | the template the engine wraps messages in |
@@ -74,6 +74,38 @@ top_logprobs = 5
 
 Without them, runs can be compared by their text and verdicts but not token
 by token. All four engines accept these two settings.
+
+## Who applies the chat template
+
+A model expects its prompt wrapped in its own chat template (markers for
+the system message, the user's message and where its answer starts). By
+default the engine applies it: hermeval sends the messages. The studies
+hermeval builds on apply it themselves and give the engine finished text,
+so that no engine can wrap it differently [1, 2]. To do that:
+
+```toml
+[prompt]
+render = "hermeval"
+# chat_template_path = "template.jinja"   # otherwise the model file's own
+```
+
+The template is read from the model itself: a GGUF file's metadata, or a
+model directory's `tokenizer_config.json` or `chat_template.jinja`. So it
+is pinned with the weights, and its hash is recorded in the manifest
+(`prompts.template`); `prompt.chat_template_sha256` declares it. Templates
+are code written by whoever published the model, so hermeval runs them in a
+sandbox that cannot reach files or the network.
+
+The finished text goes to each engine without any wrapping: to
+`/v1/completions` for llama.cpp, vLLM and SGLang, and to Ollama's native
+API in raw mode (its OpenAI-style completions endpoint would wrap the text
+a second time). `prompt.text_sha256` pins the finished text on every
+engine, including those that cannot report their tokens.
+
+What hermeval cannot control is a token an engine adds on its own, such as
+a start token: [1] found Ollama adding one even in raw mode. The report's
+"Prompt tokens differ" column shows when two engines counted different
+prompt lengths for the same text.
 
 ## Streaming, for timing
 
