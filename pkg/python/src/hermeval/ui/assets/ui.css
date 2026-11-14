@@ -119,3 +119,19 @@ body, .bslib-page-sidebar, .bslib-sidebar-layout > .main { background: var(--hv-
 .hv-message { border: 1px solid var(--hv-line); border-radius: 10px; padding: .5rem .75rem; margin-bottom: .5rem; max-width: 56rem; background: var(--hv-surface); font-size: .88rem; }
 .hv-message .role { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; color: var(--hv-brand); display: block; margin-bottom: .15rem; }
 .hv-message .content { white-space: pre-wrap; }
+
+/* run and compare */
+.hv-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .2rem 0 1rem; }
+.hv-actions .btn { width: auto; }
+.hv-run { max-width: 56rem; }
+.hv-progress { height: .6rem; border-radius: 999px; background: var(--hv-soft); border: 1px solid var(--hv-line); overflow: hidden; margin-top: .8rem; }
+.hv-progress > div { height: 100%; background: var(--hv-brand); transition: width .4s; }
+.hv-scroll { overflow-x: auto; max-width: 100%; margin-bottom: 1rem; }
+.hv-report { max-width: none; white-space: nowrap; }
+.hv-report td:first-child { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .78rem; }
+.hv-question { font-size: .85rem; color: var(--hv-muted); margin-bottom: .5rem; white-space: pre-wrap; }
+.hv-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+@media (max-width: 760px) { .hv-pair { grid-template-columns: 1fr; } }
+.hv-answer { font-size: .84rem; white-space: pre-wrap; word-break: break-word; background: var(--hv-soft); border: 1px solid var(--hv-line); border-radius: 8px; padding: .5rem .65rem; }
+.hv-answer mark { background: var(--hv-warn-soft); color: var(--hv-ink); border-bottom: 2px solid var(--hv-warn); padding: 0; }
+.hv-out-label .hv-badge { margin-left: .3rem; text-transform: none; letter-spacing: 0; }

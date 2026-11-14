@@ -218,3 +218,38 @@ def test_vllm_model_directory_is_hashed_whole(engine, write_spec, tmp_path):
     )
     assert manifest["model"]["served"]["sha256"] is None
     assert manifest["hermetic"] is False
+
+
+def test_a_run_can_be_stopped_and_continued(engine, write_spec, tmp_path):
+    import threading
+
+    from hermeval.runner import Stopped
+
+    cancel = threading.Event()
+    started = []
+
+    def stop_after_two(stored, total, record):
+        if stored == 2:
+            cancel.set()
+
+    engine.answer = lambda question, count: "5"
+    spec = write_spec()
+    with pytest.raises(Stopped):
+        run(
+            spec,
+            tmp_path / "results",
+            progress=stop_after_two,
+            cancel=cancel,
+            on_start=lambda d, s, n: started.append((s, n)),
+        )
+    assert started == [(0, 4)]
+    directory = next((tmp_path / "results").iterdir())
+    # The answer already asked for when the stop came is kept too.
+    kept = len(records(directory))
+    assert 2 <= kept < 4
+    assert not (directory / "summary.json").exists()
+
+    run(spec, tmp_path / "results", on_start=lambda d, s, n: started.append((s, n)))
+    assert started[-1] == (kept, 4)
+    assert len(records(directory)) == 4
+    assert (directory / "summary.json").exists()

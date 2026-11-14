@@ -29,7 +29,9 @@ controls those studies recommend.
 ## Features
 
 - **Declarative specs.** One TOML file describes an evaluation; its hash
-  identifies the declared inputs. Write it by hand or in the browser UI.
+  identifies the declared inputs. Write it by hand or in the browser UI,
+  which can also run it (with stop and resume) and compare runs answer by
+  answer.
 - **Verification, not trust.** The weights the engine *loaded* are hashed
   (an order-independent hash for GGUF, so the same weights match across
   engines), and checked with the dataset and prompt hashes before any
@@ -152,7 +154,7 @@ hermetic: yes
 | `hermeval check SPEC` | checks everything the run depends on, without sending a question | `--json` |
 | `hermeval run SPEC` | runs the spec; resumes if interrupted | `--out DIR` (default `results`), `--timeout SECONDS` per answer |
 | `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv` |
-| `hermeval ui SPEC` | edits and checks a spec in the browser | `--port` (default 8765), `--no-browser` |
+| `hermeval ui SPEC` | edits, checks and runs a spec, and compares runs, in the browser | `--port` (default 8765), `--no-browser` |
 | `hermeval weights FILE` | prints a model file's hash, and for GGUF its order-independent weights hash | |
 | `hermeval hash SPEC` | prints the spec's hash and what it leaves unpinned | |
 | `hermeval --version` | prints the version | |
@@ -304,9 +306,21 @@ nix develop .#dev      # Python with the package from source, pytest, ruff
 nix flake check -L     # what CI runs
 ```
 
-`nix flake check` builds the package (running its tests), builds it with
-the UI and through the overlay, and runs ruff, all in the Nix sandbox. CI
-runs it on Linux for every pull request and on macOS on request.
+`nix flake check` runs everything, in the Nix sandbox:
+
+| Check | What it proves |
+|---|---|
+| `package`, `with-ui`, `overlay` | the package builds and its tests pass (with and without the UI, and as another flake gets it) |
+| `cli` | the installed command works as a user would use it: every subcommand, its errors (one line, no traceback), and every result stored in the repository still reads in every report format |
+| `shell-default`, `shell-ui`, `shell-dev` | every `nix develop` shell builds |
+| `consistency` | one version everywhere, no broken link in the docs, a valid example spec, engine lock files for the pinned Python |
+| `ruff`, `licence`, `citation` | lint and formatting; a licence header on every source file; a valid `CITATION.cff` |
+
+The Python tests (about 140) cover the edge cases too: broken or truncated
+files, datasets missing fields, engines that drop the connection or answer
+with something that is not JSON, stopping and resuming, and result files
+written by older versions. CI runs the whole check on Linux for every pull
+request, and on macOS when `flake.nix` or `flake.lock` changes.
 
 Changes reach `main` through pull requests. Enable the hook that refuses
 direct pushes once per checkout: `git config core.hooksPath .githooks`.

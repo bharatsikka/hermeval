@@ -123,6 +123,27 @@
           # its tests; the one with the UI also tests that the app builds.
           checks = {
             package = hermeval;
+            # The installed command, used as a user would: every subcommand,
+            # its errors, and every result stored in the repository.
+            cli = pkgs.runCommand "hermeval-cli" {
+              nativeBuildInputs = [ (python.withPackages (_: [ hermeval ])) ];
+            } ''
+              cp -r ${self} repo && chmod -R u+w repo && cd repo
+              HOME=$TMPDIR sh ${./tests/nix/cli.sh}
+              touch $out
+            '';
+            # The version, the documentation's links, the README's example
+            # spec and the engine lock files agree with the code.
+            consistency = pkgs.runCommand "hermeval-consistency" {
+              nativeBuildInputs = [ python ];
+            } ''
+              python3 ${./tests/nix/consistency.py} ${self}
+              touch $out
+            '';
+            # Every shell builds: what `nix develop` gives users.
+            shell-default = self.devShells.${system}.default;
+            shell-ui = self.devShells.${system}.ui;
+            shell-dev = self.devShells.${system}.dev;
             # The package as another flake gets it, through the overlay.
             overlay = (import nixpkgs {
               inherit system;
@@ -138,7 +159,7 @@
             # carries the same LICENSE and NOTICE as the repository.
             licence = pkgs.runCommand "hermeval-licence" { } ''
               cd ${self}
-              missing=$(find pkg tools experiments flake.nix -type f \
+              missing=$(find pkg tools tests experiments flake.nix -type f \
                 \( -name '*.py' -o -name '*.nix' -o -name '*.css' -o -name '*.sh' \) \
                 -exec grep -L 'SPDX-License-Identifier: Apache-2.0' {} +) || true
               if [ -n "$missing" ]; then echo "no licence header: $missing"; exit 1; fi

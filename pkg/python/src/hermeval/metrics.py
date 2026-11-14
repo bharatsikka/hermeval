@@ -40,11 +40,11 @@ def load(directory: str | Path) -> dict[str, Any]:
                 passes.setdefault(key, {})[record["item"]] = record
     if not passes:
         raise ValueError(f"{directory}: no responses")
-    items = max(len(found) for found in passes.values())
+    items = max(max(found) + 1 for found in passes.values())
     complete = [
         {"seed": seed, "repeat": repeat, "records": [found[i] for i in range(items)]}
         for (seed, repeat), found in passes.items()
-        if len(found) == items
+        if all(i in found for i in range(items))
     ]
     if not complete:
         raise ValueError(f"{directory}: no complete pass through the dataset")

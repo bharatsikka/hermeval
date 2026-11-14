@@ -78,6 +78,18 @@ class _Reader:
 
 def weights_hash(path: str | Path) -> str:
     """SHA-256 over a GGUF file's metadata and tensors, whatever their order."""
+    return _complete(path, _weights_hash)
+
+
+def _complete(path: str | Path, read: Any, *rest: Any) -> Any:
+    """Run `read` on the file; a file that ends early is a clear error."""
+    try:
+        return read(path, *rest)
+    except (struct.error, IndexError, KeyError, UnicodeDecodeError) as error:
+        raise ValueError(f"{path} is not a complete GGUF file ({error})") from error
+
+
+def _weights_hash(path: str | Path) -> str:
     with open(path, "rb") as file:
         data = mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ)
     try:
@@ -144,6 +156,10 @@ def metadata(path: str | Path, keys: set[str]) -> dict[str, Any]:
     Values not asked for are skipped without being decoded, so asking for a
     few small keys of a large file is quick.
     """
+    return _complete(path, _metadata, keys)
+
+
+def _metadata(path: str | Path, keys: set[str]) -> dict[str, Any]:
     with open(path, "rb") as file:
         data = mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ)
     try:

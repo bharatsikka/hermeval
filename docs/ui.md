@@ -5,10 +5,8 @@ tells you, at every step, what is still missing and how to fix it. It writes
 the same spec file the command line uses, so you can switch between the two
 whenever you like.
 
-It covers everything up to the run: the engine, the model, the dataset, the
-prompt, the settings, and a checklist. Starting the run and comparing
-results are done from the command line for now (`hermeval run`,
-`hermeval report`).
+It covers the whole evaluation: the engine, the model, the dataset, the
+prompt, the settings and a checklist; then running it and comparing runs.
 
 ## Start it
 
@@ -169,11 +167,49 @@ When something stops the run, the item is marked *to fix* and tells you how.
 Here the engine is not running:
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/ui-10-blocked-dark.png">
-  <img alt="The checklist when the engine is not running" src="images/ui-10-blocked.png">
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-12-blocked-dark.png">
+  <img alt="The checklist when the engine is not running" src="images/ui-12-blocked.png">
 </picture>
 
-## 7. Spec file
+## 7. Run
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-10-run-dark.png">
+  <img alt="The Run tab after a finished run" src="images/ui-10-run.png">
+</picture>
+
+**Run** starts the saved spec against the engine. It checks the spec first
+and will not start while the checklist has an item to fix. While it runs,
+the tab shows how many answers are stored, how many were right so far, the
+time taken and roughly how long is left, and the last answer.
+
+**Stop** stops after the answers already asked for. Every answer is stored
+as it arrives, so nothing is lost: pressing **Run** again continues where
+it stopped, as `hermeval run` does on the command line. The results go to
+the **Results folder** (next to the spec unless you change it).
+
+When the run finishes, the tab shows its score, interval and timing, and
+**Compare this run** opens the Compare tab with it.
+
+## 8. Compare
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-11-compare-dark.png">
+  <img alt="The Compare tab: the report, and two runs' answers side by side" src="images/ui-11-compare.png">
+</picture>
+
+Choose a **baseline** and one or more runs to **compare with**. The tab
+shows the same report as `hermeval report`: each run's score and
+repeatability, timing, who answered, and each run against the baseline,
+down to the token level. **Download JSON** and **Download CSV** save it for
+other programs.
+
+**Answers side by side** shows each question's answer in the baseline and
+in one compared run. The highlighted part is where the two answers stop
+being the same, with the token where they part when token probabilities
+were recorded. Untick **Only answers that differ** to see every question.
+
+## 9. Spec file
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-9-spec-file-dark.png">

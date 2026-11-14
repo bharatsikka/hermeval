@@ -35,6 +35,8 @@ class FakeEngine:
         # token probabilities in the older format (vLLM, SGLang).
         self.paths = []
         self.legacy_logprobs = False
+        # Reply with something that is not JSON.
+        self.broken_reply = False
         # vLLM and SGLang name what they loaded as `root` in /v1/models.
         self.root = None
         self.loaded = False
@@ -226,6 +228,13 @@ class FakeEngine:
                 with engine.lock:
                     engine.in_flight -= 1
                 engine.requests.append(body)
+                if engine.broken_reply:
+                    data = b"<html>not json</html>"
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 question = body["messages"][-1]["content"]
                 text = engine.answer(question, len(engine.requests))
 
