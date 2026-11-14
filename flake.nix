@@ -119,6 +119,11 @@
           # its tests; the one with the UI also tests that the app builds.
           checks = {
             package = hermeval;
+            # The package as another flake gets it, through the overlay.
+            overlay = (import nixpkgs {
+              inherit system;
+              overlays = [ self.overlays.default ];
+            }).hermeval;
             with-ui = hermeval-with-ui;
             ruff = pkgs.runCommand "hermeval-ruff" { nativeBuildInputs = [ pkgs.ruff ]; } ''
               cd ${./pkg/python}

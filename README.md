@@ -1,77 +1,117 @@
 # hermeval
 
-Hermetic LLM evaluation. An evaluation run (fixed questions, model answers, a
-score) should be hermetic: every input that can change the score is declared
-and pinned, as in a Nix build. That covers the model weights, the inference
-engine and its version, the dataset, the sampling settings, the prompt as the
-model receives it, and a record of the hardware.
+**Trustworthy LLM evaluations: every input that can change a score is
+written down, checked, and comparable.**
 
-hermeval runs a question set against any engine with an OpenAI-compatible
-endpoint (llama.cpp, Ollama, vLLM, SGLang), checks that what the engine
-loaded is what you declared, stores every answer, and compares runs with
-confidence intervals.
+When people compare AI models, they give each one an exam (a list of
+questions with known answers) and count the right answers. Research has
+shown that the same model on the same exam can score quite differently
+depending on the program that runs it and on settings nobody recorded.
+hermeval runs your evaluation so that none of that goes unnoticed: it pins
+every input, checks them before the run, and shows exactly where two
+results differ.
 
-Status: early. It has been run on llama.cpp and Ollama on a CPU; vLLM and
-SGLang are supported but not yet run on a GPU.
+**New to this?** Read [hermeval, explained simply](docs/explained.md): what
+an evaluation is, why scores move, what the research found, and how
+hermeval helps, without any jargon.
 
-## Why
+## What it does
 
-Recent studies show that the inference stack alone changes benchmark scores.
-With weights, decoding settings and hardware held fixed, the choice of
-inference engine shifted scores by up to 16.6 points [1]; batch size, GPU
-count and GPU type change answers under greedy decoding [2]; and a large
-share of the variability a practitioner sees comes from the backend and its
-defaults [3]. The causes they identify include prefix caching, CUDA graphs,
-engine-specific kernels and defaults, and tokens an engine adds to the
-prompt.
+- **Records everything** a result depends on: the model file, the engine
+  and its version, the questions, every setting, the exact prompt, the
+  hardware, and the software environment.
+- **Checks instead of trusting.** It asks the engine which model it actually
+  loaded and compares fingerprints (hashes) with what you declared, and
+  stops if they differ.
+- **Warns about hidden settings** that engines apply on their own, which
+  research found behind the largest score differences.
+- **Can wrap the questions itself**, using the template stored in the model
+  file, so every engine receives exactly the same text.
+- **Repeats and compares**: whether answers repeat, how many changed
+  between two runs, the exact word where they part, and whether a score
+  difference is larger than the score's own uncertainty.
+- **Works with** llama.cpp, Ollama, vLLM, SGLang, and hosted services, from
+  the command line or a browser UI.
 
-Those papers recommend reporting the engine, its version, precision,
-hardware, decoding and template handling, releasing pinned environments, and
-keeping per-sample outputs [1, 3]. hermeval is a tool for doing that: it
-does not measure the effect again, it makes each of those inputs declared,
-pinned and checked.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ui-7-checklist-review-dark.png">
+  <img alt="The hermeval UI: the checklist says what each problem is and how to fix it" src="docs/images/ui-7-checklist-review.png">
+</picture>
 
-| Recommended in [1, 3] | In hermeval |
-|---|---|
-| Report engine, version, precision, hardware, decoding | The spec declares them; the manifest records what was observed |
-| Release pinned environments | A Nix shell at one nixpkgs commit; hash-locked installs for vLLM and SGLang; the commit in every manifest |
-| Say how templates are handled; apply the chat template outside the engine [1, 2] | `render = "hermeval"` applies the model's own template and sends finished text; the rendered prompt is hashed (text and tokens) and can be pinned |
-| Same weights across engines | The weights the engine loaded are hashed, in a way that holds across engines' file layouts |
-| Publish per-sample outputs for paired tests | Every raw response is stored; the report gives paired comparisons |
-| Separate repeat variance from differences between setups | Repeats per spec; answers changed across repeats are reported |
-| Control caching and batching | `cache_prompt`, `cold_start` and `batching.concurrency` are spec inputs |
-| Align hidden engine defaults (repetition penalty, added start token) | The engine's own defaults are recorded; unexplained prompt tokens are reported; a check warns about Ollama's repetition penalty |
-| Report disagreement, length and token-level divergence, not only the score | The report gives all of them when token probabilities are recorded |
-| Report throughput, time to first token and inter-token latency [1] | Every answer is timed; streamed runs add the first-token and between-token times |
-| Hosted services: provider, exact model, date, API parameters, system fingerprints; routers: routing, provider per request, fallbacks [1] | Recorded for `hosted` runs; the report flags a fingerprint that changed |
-| Report mean accuracy, answer length and error bars over several runs [2] | Several seeds and repeats per spec; spread of score and of length |
+## Quick start
 
-## Install
-
-With [Nix](https://nixos.org/download/), nothing needs installing. This
-opens a shell with the `hermeval` command, llama.cpp (`llama-server`),
-Ollama and uv, all fixed by this repository's `flake.lock`. Everything in it
-comes ready-built, so nothing is compiled on your machine:
-
-```sh
-nix develop github:bharatsikka/hermeval
-```
-
-Runs made in that shell record the repository's commit, which identifies
-the whole environment. To use an exact version, name its commit or tag:
-
-```sh
-nix develop github:bharatsikka/hermeval/<commit>
-```
-
-The browser UI is separate, because its one dependency is built on your
-machine the first time (a minute or two). For the same shell with the UI:
+With [Nix](https://nixos.org/download/) installed, this opens a shell with
+hermeval, llama.cpp and Ollama, all at fixed versions:
 
 ```sh
 nix develop github:bharatsikka/hermeval#ui
 ```
 
-hermeval is also an ordinary Nix package. To run the command once, without
+You need a model (any GGUF file) and your questions, one per line in a
+file such as `questions.jsonl`:
+
+```json
+{"question": "What is 2 + 3?", "answer": "#### 5"}
+```
+
+Start an engine with the model:
+
+```sh
+llama-server -m model.gguf --port 8080 --alias my-model
+```
+
+Then describe your evaluation in the browser; it creates `run.toml` and
+tells you what is missing:
+
+```sh
+hermeval ui run.toml
+```
+
+Run it, and compare two runs:
+
+```sh
+hermeval run run.toml --out results
+```
+
+```sh
+hermeval report results/first-run-… results/second-run-…
+```
+
+## What the research found, and what we found
+
+| Finding | Source |
+|---|---|
+| The engine alone moved benchmark scores by up to 16.6 points, with weights, settings and hardware held fixed | [1] |
+| The largest gaps came from hidden defaults, such as Ollama's repetition penalty and a start token it adds; fixing them recovered up to about 12 points | [1] |
+| Rounding differences from batch size, number and type of GPUs changed a reasoning model's score by up to 9 points, even with greedy decoding | [2] |
+| About 39% of the variation people see comes from the engine | [3] |
+| On our laptop, a quarter of llama.cpp's answers changed between two identical runs, because it reused work between questions; switching that off made every answer repeat | this repository |
+| Setting Ollama's repetition penalty to 1.0 halved its differences from llama.cpp on the same weights (70% to 35% of answers), and cut right/wrong flips from 20% to 5% | this repository |
+| When hermeval applied the chat template itself, each engine gave the same answers as with its own templating, token for token (no answer differed; log-probability difference 0.0000) | this repository |
+
+Our own numbers come from 10 to 20 questions on a small model; they show
+the tool working, not general results. Details are in
+[experiments/feasibility](experiments/feasibility/README.md).
+
+## Install
+
+### A shell with everything
+
+The quick start above uses the shell with the browser UI. Without the UI,
+the shell needs nothing built on your machine:
+
+```sh
+nix develop github:bharatsikka/hermeval
+```
+
+Runs made in a hermeval shell record the repository's commit, which
+identifies the whole environment. To use an exact version, name its commit
+or tag: `nix develop github:bharatsikka/hermeval/<commit>`.
+
+### As a Nix package
+
+hermeval is also an ordinary Nix package: the `hermeval` command and the
+Python library, with no engines. To run the command once, without
 installing anything:
 
 ```sh
@@ -95,8 +135,9 @@ In your own flake, add hermeval as an input. Its overlay adds
 
 ```nix
 {
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
   inputs.hermeval.url = "github:bharatsikka/hermeval";
+  # hermeval's own nixpkgs, which it is tested with
+  inputs.nixpkgs.follows = "hermeval/nixpkgs";
 
   outputs = { self, nixpkgs, hermeval }:
     let
@@ -119,8 +160,16 @@ with the browser UI is `github:bharatsikka/hermeval#with-ui`:
 nix run github:bharatsikka/hermeval#with-ui -- ui run.toml
 ```
 
-Without Nix (Python 3.12 or later), install hermeval alone with pip and
-bring your own engine:
+Each of these was checked on a clean environment: `nix run`, `nix build`
+with the program run outside any shell, `nix profile install`, a separate
+flake using the overlay, and the UI started from the `with-ui` package
+alone. `nix flake check` builds the package through the overlay too, so CI
+keeps it working.
+
+### Without Nix
+
+With Python 3.12 or later, install hermeval with pip and bring your own
+engine:
 
 ```sh
 pip install "git+https://github.com/bharatsikka/hermeval#subdirectory=pkg/python"
@@ -128,27 +177,9 @@ pip install "git+https://github.com/bharatsikka/hermeval#subdirectory=pkg/python
 
 ## Run an evaluation
 
-There are two ways to describe an evaluation: in the browser, or by writing
-the spec file yourself. Both produce the same file.
-
-### In the browser
-
-```sh
-hermeval ui run.toml
-```
-
-The UI takes you through the engine, the model, the dataset, the prompt and
-the settings, shows what is still missing at each step, and fills in the
-hashes it observes. See [the UI guide](docs/ui.md) for a walk-through with
-screenshots.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ui-7-checklist-review-dark.png">
-  <img alt="The hermeval UI: the checklist" src="docs/images/ui-7-checklist-review.png">
-</picture>
-
-### By hand
-
+You can describe an evaluation in the browser (`hermeval ui run.toml`; see
+[the UI guide](docs/ui.md)) or write the spec file yourself. Both produce
+the same file. By hand:
 
 The steps below use llama.cpp; the other engines differ only in step 3.
 
@@ -319,6 +350,38 @@ the batch.
 A run's manifest says `hermetic: true` only when the weights and dataset
 hashes are declared and the weights the engine loaded match.
 
+## How hermeval follows the research
+
+The studies above recommend reporting the engine, its version, precision,
+hardware, decoding and template handling, releasing pinned environments,
+and keeping every answer [1, 3]. hermeval does not measure the effect
+again; it makes each of those inputs declared, pinned and checked.
+
+| Recommended in [1, 3] | In hermeval |
+|---|---|
+| Report engine, version, precision, hardware, decoding | The spec declares them; the manifest records what was observed |
+| Release pinned environments | A Nix shell at one nixpkgs commit; hash-locked installs for vLLM and SGLang; the commit in every manifest |
+| Say how templates are handled; apply the chat template outside the engine [1, 2] | `render = "hermeval"` applies the model's own template and sends finished text; the rendered prompt is hashed (text and tokens) and can be pinned |
+| Same weights across engines | The weights the engine loaded are hashed, in a way that holds across engines' file layouts |
+| Publish per-sample outputs for paired tests | Every raw response is stored; the report gives paired comparisons |
+| Separate repeat variance from differences between setups | Repeats per spec; answers changed across repeats are reported |
+| Control caching and batching | `cache_prompt`, `cold_start` and `batching.concurrency` are spec inputs |
+| Align hidden engine defaults (repetition penalty, added start token) | The engine's own defaults are recorded; unexplained prompt tokens are reported; a check warns about Ollama's repetition penalty |
+| Report disagreement, length and token-level divergence, not only the score | The report gives all of them when token probabilities are recorded |
+| Report throughput, time to first token and inter-token latency [1] | Every answer is timed; streamed runs add the first-token and between-token times |
+| Hosted services: provider, exact model, date, API parameters, system fingerprints; routers: routing, provider per request, fallbacks [1] | Recorded for `hosted` runs; the report flags a fingerprint that changed |
+| Report mean accuracy, answer length and error bars over several runs [2] | Several seeds and repeats per spec; spread of score and of length |
+
+## Documentation
+
+| Guide | For |
+|---|---|
+| [hermeval, explained simply](docs/explained.md) | anyone: what evaluations are, why scores move, how hermeval helps |
+| [The UI guide](docs/ui.md) | using the browser UI, with screenshots |
+| [What a run records](docs/outputs.md) | every file, field, setting and measure, and which study it comes from |
+| [Licences](docs/licences.md) | the licences of everything hermeval uses |
+| [The first experiment](experiments/feasibility/README.md) | what we ran and found |
+
 ## Develop
 
 ```sh
@@ -330,8 +393,9 @@ nix develop .#dev
 gives Python with the package from source, pytest and ruff.
 
 Everything is built and tested by Nix. One command builds the package
-(which runs its tests), builds it again with the UI, and runs ruff; CI runs
-exactly this, on Linux for every pull request and on macOS on request:
+(which runs its tests), builds it again with the UI and through the overlay,
+and runs ruff; CI runs exactly this, on Linux for every pull request and on
+macOS on request:
 
 ```sh
 nix flake check -L
@@ -352,7 +416,7 @@ git config core.hooksPath .githooks
 | `pkg/python/` | the `hermeval` Python package |
 | `engines/` | uv lock files for the engines Nix does not build (vLLM, SGLang) |
 | `tools/install-nix.sh` | installs Nix on a rented machine that is a container |
-| `docs/` | guides: [the UI](docs/ui.md), [what a run records and what the report measures](docs/outputs.md) |
+| `docs/` | the guides listed above |
 | `experiments/` | experiments made with hermeval: specs, results, notes |
 | `flake.nix` | the packages (with and without the UI), the shells, the checks CI runs |
 
@@ -386,4 +450,5 @@ achieve; it does not implement deterministic kernels [4, 5, 6].
 
 ## Licence
 
-Apache-2.0.
+Apache-2.0. The licences of everything hermeval uses are listed in
+[docs/licences.md](docs/licences.md).

@@ -1,0 +1,112 @@
+# Licences
+
+hermeval is licensed under the Apache License 2.0 (see [LICENSE](../LICENSE)).
+Everything it depends on, everything it builds with, and the data and models
+used in its experiments are under permissive licences that allow commercial
+use. The one exception is NVIDIA's CUDA libraries, which vLLM and SGLang
+download on a GPU machine; see [below](#engines).
+
+The versions and licences below are those of the pinned nixpkgs (see
+`flake.lock`), read from each package's metadata on 2026-11-14.
+
+## What hermeval needs to run
+
+The command line and the Python library:
+
+| Package | Version | Licence | What for |
+|---|---|---|---|
+| Python | 3.12.14 | PSF-2.0 | the language |
+| NumPy | 2.4.4 | BSD-3-Clause | statistics |
+| SciPy | 1.17.1 | BSD-3-Clause | statistical tests |
+| Jinja2 | 3.1.6 | BSD-3-Clause | applying a model's chat template (`render = "hermeval"`) |
+| MarkupSafe | 3.0.3 | BSD-3-Clause | used by Jinja2 |
+
+Everything else hermeval does uses Python's own standard library.
+
+## The browser UI
+
+`hermeval ui` (the `with-ui` package, or `pip install 'hermeval[ui]'`) adds
+Shiny for Python and what it uses:
+
+| Package | Version | Licence |
+|---|---|---|
+| shiny | 1.5.1 | MIT |
+| shinychat | 0.3.0 | MIT |
+| htmltools | 0.6.1 | MIT |
+| starlette | 1.1.0 | BSD-3-Clause |
+| uvicorn | 0.40.0 | BSD-3-Clause |
+| websockets | 16.0 | BSD-3-Clause |
+| anyio | 4.13.0 | MIT |
+| asgiref | 3.11.1 | BSD-3-Clause |
+| click | 8.3.1 | BSD-3-Clause |
+| h11 | 0.16.0 | MIT |
+| idna | 3.15 | BSD-3-Clause |
+| linkify-it-py | 2.0.3 | MIT |
+| markdown-it-py | 4.0.0 | MIT |
+| mdit-py-plugins | 0.5.0 | MIT |
+| mdurl | 0.1.2 | MIT |
+| narwhals | 2.16.0 | MIT |
+| orjson | 3.11.7 | Apache-2.0 or MIT |
+| packaging | 26.1 | BSD-2-Clause or Apache-2.0 |
+| platformdirs | 4.5.1 | MIT |
+| prompt-toolkit | 3.0.52 | BSD-3-Clause |
+| python-multipart | 0.0.29 | Apache-2.0 |
+| questionary | 2.1.1 | MIT |
+| setuptools | 80.10.1 | MIT |
+| typing-extensions | 4.15.0 | PSF-2.0 |
+| uc-micro-py | 1.0.3 | MIT |
+| watchfiles | 1.1.1 | MIT |
+| wcwidth | 0.6.0 | MIT |
+
+The UI uses no web fonts and loads nothing from the internet.
+
+## Engines
+
+hermeval does not include any inference engine; it talks to one over its
+network endpoint. The ones it is tested with:
+
+| Engine | Version | Licence | How it is installed |
+|---|---|---|---|
+| llama.cpp | 9190 | MIT | in hermeval's Nix shell |
+| Ollama | 0.32.3 | MIT | in hermeval's Nix shell |
+| vLLM | 0.33.0 | Apache-2.0 | by uv, from `engines/vllm/uv.lock` |
+| SGLang | 0.5.23 | Apache-2.0 | by uv, from `engines/sglang/uv.lock` |
+
+vLLM and SGLang depend on PyTorch (BSD-3-Clause), Triton (MIT), FlashInfer
+(Apache-2.0) and other permissively licensed packages. **They also download
+NVIDIA's CUDA libraries** (the `nvidia-*` packages in the lock files, such
+as `nvidia-cuda-runtime`, `nvidia-cublas` and `nvidia-cudnn-cu13`), which
+are under NVIDIA's own licence agreements, not an open-source licence.
+They are installed only when you install vLLM or SGLang on a GPU machine,
+and hermeval does not redistribute them.
+
+## Tools used to build and test hermeval
+
+| Tool | Licence | What for |
+|---|---|---|
+| Nix | LGPL-2.1 | building the environments (a tool on your machine; nothing of it is distributed with hermeval) |
+| nixpkgs | MIT | the package collection the environments come from |
+| uv | Apache-2.0 or MIT | installing vLLM and SGLang from their lock files |
+| hatchling | MIT | building the Python package |
+| pytest | MIT | the tests |
+| ruff | MIT | checking and formatting the code |
+| actions/checkout | MIT | CI |
+| cachix/install-nix-action | Apache-2.0 | CI |
+| nix-community/cache-nix-action | MIT | CI: keeping built packages between runs |
+
+## Data and models used in the experiments
+
+hermeval does not ship any data or model. The experiments in
+`experiments/` download these:
+
+| | Licence |
+|---|---|
+| GSM8K (grade-school maths questions, OpenAI) | MIT |
+| Qwen2.5-0.5B-Instruct (GGUF, Alibaba's Qwen team) | Apache-2.0 |
+| Qwen2.5-1.5B-Instruct (GGUF and safetensors) | Apache-2.0 |
+
+## Research cited
+
+The studies listed in the [README's references](../README.md#references)
+are cited, not copied. hermeval implements the measures they describe in
+its own code.

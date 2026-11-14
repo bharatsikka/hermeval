@@ -120,6 +120,14 @@ receives** asks the engine for the final text, with the model's own chat
 markers, and the number of tokens. (llama.cpp can show this; Ollama and
 SGLang cannot.)
 
+**Who applies the model's chat template** chooses whether the engine wraps
+each question in the model's own format, or hermeval does it and sends the
+finished text, as the published studies do. On llama.cpp and Ollama both
+ways gave exactly the same answers; see
+[who applies the chat template](outputs.md#who-applies-the-chat-template).
+In the second case, **Show what the model receives** shows hermeval's own
+rendering.
+
 ## 5. Settings
 
 <picture>
