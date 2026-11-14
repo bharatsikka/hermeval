@@ -1,6 +1,8 @@
 # Licences
 
-hermeval is licensed under the Apache License 2.0 (see [LICENSE](../LICENSE)).
+hermeval is licensed under the Apache License 2.0 (see [LICENSE](../LICENSE)
+and [NOTICE](../NOTICE)). Copyright 2026 Bharat Sikka. Every source file
+carries an SPDX licence header, which `nix flake check` verifies.
 Everything it depends on, everything it builds with, and the data and models
 used in its experiments are under permissive licences that allow commercial
 use. The one exception is NVIDIA's CUDA libraries, which vLLM and SGLang
@@ -96,14 +98,19 @@ and hermeval does not redistribute them.
 
 ## Data and models used in the experiments
 
-hermeval does not ship any data or model. The experiments in
-`experiments/` download these:
+hermeval does not ship any model. The experiments in `experiments/`
+download these:
 
 | | Licence |
 |---|---|
 | GSM8K (grade-school maths questions, OpenAI) | MIT |
 | Qwen2.5-0.5B-Instruct (GGUF, Alibaba's Qwen team) | Apache-2.0 |
 | Qwen2.5-1.5B-Instruct (GGUF and safetensors) | Apache-2.0 |
+
+The experiments' result files, and the screenshots in `docs/images/`,
+contain questions and reference answers from GSM8K. Its MIT licence and
+copyright notice are reproduced in [NOTICE](../NOTICE), as that licence
+requires.
 
 ## Research cited
 

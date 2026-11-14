@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 Bharat Sikka
+   SPDX-License-Identifier: Apache-2.0 */
+
 /* hermeval UI. No web fonts or CDNs: it runs offline. */
 :root {
   --hv-ink: #14212b;

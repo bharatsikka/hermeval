@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """The environment manifest: what a run actually ran on.
 
 The spec says what was declared; the manifest records what was observed, so

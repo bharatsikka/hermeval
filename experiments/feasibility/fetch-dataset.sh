@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
 # Download the GSM8K test set (1,319 items, MIT licence, about 750 kB) from
 # its authors' repository and print its SHA-256 for the specs.
 set -eu

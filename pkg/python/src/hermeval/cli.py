@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """Command line: `hermeval run|check|ui|report|hash|weights`."""
 
 import argparse

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """The browser UI: build a spec, see what is missing, fix it.
 
 Needs Shiny for Python: `pip install 'hermeval[ui]'`.

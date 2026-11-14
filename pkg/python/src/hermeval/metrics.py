@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """Measures over stored answers.
 
 The definitions follow the studies hermeval builds on (see the README's

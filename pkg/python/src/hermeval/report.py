@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """The report: each run on its own, then each run against the first.
 
 `analyse` computes everything once; `table`, `as_json` and `as_csv` only

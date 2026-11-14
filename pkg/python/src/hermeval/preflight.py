@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """The checklist: is this spec ready to run, and if not, what to do.
 
 `preflight` never raises for a problem the user can fix. It returns one

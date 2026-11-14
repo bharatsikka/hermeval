@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """Write the specs of the GPU runs into specs/gpu/, one axis changed at a time.
 
     python experiments/feasibility/make-gpu-specs.py

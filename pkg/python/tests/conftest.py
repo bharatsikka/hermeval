@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """A fake engine: an OpenAI-compatible server that answers from a function."""
 
 import json

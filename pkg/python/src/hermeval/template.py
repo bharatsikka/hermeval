@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """Apply a model's chat template in hermeval instead of in the engine.
 
 The studies hermeval builds on render the prompt themselves and give the

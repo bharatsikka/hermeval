@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """Run specifications: load one, hash it, and list what it leaves unpinned.
 
 A spec is a TOML file that declares every input of an evaluation run. Two
