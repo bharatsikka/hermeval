@@ -73,7 +73,9 @@ def _main(arguments: list[str] | None = None) -> None:
             import shiny
         except ImportError:
             sys.exit(
-                "hermeval: the UI needs Shiny for Python: pip install 'hermeval[ui]'"
+                "hermeval: the UI needs Shiny for Python. With Nix, use "
+                "github:bharatsikka/hermeval#with-ui; with pip, "
+                "pip install 'hermeval[ui]'."
             )
         print(f"hermeval UI for {options.spec}: http://127.0.0.1:{options.port}")
         shiny.run_app(

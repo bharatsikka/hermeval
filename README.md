@@ -45,7 +45,8 @@ pinned and checked.
 
 With [Nix](https://nixos.org/download/), nothing needs installing. This
 opens a shell with the `hermeval` command, llama.cpp (`llama-server`),
-Ollama and uv, all fixed by this repository's `flake.lock`:
+Ollama and uv, all fixed by this repository's `flake.lock`. Everything in it
+comes ready-built, so nothing is compiled on your machine:
 
 ```sh
 nix develop github:bharatsikka/hermeval
@@ -56,6 +57,13 @@ the whole environment. To use an exact version, name its commit or tag:
 
 ```sh
 nix develop github:bharatsikka/hermeval/<commit>
+```
+
+The browser UI is separate, because its one dependency is built on your
+machine the first time (a minute or two). For the same shell with the UI:
+
+```sh
+nix develop github:bharatsikka/hermeval#ui
 ```
 
 hermeval is also an ordinary Nix package. To run the command once, without
@@ -99,8 +107,12 @@ In your own flake, add hermeval as an input. Its overlay adds
 }
 ```
 
-The package alone does not include the browser UI's dependency; the
-`nix develop` shell above does.
+The package is the command line and the Python library. The same package
+with the browser UI is `github:bharatsikka/hermeval#with-ui`:
+
+```sh
+nix run github:bharatsikka/hermeval#with-ui -- ui run.toml
+```
 
 Without Nix (Python 3.12 or later), install hermeval alone with pip and
 bring your own engine:
@@ -293,19 +305,14 @@ cd hermeval
 nix develop .#dev
 ```
 
-gives Python with the package from source, pytest and ruff. To run what CI
-runs:
+gives Python with the package from source, pytest and ruff.
+
+Everything is built and tested by Nix. One command builds the package
+(which runs its tests), builds it again with the UI, and runs ruff; CI runs
+exactly this, on Linux for every pull request and on macOS on request:
 
 ```sh
 nix flake check -L
-```
-
-```sh
-ruff check pkg/python
-```
-
-```sh
-ruff format --check pkg/python
 ```
 
 Changes reach `main` through pull requests, never by a direct push: make a
@@ -325,7 +332,7 @@ git config core.hooksPath .githooks
 | `tools/install-nix.sh` | installs Nix on a rented machine that is a container |
 | `docs/` | guides: [the UI](docs/ui.md) |
 | `experiments/` | experiments made with hermeval: specs, results, notes |
-| `flake.nix` | the package, the shell for running evaluations, the shell for development |
+| `flake.nix` | the packages (with and without the UI), the shells, the checks CI runs |
 
 ## References
 
