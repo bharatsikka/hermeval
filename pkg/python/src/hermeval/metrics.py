@@ -262,6 +262,7 @@ def measure(run: dict) -> dict[str, Any]:
         "interval_high": high,
         "interval_width": high - low,
         "score_mean": sum(scores) / len(scores),
+        **pass_at_k(correct),
         "score_spread": _spread(scores),
         "score_min": min(scores),
         "score_max": max(scores),
@@ -415,13 +416,96 @@ def adjust(p_values: list[float]) -> list[float]:
     return adjusted
 
 
+def pass_at_k(passes: list[list[bool]]) -> dict[str, float]:
+    """The chance that at least one of k answers to a question is right,
+    averaged over the questions, for k = 1, 2, 4, ... up to the number of
+    passes (the unbiased estimate of Chen et al., used in reference 2).
+    pass@1 is the mean score over all passes."""
+    count = len(passes)
+    items = list(zip(*passes, strict=True))
+    found = {}
+    k = 1
+    while k <= count:
+        total = 0.0
+        for verdicts in items:
+            right = sum(verdicts)
+            if count - right < k:
+                total += 1.0
+            else:
+                total += 1.0 - math.comb(count - right, k) / math.comb(count, k)
+        found[f"pass@{k}"] = total / len(items)
+        k *= 2
+    if count not in (2**i for i in range(count.bit_length())):
+        total = sum(1.0 if any(v) else 0.0 for v in items)
+        found[f"pass@{count}"] = total / len(items)
+    return found
+
+
+def across(runs: list[dict]) -> dict[str, Any] | None:
+    """How much the same questions vary across every run given, taking the
+    first pass of each: the measures reference 2 computes across its runtime
+    configurations. None with fewer than two runs."""
+    if len(runs) < 2:
+        return None
+    firsts = [run["passes"][0]["records"] for run in runs]
+    items = len(firsts[0])
+    if any(len(f) != items for f in firsts):
+        return None
+    scores = [sum(r["correct"] for r in f) / items for f in firsts]
+    length_spreads = [
+        _spread([output_tokens(f[i]) for f in firsts]) for i in range(items)
+    ]
+    indices, parted, probability_spreads = [], 0, []
+    detail = all(tokens(f[0]) is not None for f in firsts)
+    if detail:
+        for i in range(items):
+            answers = [tokens(f[i]) for f in firsts]
+            shortest = min(len(a) for a in answers)
+            position = shortest
+            for index in range(shortest):
+                if len({_identity(a[index]) for a in answers}) > 1:
+                    position = index
+                    break
+            longest = max(len(a) for a in answers)
+            if position < longest:
+                parted += 1
+                indices.append(position)
+            for index in range(position):
+                spread = _spread([math.exp(a[index]["logprob"]) for a in answers])
+                if spread is not None:
+                    probability_spreads.append(spread)
+    return {
+        "runs": len(runs),
+        # Std@Acc in reference 2: the spread of the score across runs.
+        "score_spread": _spread(scores),
+        "score_range": max(scores) - min(scores),
+        # Avg_Std@Output_Length: each question's answer length, how much it
+        # varies across runs, averaged.
+        "output_tokens_spread": _mean(length_spreads),
+        # Div_Percent and Div_Index: how many questions get answers that
+        # are not identical in every run, and where they first part.
+        "answers_parted": parted / items if detail else None,
+        "parted_at_token": _mean(indices) if detail else None,
+        # Avg_Std@top1_prob: before they part, how much the chosen token's
+        # probability varies across runs.
+        "top1_probability_spread": _mean(probability_spreads) if detail else None,
+        "verdicts_differ": sum(
+            len({f[i]["correct"] for f in firsts}) > 1 for i in range(items)
+        )
+        / items,
+    }
+
+
 def summarise(directory: str | Path) -> dict[str, Any]:
     """What a finished run amounted to: written beside its answers."""
     run = load(directory)
     measured = measure(run)
     seconds = [r.get("seconds") or 0 for one in run["passes"] for r in one["records"]]
+    from hermeval.manifest import gpu_memory_used
+
     return {
         "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "gpu_memory_used_mib": gpu_memory_used(),
         "answers": sum(len(one["records"]) for one in run["passes"]),
         "seconds_total": round(sum(seconds), 2),
         **measured,

@@ -274,3 +274,49 @@ def test_a_changed_fingerprint_is_reported(engine, write_spec, tmp_path):
     from hermeval.report import table
 
     assert "The system fingerprint changed during" in table([directory])
+
+
+def test_the_first_studys_gsm8k_reader():
+    from hermeval.scoring import judge_gsm8k
+
+    assert judge_gsm8k("so 5 apples, then 7.\n#### 12", "#### 12")["predicted"] == 12
+    assert judge_gsm8k("The answer is: 1,250 but 3 left", "#### 1250")["correct"]
+    assert judge_gsm8k("Thus \\boxed{42}. Check: 41", "#### 42")["correct"]
+    # Without any marker, the last number, as before.
+    assert judge_gsm8k("first 3 then 18", "#### 18")["correct"]
+    assert judge_gsm8k("nothing", "#### 1")["predicted"] is None
+
+
+def test_pass_at_k():
+    # Three questions, four passes: always right, right once, never right.
+    passes = [
+        [True, True, False],
+        [True, False, False],
+        [True, False, False],
+        [True, False, False],
+    ]
+    found = metrics.pass_at_k(passes)
+    assert found["pass@1"] == pytest.approx((1 + 0.25 + 0) / 3)
+    assert found["pass@2"] == pytest.approx((1 + 0.5 + 0) / 3)
+    assert found["pass@4"] == pytest.approx((1 + 1 + 0) / 3)
+    assert metrics.pass_at_k(passes[:3])["pass@3"] == pytest.approx(2 / 3)
+
+
+def test_measures_across_all_runs(engine, write_spec, tmp_path):
+    answers = ["It is 5", "It is 5", "It is 6"]
+    directories = []
+    for index, text in enumerate(answers):
+        engine.answer = lambda question, count, text=text: text
+        spec = write_spec(
+            f"run{index}", settings=LOGPROBS, engine_version=str(80 + index)
+        )
+        directories.append(run(spec, tmp_path / "results"))
+    whole = analyse(directories)["across"]
+    assert whole["runs"] == 3
+    # The third run's answers differ at the last character.
+    assert whole["answers_parted"] == 1.0
+    assert whole["parted_at_token"] == len("It is ")
+    assert whole["verdicts_differ"] == 0.25
+    assert whole["score_spread"] > 0
+    assert whole["top1_probability_spread"] == pytest.approx(0.0, abs=1e-12)
+    assert analyse(directories[:1])["across"] is None

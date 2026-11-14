@@ -34,6 +34,7 @@ def analyse(directories: list[str | Path]) -> dict[str, Any]:
     return {
         "runs": measured,
         "comparisons": compared,
+        "across": metrics.across(runs),
         # The largest gap between any two runs.
         "score_range": max(scores) - min(scores),
     }
@@ -244,6 +245,43 @@ def table(directories: list[str | Path]) -> str:
             "",
             f"Largest gap between any two runs: {_points(found['score_range'])} points.",
         ]
+    whole = found["across"]
+    if whole:
+        lines += [
+            "",
+            f"Across all {whole['runs']} runs (first pass of each, as reference 2 measures):",
+            "",
+        ]
+        lines += _table(
+            [
+                "Score spread",
+                "Score range",
+                "Verdicts differ",
+                "Answers parted",
+                "Parted at token",
+                "Top-1 probability spread",
+                "Length spread",
+            ],  # fmt: skip
+            [
+                [
+                    _points(whole["score_spread"]),
+                    _points(whole["score_range"]),
+                    _points(whole["verdicts_differ"], "%"),
+                    _points(whole["answers_parted"], "%"),
+                    _number(whole["parted_at_token"]),
+                    _number(whole["top1_probability_spread"], 5),
+                    _number(whole["output_tokens_spread"]),
+                ]  # fmt: skip
+            ],
+        )
+    with_k = [r for r in runs if sum(k.startswith("pass@") for k in r) > 1]
+    if with_k:
+        keys = [k for k in with_k[0] if k.startswith("pass@")]
+        lines += ["", "Pass@k over the passes of each run:", ""]
+        lines += _table(
+            ["Run", *keys],
+            [[r["name"], *[_points(r.get(k)) for k in keys]] for r in with_k],
+        )
     return "\n".join(lines)
 
 
@@ -252,11 +290,15 @@ def as_json(directories: list[str | Path]) -> str:
 
 
 def as_csv(directories: list[str | Path]) -> str:
-    """Two tables, one after the other: the runs, then the comparisons.
+    """Tables one after the other: the runs, the comparisons, and the
+    measures across all runs.
     A list (the fingerprints a run saw) is joined with semicolons."""
     found = analyse(directories)
     output = io.StringIO()
-    for rows in (found["runs"], found["comparisons"]):
+    blocks = [found["runs"], found["comparisons"]]
+    if found["across"]:
+        blocks.append([found["across"]])
+    for rows in blocks:
         if not rows:
             continue
         rows = [

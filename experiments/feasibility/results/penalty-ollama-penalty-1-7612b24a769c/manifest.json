@@ -1,0 +1,135 @@
+{
+  "spec": {
+    "run": {
+      "name": "penalty-ollama-penalty-1"
+    },
+    "local": {
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "dataset_path": "../../data/gsm8k-test.jsonl"
+    },
+    "engine": {
+      "name": "ollama",
+      "version": "0.32.3",
+      "flags": "Modelfile.chatml-rp1: repeat_penalty 1.0"
+    },
+    "model": {
+      "name": "Qwen2.5-0.5B-Instruct",
+      "served_name": "qwen2.5-0.5b-instruct-rp1",
+      "format": "gguf",
+      "quantisation": "Q4_K_M",
+      "weights_sha256": "26d1c3dbbfd7e24e78f224e82f816e2da12f826b5e339ee238d1082485086623"
+    },
+    "dataset": {
+      "name": "gsm8k",
+      "split": "test",
+      "items": 20,
+      "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+    },
+    "prompt": {
+      "system": "Solve the problem step by step. End with the final number alone on the last line.",
+      "template": "{question}"
+    },
+    "settings": {
+      "temperature": 0.0,
+      "seed": 0,
+      "top_p": 1.0,
+      "max_tokens": 512,
+      "logprobs": true,
+      "top_logprobs": 5,
+      "stream": true
+    },
+    "determinism": {
+      "repeats": 1,
+      "cold_start": true
+    }
+  },
+  "spec_hash": "7612b24a769cb26a7877dce559a70f22de5509671ea17da4024afe5959f4c343",
+  "unpinned": [],
+  "hermetic": true,
+  "model": {
+    "served": {
+      "source": "ollama /api/show",
+      "path": "/Users/bharatsikka/.ollama/models/blobs/sha256-969a560cd5d289a304ed169d293a9c6687c088ac5390077690d7e567cc938ee7",
+      "sha256": "969a560cd5d289a304ed169d293a9c6687c088ac5390077690d7e567cc938ee7",
+      "weights_sha256": "26d1c3dbbfd7e24e78f224e82f816e2da12f826b5e339ee238d1082485086623"
+    },
+    "file_sha256": null,
+    "verified": true
+  },
+  "dataset": {
+    "sha256_observed": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+  },
+  "hosted": null,
+  "engine_reported": {
+    "object": "list",
+    "data": [
+      {
+        "id": "qwen2.5-0.5b-instruct-rp1:latest",
+        "object": "model",
+        "created": 1794658126,
+        "owned_by": "library"
+      },
+      {
+        "id": "qwen2.5-0.5b-instruct-default:latest",
+        "object": "model",
+        "created": 1794583421,
+        "owned_by": "library"
+      },
+      {
+        "id": "qwen2.5-0.5b-instruct:latest",
+        "object": "model",
+        "created": 1794583414,
+        "owned_by": "library"
+      },
+      {
+        "id": "moondream:latest",
+        "object": "model",
+        "created": 1791060707,
+        "owned_by": "library"
+      },
+      {
+        "id": "gemma3:1b",
+        "object": "model",
+        "created": 1791060158,
+        "owned_by": "library"
+      }
+    ]
+  },
+  "engine_observed": {
+    "version": "0.32.3",
+    "generation_defaults": {
+      "num_ctx": "4096",
+      "repeat_penalty": "1",
+      "stop": "\"<|im_end|>\""
+    },
+    "chat_template": "{%- if tools %}\n    {{- '<|im_start|>system\\n' }}\n    {%- if messages[0]['role'] == 'system' %}\n        {{- messages[0]['content'] }}\n    {%- else %}\n        {{- 'You are Qwen, created by Alibaba Cloud. You are a helpful assistant.' }}\n    {%- endif %}\n    {{- \"\\n\\n# Tools\\n\\nYou may call one or more functions to assist with the user query.\\n\\nYou are provided with function signatures within <tools></tools> XML tags:\\n<tools>\" }}\n    {%- for tool in tools %}\n        {{- \"\\n\" }}\n        {{- tool | tojson }}\n    {%- endfor %}\n    {{- \"\\n</tools>\\n\\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\\n<tool_call>\\n{{\\\"name\\\": <function-name>, \\\"arguments\\\": <args-json-object>}}\\n</tool_call><|im_end|>\\n\" }}\n{%- else %}\n    {%- if messages[0]['role'] == 'system' %}\n        {{- '<|im_start|>system\\n' + messages[0]['content'] + '<|im_end|>\\n' }}\n    {%- else %}\n        {{- '<|im_start|>system\\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\\n' }}\n    {%- endif %}\n{%- endif %}\n{%- for message in messages %}\n    {%- if (message.role == \"user\") or (message.role == \"system\" and not loop.first) or (message.role == \"assistant\" and not message.tool_calls) %}\n        {{- '<|im_start|>' + message.role + '\\n' + message.content + '<|im_end|>' + '\\n' }}\n    {%- elif message.role == \"assistant\" %}\n        {{- '<|im_start|>' + message.role }}\n        {%- if message.content %}\n            {{- '\\n' + message.content }}\n        {%- endif %}\n        {%- for tool_call in message.tool_calls %}\n            {%- if tool_call.function is defined %}\n                {%- set tool_call = tool_call.function %}\n            {%- endif %}\n            {{- '\\n<tool_call>\\n{\"name\": \"' }}\n            {{- tool_call.name }}\n            {{- '\", \"arguments\": ' }}\n            {{- tool_call.arguments | tojson }}\n            {{- '}\\n</tool_call>' }}\n        {%- endfor %}\n        {{- '<|im_end|>\\n' }}\n    {%- elif message.role == \"tool\" %}\n        {%- if (loop.index0 == 0) or (messages[loop.index0 - 1].role != \"tool\") %}\n            {{- '<|im_start|>user' }}\n        {%- endif %}\n        {{- '\\n<tool_response>\\n' }}\n        {{- message.content }}\n        {{- '\\n</tool_response>' }}\n        {%- if loop.last or (messages[loop.index0 + 1].role != \"tool\") %}\n            {{- '<|im_end|>\\n' }}\n        {%- endif %}\n    {%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {{- '<|im_start|>assistant\\n' }}\n{%- endif %}\n",
+    "bos_token": null,
+    "chat_template_sha256": "d5495a1e5db0611132a97e46a65dbb64a642a499421228b9c8b93229097fa9a4"
+  },
+  "engine_lock": null,
+  "host": {
+    "system": "Darwin",
+    "release": "24.6.0",
+    "machine": "x86_64",
+    "cpu": "Intel(R) Core(TM) i5-8257U CPU @ 1.40GHz",
+    "python": "3.13.15"
+  },
+  "gpus": null,
+  "gpu_count": 0,
+  "cuda": null,
+  "gpu_memory_used_mib": null,
+  "repository": {
+    "commit": "c3031810b8ef94ec27571533b9f9248ec68b3211",
+    "dirty": true,
+    "flake_lock_sha256": "bbbda8ad96d47808a11f1d01edaa2e109db521264cb67f90ef82eebe87b01744"
+  },
+  "environment": {
+    "nix_revision": null
+  },
+  "hermeval_version": "0.0.1",
+  "started_at": "2026-11-14T12:21:18+00:00",
+  "prompts": {
+    "items": 20,
+    "tokens_sha256": null
+  }
+}

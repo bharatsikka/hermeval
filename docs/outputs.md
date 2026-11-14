@@ -35,6 +35,7 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 | `hosted` | for a hosted service: the provider and router declared, and the date of the evaluation |
 | `host` | operating system, processor, Python version |
 | `gpus`, `gpu_count`, `cuda` | each GPU's name, driver and memory; how many; the CUDA version |
+| `gpu_memory_used_mib` | memory in use on each GPU when the run started (and, in `summary.json`, when it ended) |
 | `repository`, `environment` | the commit and `flake.lock` hash of the repository the spec is in; the commit of hermeval's Nix environment |
 | `started_at`, `hermeval_version` | when the run started, and with which hermeval |
 
@@ -132,6 +133,8 @@ same numbers for other programs.
 | Unexplained prompt tokens | questions where the engine counted more or fewer prompt tokens than the rendered prompt has: a sign it added a token of its own |
 | System fingerprints, Models reported, Providers reported | every value seen during the run; more than one fingerprint means something behind the endpoint changed, and the report says so |
 
+| pass@k | with several passes: the chance that at least one of k answers to a question is right (pass@1 is the mean score over all passes) [2] |
+
 ### Each run against the baseline
 
 | Column | Meaning |
@@ -149,6 +152,28 @@ same numbers for other programs.
 | Length bias, Length magnitude | average signed and absolute difference in answer length, in tokens [1] |
 | Within 25 tokens | share of answers whose length is within 25 tokens of the baseline's [1] |
 | Prompt tokens differ | questions where the two engines counted different prompt lengths |
+
+### Across all runs
+
+With three or more runs, the report also measures how much the same
+questions vary across all of them at once, as [2] does across its runtime
+configurations: the spread and range of the score ("Std@Acc"), the share of
+questions whose verdict is not the same in every run, the share whose
+answers are not identical in every run and where they first part
+("Div_Percent", "Div_Index"), how much the chosen token's probability
+varies before that ("Avg_Std@top1_prob"), and how much each answer's length
+varies ("Avg_Std@Output_Length").
+
+## Scoring
+
+`[scoring] method` chooses how an answer is read:
+
+| Method | Reads |
+|---|---|
+| `last_number` (default) | the last number in the answer |
+| `gsm8k` | as [1]'s code does: a number after `####`, then in `\boxed{}`, then after "The answer is", and only then the last number |
+
+The reference answer's number is the one after `####`.
 
 A dash means the number could not be computed: usually because token
 probabilities were not recorded, or the run has a single pass.

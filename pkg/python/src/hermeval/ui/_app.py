@@ -117,7 +117,12 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             text("local", "endpoint", "Address", "http://127.0.0.1:8080/v1"),
             text("engine", "version", "Version", "for example 9190"),
             text("engine", "flags", "How it was started", "-c 4096 -np 1"),
-            text("engine", "provider", "Provider (hosted services)", "the company or service"),
+            text(
+                "engine",
+                "provider",
+                "Provider (hosted services)",
+                "the company or service",
+            ),
             text(
                 "local",
                 "api_key_env",

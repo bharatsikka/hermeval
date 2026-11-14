@@ -57,6 +57,17 @@ def gpus() -> list[str] | None:
     return output.splitlines() if output else None
 
 
+def gpu_memory_used() -> list[int] | None:
+    """Memory in use on each NVIDIA GPU, in MiB, as `nvidia-smi` reports it;
+    None without one. Recorded when a run starts and when it ends."""
+    output = _command(
+        "nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"
+    )
+    if not output:
+        return None
+    return [int(value) for value in output.split() if value.isdigit()]
+
+
 def cuda_version() -> str | None:
     """The CUDA version the driver supports, as `nvidia-smi` prints it."""
     output = _command("nvidia-smi")
@@ -258,6 +269,7 @@ def build(
         "gpus": gpus(),
         "gpu_count": len(found_gpus) if (found_gpus := gpus()) else 0,
         "cuda": cuda_version(),
+        "gpu_memory_used_mib": gpu_memory_used(),
         "repository": repository(spec_path.parent),
         "environment": environment(),
         "hermeval_version": __version__,
