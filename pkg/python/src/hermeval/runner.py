@@ -50,21 +50,79 @@ def request_body(spec: dict[str, Any], messages: list[dict[str, str]]) -> dict:
     """The request sent to the engine: the messages and every setting.
 
     `context_length` is set when the engine starts, not per request, so it is
-    declared in the spec but not sent.
+    declared in the spec but not sent. A streamed request also asks for the
+    token counts, which an engine sends last only when asked.
     """
     settings = {k: v for k, v in spec["settings"].items() if k != "context_length"}
     served_name = spec["model"].get("served_name", spec["model"]["name"])
-    return {"model": served_name, "messages": messages, **settings}
+    body = {"model": served_name, "messages": messages, **settings}
+    if settings.get("stream"):
+        body["stream_options"] = {"include_usage": True}
+    return body
 
 
-def complete(endpoint: str, body: dict, timeout: float) -> dict:
+def complete(endpoint: str, body: dict, timeout: float) -> tuple[dict, dict | None]:
+    """Send one request; return the engine's reply and, for a streamed
+    request, its timing.
+
+    A streamed reply arrives as many small pieces. They are put back
+    together into the shape of a whole reply, so that everything after this
+    reads both kinds the same way. The timing has the seconds until the
+    first token arrived and the seconds between each later arrival.
+    """
     request = urllib.request.Request(
         f"{endpoint}/chat/completions",
         data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", **engines.auth(endpoint)},
     )
+    started = time.monotonic()
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read())
+        if not body.get("stream"):
+            return json.loads(response.read()), None
+        return _assemble(response, started)
+
+
+def _assemble(response: Any, started: float) -> tuple[dict, dict]:
+    reply: dict[str, Any] = {}
+    text: list[str] = []
+    tokens: list[dict] = []
+    finish = None
+    arrivals: list[float] = []
+    for line in response:
+        line = line.decode("utf-8").strip()
+        if not line.startswith("data:"):
+            continue
+        data = line[len("data:") :].strip()
+        if data == "[DONE]":
+            break
+        piece = json.loads(data)
+        for key, value in piece.items():
+            if key != "choices":
+                reply[key] = value
+        for choice in piece.get("choices") or []:
+            content = (choice.get("delta") or {}).get("content") or ""
+            new = ((choice.get("logprobs") or {}).get("content")) or []
+            if content or new:
+                arrivals.append(time.monotonic() - started)
+            text.append(content)
+            tokens.extend(new)
+            finish = choice.get("finish_reason") or finish
+    choice = {
+        "index": 0,
+        "message": {"role": "assistant", "content": "".join(text)},
+        "finish_reason": finish,
+    }
+    if tokens:
+        choice["logprobs"] = {"content": tokens}
+    reply["object"] = "chat.completion"
+    reply["choices"] = [choice]
+    timing = {
+        "first_token_seconds": round(arrivals[0], 4) if arrivals else None,
+        "token_gaps": [
+            round(b - a, 5) for a, b in zip(arrivals, arrivals[1:], strict=False)
+        ],
+    }
+    return reply, timing
 
 
 def _done(path: Path) -> set[tuple[int | None, int, int]]:
@@ -93,6 +151,7 @@ def prepare(spec_path: str | Path) -> dict[str, Any]:
         if key not in local:
             raise ValueError(f"{spec_path}: [local] needs `{key}`")
     endpoint = local["endpoint"].rstrip("/")
+    engines.use_key(endpoint, local.get("api_key_env"))
 
     dataset_path = (spec_path.parent / local["dataset_path"]).resolve()
     dataset_sha256 = sha256_file(dataset_path)
@@ -216,7 +275,7 @@ def run(
         if seed is not None:
             body = {**body, "seed": seed}
         started = time.monotonic()
-        raw = complete(endpoint, body, timeout)
+        raw, timing = complete(endpoint, body, timeout)
         seconds = time.monotonic() - started
         choice = raw["choices"][0]
         text = choice["message"].get("content") or ""
@@ -237,6 +296,15 @@ def run(
             "prompt_tokens": usage.get("prompt_tokens"),
             "completion_tokens": usage.get("completion_tokens"),
             "seconds": round(seconds, 4),
+            # Streamed requests only: when the first token arrived, and the
+            # gaps between the later ones.
+            **(timing or {}),
+            # Who answered, as the engine or service says: these change when
+            # a hosted service changes what is behind it.
+            "system_fingerprint": raw.get("system_fingerprint"),
+            "model_reported": raw.get("model"),
+            "provider_reported": raw.get("provider"),
+            "request": body,
             "raw": raw,
         }
 

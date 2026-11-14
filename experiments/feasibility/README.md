@@ -68,6 +68,34 @@ Checked later on the same model, four questions each:
 - **The rendered prompt's token count matches** what llama.cpp reports using
   for each request (97, 58, 89, 67).
 
+### Ollama's repetition penalty (2026-11-14)
+
+Reference 1 traced its largest engine gaps to Ollama applying a repetition
+penalty that no one had asked for. Our test models had the same default.
+The same 20 questions, streamed, with token probabilities, on the same
+weights (specs in `specs/penalty/`):
+
+| Run | Score | Answers differ from llama.cpp | Verdicts differ | Kappa | Answers part at token | Length within 25 tokens |
+|---|---|---|---|---|---|---|
+| llama.cpp 9190 | 40% | | | | | |
+| Ollama 0.32.3, penalty left to Ollama | 30% | 70% | 20% (severe) | 0.57 | 14 | 15% |
+| Ollama 0.32.3, `repeat_penalty 1.0` | 45% | 35% | 5% | 0.90 | 56 | 70% |
+
+Setting the penalty to 1.0 halved the answers that differ from llama.cpp,
+cut the changed verdicts from 20% to 5%, and moved the point where the
+answers part from token 14 to token 56. What remains is the numerical
+difference between the two engines (the log-probability error on the
+shared tokens is about 0.02 in both cases). Twenty questions are too few for
+the score differences themselves to be significant.
+
+Timing, from the same streamed runs: llama.cpp gave its first token in
+0.59 s and then about 13 tokens a second; Ollama took 2.7 s to the first
+token (it reloads the model before every question, for repeatable answers)
+and then about 37 tokens a second.
+
+`hermeval check` now warns about the penalty: it flagged the first Ollama
+model and passed the second.
+
 The stored Ollama runs are marked hermetic by an older rule that checked the
 file on disk; under the current rule (the weights the engine reports loading)
 they would not be.

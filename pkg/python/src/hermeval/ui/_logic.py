@@ -12,6 +12,7 @@ ENGINES = {
     "ollama": ("Ollama", "http://127.0.0.1:11434/v1"),
     "vllm": ("vLLM", "http://127.0.0.1:8000/v1"),
     "sglang": ("SGLang", "http://127.0.0.1:30000/v1"),
+    "hosted": ("Hosted service", "https://"),
 }
 
 # Every field the UI edits: (table, key, kind). Kinds: text, area, int,
@@ -21,9 +22,11 @@ FIELDS = [
     ("local", "endpoint", "text"),
     ("local", "dataset_path", "text"),
     ("local", "model_path", "text"),
+    ("local", "api_key_env", "text"),
     ("engine", "name", "select"),
     ("engine", "version", "text"),
     ("engine", "flags", "text"),
+    ("engine", "provider", "text"),
     ("model", "name", "text"),
     ("model", "served_name", "text"),
     ("model", "format", "select"),
@@ -43,6 +46,7 @@ FIELDS = [
     ("settings", "context_length", "int"),
     ("settings", "cache_prompt", "bool"),
     ("settings", "logprobs", "bool"),
+    ("settings", "stream", "bool"),
     ("scoring", "question_field", "text"),
     ("scoring", "answer_field", "text"),
     ("determinism", "repeats", "int"),
@@ -66,6 +70,7 @@ DEFAULTS = {
     ("determinism", "cold_start"): False,
     ("settings", "cache_prompt"): True,
     ("settings", "logprobs"): False,
+    ("settings", "stream"): False,
     ("dataset", "items"): 0,
     ("model", "format"): "gguf",
 }
@@ -159,6 +164,10 @@ def from_form(base: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
             keep = False
         if (table, key) == ("dataset", "items") and not value:
             keep = False
+        if (table, key) == ("settings", "stream"):
+            keep = bool(value)
+        if (table, key) == ("engine", "provider") and engine != "hosted":
+            keep = keep and key in base.get(table, {})
         if (table, key) == ("settings", "logprobs"):
             # Recording token probabilities means asking for the five most
             # probable tokens too, which the token-level comparisons use.

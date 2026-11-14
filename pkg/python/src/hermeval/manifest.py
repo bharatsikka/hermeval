@@ -57,6 +57,17 @@ def gpus() -> list[str] | None:
     return output.splitlines() if output else None
 
 
+def gpu_memory_used() -> list[int] | None:
+    """Memory in use on each NVIDIA GPU, in MiB, as `nvidia-smi` reports it;
+    None without one. Recorded when a run starts and when it ends."""
+    output = _command(
+        "nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"
+    )
+    if not output:
+        return None
+    return [int(value) for value in output.split() if value.isdigit()]
+
+
 def cuda_version() -> str | None:
     """The CUDA version the driver supports, as `nvidia-smi` prints it."""
     output = _command("nvidia-smi")
@@ -102,17 +113,22 @@ def environment() -> dict[str, Any]:
 
 def engine_reported(endpoint: str) -> Any:
     """What the engine says about itself: its `/models` listing."""
+    from hermeval import engines
+
     try:
-        with urllib.request.urlopen(f"{endpoint}/models", timeout=20) as response:
-            return json.loads(response.read())
+        return engines.call(f"{endpoint}/models", timeout=20)
     except (OSError, ValueError) as error:
         return {"error": str(error)}
 
 
 def _get_json(url: str, body: dict | None = None) -> Any:
     data = json.dumps(body).encode("utf-8") if body is not None else None
+    from hermeval import engines
+
     request = urllib.request.Request(
-        url, data=data, headers={"Content-Type": "application/json"}
+        url,
+        data=data,
+        headers={"Content-Type": "application/json", **engines.auth(url)},
     )
     with urllib.request.urlopen(request, timeout=20) as response:
         return json.loads(response.read())
@@ -235,6 +251,17 @@ def build(
             "verified": verified,
         },
         "dataset": {"sha256_observed": dataset_sha256},
+        # For a hosted service: who provides it, and that the result belongs
+        # to the day it was made (the service can change behind the name).
+        "hosted": (
+            {
+                "provider": spec["engine"].get("provider"),
+                "router": spec["engine"].get("router"),
+                "evaluated_on": datetime.now(UTC).date().isoformat(),
+            }
+            if spec["engine"]["name"] == "hosted"
+            else None
+        ),
         "engine_reported": engine_reported(endpoint),
         "engine_observed": _engine_observed(endpoint, spec),
         "engine_lock": engine_lock(spec["engine"]["name"], spec_path.parent),
@@ -242,6 +269,7 @@ def build(
         "gpus": gpus(),
         "gpu_count": len(found_gpus) if (found_gpus := gpus()) else 0,
         "cuda": cuda_version(),
+        "gpu_memory_used_mib": gpu_memory_used(),
         "repository": repository(spec_path.parent),
         "environment": environment(),
         "hermeval_version": __version__,

@@ -57,11 +57,19 @@ def load(directory: str | Path) -> dict[str, Any]:
 
 
 def tokens(record: dict) -> list[dict] | None:
-    """The answer's tokens with their probabilities, when they were recorded."""
+    """The answer's tokens with their probabilities, when they were recorded.
+
+    A last token with no text (the end-of-answer marker) is left out: some
+    engines report it and some do not, and with streaming llama.cpp itself
+    does not.
+    """
     try:
-        return record["raw"]["choices"][0]["logprobs"]["content"] or None
+        found = list(record["raw"]["choices"][0]["logprobs"]["content"] or [])
     except (KeyError, IndexError, TypeError):
         return None
+    while found and not found[-1].get("bytes") and not found[-1].get("token"):
+        found.pop()
+    return found or None
 
 
 def _identity(token: dict) -> Any:
@@ -159,6 +167,29 @@ def _repeat_groups(run: dict) -> list[list[dict]]:
     return [group for group in groups.values() if len(group) > 1]
 
 
+def _streaming(records: list[dict]) -> dict[str, Any]:
+    first = [
+        r["first_token_seconds"]
+        for r in records
+        if r.get("first_token_seconds") is not None
+    ]
+    gaps = [gap for r in records for gap in r.get("token_gaps") or []]
+    decoding = []
+    for r in records:
+        start, count = r.get("first_token_seconds"), output_tokens(r)
+        if start is not None and count and count > 1 and r.get("seconds", 0) > start:
+            decoding.append((count - 1) / (r["seconds"] - start))
+    return {
+        "first_token_mean": _mean(first),
+        "first_token_p50": _percentile(first, 0.50),
+        "first_token_p95": _percentile(first, 0.95),
+        "first_token_p99": _percentile(first, 0.99),
+        "between_tokens_mean": _mean(gaps),
+        "between_tokens_p95": _percentile(gaps, 0.95),
+        "decoding_tokens_per_second": _mean(decoding),
+    }
+
+
 # ---- one run
 
 
@@ -231,6 +262,7 @@ def measure(run: dict) -> dict[str, Any]:
         "interval_high": high,
         "interval_width": high - low,
         "score_mean": sum(scores) / len(scores),
+        **pass_at_k(correct),
         "score_spread": _spread(scores),
         "score_min": min(scores),
         "score_max": max(scores),
@@ -251,6 +283,35 @@ def measure(run: dict) -> dict[str, Any]:
         "seconds_p95": _percentile(seconds, 0.95),
         "tokens_per_second": (
             sum(n for n, _ in timed) / sum(s for _, s in timed) if timed else None
+        ),
+        # Streamed runs only ([1], Appendix B): seconds to the first token,
+        # seconds between tokens, and tokens per second after the first.
+        **_streaming([r for one in passes for r in one["records"]]),
+        # Who answered, as the engine or service reported it. More than one
+        # value within a run means something changed behind the endpoint.
+        "system_fingerprints": sorted(
+            {
+                str(r["raw"].get("system_fingerprint"))
+                for one in passes
+                for r in one["records"]
+                if r.get("raw", {}).get("system_fingerprint")
+            }
+        ),
+        "models_reported": sorted(
+            {
+                str(r["raw"].get("model"))
+                for one in passes
+                for r in one["records"]
+                if r.get("raw", {}).get("model")
+            }
+        ),
+        "providers_reported": sorted(
+            {
+                str(r["raw"].get("provider"))
+                for one in passes
+                for r in one["records"]
+                if r.get("raw", {}).get("provider")
+            }
         ),
         "prompt_tokens": sum(r["prompt_tokens"] or 0 for r in first)
         if all(r.get("prompt_tokens") is not None for r in first)
@@ -355,13 +416,96 @@ def adjust(p_values: list[float]) -> list[float]:
     return adjusted
 
 
+def pass_at_k(passes: list[list[bool]]) -> dict[str, float]:
+    """The chance that at least one of k answers to a question is right,
+    averaged over the questions, for k = 1, 2, 4, ... up to the number of
+    passes (the unbiased estimate of Chen et al., used in reference 2).
+    pass@1 is the mean score over all passes."""
+    count = len(passes)
+    items = list(zip(*passes, strict=True))
+    found = {}
+    k = 1
+    while k <= count:
+        total = 0.0
+        for verdicts in items:
+            right = sum(verdicts)
+            if count - right < k:
+                total += 1.0
+            else:
+                total += 1.0 - math.comb(count - right, k) / math.comb(count, k)
+        found[f"pass@{k}"] = total / len(items)
+        k *= 2
+    if count not in (2**i for i in range(count.bit_length())):
+        total = sum(1.0 if any(v) else 0.0 for v in items)
+        found[f"pass@{count}"] = total / len(items)
+    return found
+
+
+def across(runs: list[dict]) -> dict[str, Any] | None:
+    """How much the same questions vary across every run given, taking the
+    first pass of each: the measures reference 2 computes across its runtime
+    configurations. None with fewer than two runs."""
+    if len(runs) < 2:
+        return None
+    firsts = [run["passes"][0]["records"] for run in runs]
+    items = len(firsts[0])
+    if any(len(f) != items for f in firsts):
+        return None
+    scores = [sum(r["correct"] for r in f) / items for f in firsts]
+    length_spreads = [
+        _spread([output_tokens(f[i]) for f in firsts]) for i in range(items)
+    ]
+    indices, parted, probability_spreads = [], 0, []
+    detail = all(tokens(f[0]) is not None for f in firsts)
+    if detail:
+        for i in range(items):
+            answers = [tokens(f[i]) for f in firsts]
+            shortest = min(len(a) for a in answers)
+            position = shortest
+            for index in range(shortest):
+                if len({_identity(a[index]) for a in answers}) > 1:
+                    position = index
+                    break
+            longest = max(len(a) for a in answers)
+            if position < longest:
+                parted += 1
+                indices.append(position)
+            for index in range(position):
+                spread = _spread([math.exp(a[index]["logprob"]) for a in answers])
+                if spread is not None:
+                    probability_spreads.append(spread)
+    return {
+        "runs": len(runs),
+        # Std@Acc in reference 2: the spread of the score across runs.
+        "score_spread": _spread(scores),
+        "score_range": max(scores) - min(scores),
+        # Avg_Std@Output_Length: each question's answer length, how much it
+        # varies across runs, averaged.
+        "output_tokens_spread": _mean(length_spreads),
+        # Div_Percent and Div_Index: how many questions get answers that
+        # are not identical in every run, and where they first part.
+        "answers_parted": parted / items if detail else None,
+        "parted_at_token": _mean(indices) if detail else None,
+        # Avg_Std@top1_prob: before they part, how much the chosen token's
+        # probability varies across runs.
+        "top1_probability_spread": _mean(probability_spreads) if detail else None,
+        "verdicts_differ": sum(
+            len({f[i]["correct"] for f in firsts}) > 1 for i in range(items)
+        )
+        / items,
+    }
+
+
 def summarise(directory: str | Path) -> dict[str, Any]:
     """What a finished run amounted to: written beside its answers."""
     run = load(directory)
     measured = measure(run)
     seconds = [r.get("seconds") or 0 for one in run["passes"] for r in one["records"]]
+    from hermeval.manifest import gpu_memory_used
+
     return {
         "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "gpu_memory_used_mib": gpu_memory_used(),
         "answers": sum(len(one["records"]) for one in run["passes"]),
         "seconds_total": round(sum(seconds), 2),
         **measured,
