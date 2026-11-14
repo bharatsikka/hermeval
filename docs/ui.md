@@ -55,6 +55,16 @@ ssh -L 8765:127.0.0.1:8765 user@machine
   or *to fix*.
 - **The tabs** are the parts of the spec, in the order to fill them in.
 
+Every field has an **(i)** beside its label: rest the pointer on it (or
+move to it with the keyboard) for what the field means and why it matters.
+The buttons explain themselves the same way, and in the Compare tab each
+column heading of the report explains its measure.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-13-tooltip-dark.png">
+  <img alt="A tooltip explaining the Temperature field" src="images/ui-13-tooltip.png">
+</picture>
+
 The status box always tells you where you stand:
 
 | Status | Meaning |

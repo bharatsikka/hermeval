@@ -186,3 +186,48 @@ def test_the_report_becomes_html_tables(engine, write_spec, tmp_path):
     assert (
         str(_pair("It is 5", 6)) == '<div class="hv-answer">It is <mark>5</mark></div>'
     )
+
+
+def test_every_field_button_and_report_column_has_a_tooltip(
+    engine, write_spec, tmp_path
+):
+    pytest.importorskip("shiny")
+    import re
+
+    from hermeval import report, run
+    from hermeval.ui import _tips as TIPS
+    from hermeval.ui._app import _page
+
+    page = str(
+        _page(tmp_path / "new.toml", L.to_form(L.read_or_new(tmp_path / "new.toml")))
+    )
+    ids = set(re.findall(r'\bid="([a-z0-9_]+)"', page))
+    # Every field in the form explains itself ...
+    assert L.FORM_IDS <= set(TIPS.FIELDS), L.FORM_IDS - set(TIPS.FIELDS)
+    # ... and every tip belongs to something on the page.
+    assert set(TIPS.FIELDS) <= ids, set(TIPS.FIELDS) - ids
+    assert set(TIPS.BUTTONS) - {"apply"} <= ids, set(TIPS.BUTTONS) - ids
+    assert page.count('class="hv-tip"') >= len(TIPS.FIELDS)
+
+    # Every column heading the report can produce is explained.
+    engine.answer = lambda question, count: "5"
+    settings = "logprobs = true\ntop_logprobs = 5\nstream = true"
+    runs = [
+        run(
+            write_spec(name, repeats=2, settings=settings, engine_version=v),
+            tmp_path / "r",
+        )
+        for name, v in (("a", "77"), ("b", "78"), ("c", "79"))
+    ]
+    lines = report.table(runs).splitlines()
+    headings = set()
+    for line, after in zip(lines, lines[1:], strict=False):
+        # A heading row is the one just above the |---| separator.
+        if line.startswith("|") and set(after) <= {"|", "-"} and after:
+            headings |= {cell.strip() for cell in line.strip("|").split("|")}
+    unexplained = {
+        h
+        for h in headings
+        if h not in TIPS.COLUMNS and h != "Run" and not h.startswith("pass@")
+    }
+    assert not unexplained, unexplained

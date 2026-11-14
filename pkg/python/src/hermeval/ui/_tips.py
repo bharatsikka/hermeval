@@ -1,0 +1,176 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+"""The UI's tooltips: what each field, button and report column means.
+
+Kept apart from the layout so they can be read, and tested, in one place.
+"""
+
+# Fields, by input id: shown on the (i) beside each label.
+FIELDS = {
+    # Engine
+    "engine__name": "The program that runs the model. hermeval talks to it over its "
+    "OpenAI-compatible endpoint; 'Hosted service' is for a provider's API.",
+    "local__endpoint": "Where the engine listens, ending in /v1. Not part of the spec's "
+    "hash, so the same spec can run on another machine.",
+    "engine__version": "The engine's version, as you started it. hermeval checks it "
+    "against the version the engine reports.",
+    "engine__flags": "The options the engine was started with (for example "
+    "-c 4096 -np 1), so that someone else can start it the same way.",
+    "engine__provider": "For a hosted service: the company or service. Recorded with "
+    "the run, because a hosted model can change behind its name.",
+    "local__api_key_env": "For a hosted service: the name of the environment variable "
+    "that holds the API key. The key itself is never written to any file.",
+    # Model
+    "model__name": "The name the engine serves the model under (llama.cpp's --alias, "
+    "Ollama's model name, vLLM's served name).",
+    "model__format": "How the weights are stored: GGUF for llama.cpp and Ollama, "
+    "safetensors for vLLM and SGLang, MLX for Apple's MLX.",
+    "model__quantisation": "How far the weights are compressed, for example Q4_K_M, "
+    "Q8_0 or fp16. Recorded with the run; it changes answers.",
+    "local__model_path": "The model file or directory on this machine. Lets hermeval "
+    "hash it and read its chat template. Not part of the spec's hash.",
+    "model__weights_sha256": "A fingerprint of a GGUF file's contents that does not "
+    "depend on their order, so it matches the same weights in every engine "
+    "(Ollama reorders the file it imports).",
+    "model__sha256": "A fingerprint of the model file, or of every file in a model "
+    "directory. Use it for safetensors and other formats.",
+    # Dataset
+    "dataset__name": "A name for the question set, recorded with the run.",
+    "local__dataset_path": "The questions file: JSON Lines, one JSON object per line. "
+    "Not part of the spec's hash.",
+    "dataset__items": "Use only the first N questions, in file order. 0 uses them all.",
+    "scoring__question_field": "The field in each line that holds the question.",
+    "scoring__answer_field": "The field that holds the reference answer. Its number "
+    "after #### is the right answer (the GSM8K convention).",
+    "dataset__sha256": "A fingerprint of the questions file. A run stops if the file "
+    "has changed since.",
+    # Prompt
+    "prompt__system": "Instructions sent before every question, as the system "
+    "message. Leave empty for none.",
+    "prompt__template": "What each question is put into. {question} is replaced by the "
+    "question from the dataset.",
+    "prompt__render": "Who wraps the messages in the model's own chat format. With "
+    "hermeval, the template is read from the model file and every engine gets "
+    "the same finished text, as the published studies do.",
+    "prompt__chat_template_path": "A chat template file to use instead of the model "
+    "file's own (only when hermeval applies the template).",
+    "prompt__text_sha256": "A fingerprint of every finished prompt, when hermeval "
+    "applies the template. Pins the prompt on every engine.",
+    "prompt__tokens_sha256": "A fingerprint of the tokens the model receives, as the "
+    "engine reports them (llama.cpp, vLLM). Catches a changed template or tokenizer.",
+    # Settings
+    "run__name": "A label for the run and its results folder. Not part of the spec's "
+    "hash.",
+    "determinism__repeats": "How many times to run the same questions with nothing "
+    "changed. Repeats show whether the answers are repeatable.",
+    "settings__temperature": "How much randomness the engine adds. 0 always picks the "
+    "most likely token, which is what repeatable evaluations use.",
+    "settings__seed": "Fixes the engine's random choices. Sent with every request.",
+    "settings__max_tokens": "The longest answer allowed. Without it, each engine uses "
+    "its own limit, which differs between engines.",
+    "settings__top_p": "Sample only from the most likely tokens whose probabilities "
+    "add up to this. Matters only above temperature 0.",
+    "settings__context_length": "The longest prompt plus answer the engine accepts. "
+    "Set when the engine starts; recorded here, not sent.",
+    "batching__concurrency": "Requests in flight at once. The engine batches them, and "
+    "an answer can then depend on what else is in the batch.",
+    "settings__cache_prompt": "llama.cpp reuses work from earlier requests by default. "
+    "It is faster, but answers then change between repeats; leave it off.",
+    "settings__logprobs": "Store how probable each token was, and the five most likely "
+    "alternatives. Needed to compare runs token by token.",
+    "settings__stream": "Receive each answer token by token, to measure the time to the "
+    "first token and between tokens. The stored answer is the same.",
+    "determinism__seeds": "Run the questions once for each seed listed, as the published "
+    "studies do with twelve. Leave empty to use the one seed above.",
+    "determinism__cold_start": "Ollama: unload the model before every question, because "
+    "Ollama reuses work between requests and has no setting to stop it.",
+    # Run and Compare
+    "results_folder": "Where results are written, one folder per run, relative to the "
+    "spec file. The command line's --out.",
+    "compare_baseline": "The run every other run is compared with.",
+    "compare_others": "One or more runs to compare with the baseline, on the same "
+    "questions.",
+    "side_run": "The run whose answers are shown beside the baseline's.",
+    "side_only": "Show only the questions where the two answers differ.",
+}
+
+# Buttons, by id.
+BUTTONS = {
+    "save": "Write the spec file and check everything it depends on.",
+    "recheck": "Check again without changing the file, for example after starting the "
+    "engine.",
+    "apply": "Put every value the checklist observed (hashes, settings for repeatable "
+    "answers) into the spec, save it and check again.",
+    "hash_model": "Compute the model's fingerprint from the path above. Large files "
+    "take a while.",
+    "hash_dataset": "Compute the questions file's fingerprint.",
+    "render": "Ask the engine, or apply the template here, and show the exact text the "
+    "model receives for the first question.",
+    "run_start": "Run the saved spec. It will not start while the checklist has an item "
+    "to fix. A stopped run continues where it stopped.",
+    "run_stop": "Stop after the answers already asked for. Nothing is lost.",
+    "compare_refresh": "Look for new runs in the results folder.",
+    "compare_json": "Save the report as JSON, for other programs.",
+    "compare_csv": "Save the report as CSV, for a spreadsheet.",
+}
+
+# Report columns, by heading: shown when the pointer rests on a heading.
+COLUMNS = {
+    "Items": "Questions in the run.",
+    "Passes": "Trips through the questions: seeds times repeats.",
+    "Score": "Share of right answers in the first pass, in percent.",
+    "95% interval": "Bootstrap interval: where the score would probably fall with "
+    "other questions of the same kind.",
+    "Width": "Width of the interval, in points. A difference smaller than this may be "
+    "chance.",
+    "Score range": "Lowest and highest score over all passes.",
+    "Spread": "Standard deviation of the score over the passes.",
+    "Hermetic": "Whether the dataset and weights were pinned and the engine loaded "
+    "those weights.",
+    "Answers changed": "Questions whose answer text differs between repeats of one seed.",
+    "Verdicts changed": "Questions that flip between right and wrong across repeats.",
+    "Parted at token": "Where two answers first differ, as a token position (averaged).",
+    "Top-1 probability spread": "Before answers part, how much the chosen token's "
+    "probability varies: numerical drift.",
+    "Output tokens": "Average answer length, in tokens.",
+    "Length spread": "How much each answer's length varies across passes.",
+    "Cut off": "Answers that hit the length limit.",
+    "No answer found": "Answers with no number to score.",
+    "Seconds per answer": "Average time per answer, as seen from hermeval.",
+    "95th percentile": "95% of answers took no longer than this.",
+    "First token (s)": "Streamed runs: seconds until the first token arrived.",
+    "First token, 95th percentile": "Streamed runs: 95% of first tokens came within this.",
+    "Between tokens (ms)": "Streamed runs: average time between tokens.",
+    "Tokens per second": "Answer tokens per second, over whole answers.",
+    "After the first token": "Streamed runs: tokens per second once the first arrived.",
+    "Prompt tokens": "Prompt tokens the engine counted, over all questions.",
+    "Unexplained prompt tokens": "Questions where the engine counted more or fewer "
+    "prompt tokens than the rendered prompt has: a token it added on its own.",
+    "System fingerprints": "What the engine reported as its build or system. More than "
+    "one means something changed during the run.",
+    "Models reported": "The model names the engine reported.",
+    "Providers reported": "For a router: the providers it chose.",
+    "Difference": "Score minus the baseline's, in points, on the same questions.",
+    "McNemar p": "Chance of a difference this large if the two runs were really the same.",
+    "Adjusted p": "The p-value corrected for comparing several runs at once.",
+    "Larger than the baseline interval's width": "Whether the difference exceeds the "
+    "baseline's own uncertainty.",
+    "Answers differ": "Questions where the two runs give a different answer value, "
+    "right or wrong (the disagreement rate).",
+    "Verdicts differ": "Questions where one run is right and the other wrong.",
+    "Severe": "More than 5% of verdicts differ.",
+    "Kappa": "Agreement of the verdicts beyond chance; 1 is full agreement.",
+    "Answers parted": "Answers whose tokens differ from the baseline's at some point.",
+    "Divergence score": "Where answers part, divided by the longer answer's length; "
+    "1 means identical.",
+    "Log-probability error": "On the tokens both answers share, how far the chosen "
+    "token's log-probability moved.",
+    "Top-5 overlap": "On the shared tokens, how much the five most likely tokens "
+    "overlap; 1 is identical.",
+    "Length bias": "Average difference in answer length from the baseline, in tokens.",
+    "Length magnitude": "Average absolute difference in answer length, in tokens.",
+    "Within 25 tokens": "Answers whose length is within 25 tokens of the baseline's.",
+    "Prompt tokens differ": "Questions where the two engines counted different prompt "
+    "lengths for the same prompt.",
+    "Score spread": "Standard deviation of the score across the runs.",
+}

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 
-from htmltools import HTML, Tag, tags
+from htmltools import HTML, Tag, TagList, tags
 from shiny import App, reactive, render, ui
 
 from hermeval import engines, gguf, preflight, report, runner, template
@@ -29,6 +29,7 @@ from hermeval.spec import (
     spec_hash,
 )
 from hermeval.ui import _logic as L
+from hermeval.ui import _tips as TIPS
 
 ASSETS = Path(__file__).parent / "assets"
 TABS = [
@@ -87,26 +88,52 @@ def _hint(text: str) -> Tag:
     return tags.p(text, class_="hv-hint")
 
 
+def _label(ident: str, text: str) -> TagList | str:
+    """A field's label with an (i) that explains it, when there is a tip."""
+    tip = TIPS.FIELDS.get(ident)
+    if not tip:
+        return text
+    icon = tags.span(
+        "i",
+        class_="hv-tip",
+        tabindex="0",
+        role="img",
+        aria_label=tip,
+        # Inside a checkbox's label, a click on the icon must not tick the box.
+        onclick="event.preventDefault()",
+    )
+    return TagList(text, ui.tooltip(icon, tip, placement="right"))
+
+
+def _button_tip(ident: str, button: Tag) -> Tag:
+    """A button with a tooltip that says what it does."""
+    tip = TIPS.BUTTONS.get(ident)
+    return ui.tooltip(button, tip, placement="bottom") if tip else button
+
+
 def _page(path: Path, start: dict[str, Any]) -> Tag:
     """The page, with the form filled from `start` (values by field id)."""
 
     def text(table: str, key: str, label: str, placeholder: str = "") -> Tag:
         return ui.input_text(
             L.field_id(table, key),
-            label,
+            _label(L.field_id(table, key), label),
             value=start[L.field_id(table, key)],
             placeholder=placeholder,
         )
 
     def number(table: str, key: str, label: str, **limits: Any) -> Tag:
         return ui.input_numeric(
-            L.field_id(table, key), label, value=start[L.field_id(table, key)], **limits
+            L.field_id(table, key),
+            _label(L.field_id(table, key), label),
+            value=start[L.field_id(table, key)],
+            **limits,
         )
 
     def area(table: str, key: str, label: str, rows: int) -> Tag:
         return ui.input_text_area(
             L.field_id(table, key),
-            label,
+            _label(L.field_id(table, key), label),
             value=start[L.field_id(table, key)],
             rows=rows,
             width="100%",
@@ -114,7 +141,9 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
 
     def box(table: str, key: str, label: str) -> Tag:
         return ui.input_checkbox(
-            L.field_id(table, key), label, value=bool(start[L.field_id(table, key)])
+            L.field_id(table, key),
+            _label(L.field_id(table, key), label),
+            value=bool(start[L.field_id(table, key)]),
         )
 
     engine_tab = ui.nav_panel(
@@ -127,7 +156,7 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
         tags.div(
             ui.input_select(
                 "engine__name",
-                "Engine",
+                _label("engine__name", "Engine"),
                 {name: label for name, (label, _) in L.ENGINES.items()},
                 selected=start["engine__name"],
             ),
@@ -167,7 +196,7 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             text("model", "name", "Name the engine serves it under", "my-model"),
             ui.input_select(
                 "model__format",
-                "Format",
+                _label("model__format", "Format"),
                 {"gguf": "GGUF", "safetensors": "safetensors", "mlx": "MLX"},
                 selected=start["model__format"] or "gguf",
             ),
@@ -181,8 +210,11 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
                 class_="hv-mono",
                 style="flex:1",
             ),
-            ui.input_action_button(
-                "hash_model", "Hash the model", class_="btn-outline-secondary"
+            _button_tip(
+                "hash_model",
+                ui.input_action_button(
+                    "hash_model", "Hash the model", class_="btn-outline-secondary"
+                ),
             ),
             class_="hv-row",
         ),
@@ -218,8 +250,11 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             tags.div(
                 text("dataset", "sha256", "File hash"), class_="hv-mono", style="flex:1"
             ),
-            ui.input_action_button(
-                "hash_dataset", "Hash the file", class_="btn-outline-secondary"
+            _button_tip(
+                "hash_dataset",
+                ui.input_action_button(
+                    "hash_dataset", "Hash the file", class_="btn-outline-secondary"
+                ),
             ),
             class_="hv-row",
         ),
@@ -243,7 +278,7 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
         tags.div(
             ui.input_select(
                 "prompt__render",
-                "Who applies the model's chat template",
+                _label("prompt__render", "Who applies the model's chat template"),
                 {
                     "engine": "The engine (messages are sent)",
                     "hermeval": "hermeval (finished text is sent, as the published studies do)",
@@ -274,10 +309,13 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             class_="hv-mono hv-wide",
         ),
         ui.output_ui("prompt_preview"),
-        ui.input_action_button(
+        _button_tip(
             "render",
-            "Show what the model receives",
-            class_="btn-outline-secondary mb-3",
+            ui.input_action_button(
+                "render",
+                "Show what the model receives",
+                class_="btn-outline-secondary mb-3",
+            ),
         ),
         ui.output_ui("rendered"),
         ui.output_ui("checks_prompt"),
@@ -355,13 +393,25 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             "it stopped when started again."
         ),
         tags.div(
-            ui.input_text("results_folder", "Results folder", value="results"),
+            ui.input_text(
+                "results_folder",
+                _label("results_folder", "Results folder"),
+                value="results",
+            ),
             class_="hv-grid",
         ),
         _hint("Relative to the spec file's folder; the command line's --out."),
         tags.div(
-            ui.input_action_button("run_start", "Run", class_="btn-primary"),
-            ui.input_action_button("run_stop", "Stop", class_="btn-outline-secondary"),
+            _button_tip(
+                "run_start",
+                ui.input_action_button("run_start", "Run", class_="btn-primary"),
+            ),
+            _button_tip(
+                "run_stop",
+                ui.input_action_button(
+                    "run_stop", "Stop", class_="btn-outline-secondary"
+                ),
+            ),
             class_="hv-actions",
         ),
         ui.output_ui("run_status"),
@@ -373,30 +423,50 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             "every other run is compared with it, as `hermeval report` does."
         ),
         tags.div(
-            ui.input_select("compare_baseline", "Baseline", choices={}),
+            ui.input_select(
+                "compare_baseline", _label("compare_baseline", "Baseline"), choices={}
+            ),
             ui.input_selectize(
-                "compare_others", "Compare with", choices={}, multiple=True
+                "compare_others",
+                _label("compare_others", "Compare with"),
+                choices={},
+                multiple=True,
             ),
             class_="hv-grid",
         ),
         tags.div(
-            ui.input_action_button(
-                "compare_refresh", "Refresh the list", class_="btn-outline-secondary"
+            _button_tip(
+                "compare_refresh",
+                ui.input_action_button(
+                    "compare_refresh",
+                    "Refresh the list",
+                    class_="btn-outline-secondary",
+                ),
             ),
-            ui.download_button(
-                "compare_json", "Download JSON", class_="btn-outline-secondary"
+            _button_tip(
+                "compare_json",
+                ui.download_button(
+                    "compare_json", "Download JSON", class_="btn-outline-secondary"
+                ),
             ),
-            ui.download_button(
-                "compare_csv", "Download CSV", class_="btn-outline-secondary"
+            _button_tip(
+                "compare_csv",
+                ui.download_button(
+                    "compare_csv", "Download CSV", class_="btn-outline-secondary"
+                ),
             ),
             class_="hv-actions",
         ),
         ui.output_ui("compare_report"),
         tags.div("Answers side by side", class_="hv-out-label"),
         tags.div(
-            ui.input_select("side_run", "Run", choices={}),
+            ui.input_select("side_run", _label("side_run", "Run"), choices={}),
             tags.div(
-                ui.input_checkbox("side_only", "Only answers that differ", value=True),
+                ui.input_checkbox(
+                    "side_only",
+                    _label("side_only", "Only answers that differ"),
+                    value=True,
+                ),
                 class_="hv-boxes",
                 style="align-self:end",
             ),
@@ -417,9 +487,15 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
         tags.div("Spec file", class_="hv-section"),
         tags.div(str(path), class_="hv-file"),
         ui.output_ui("status"),
-        ui.input_action_button("save", "Save and check", class_="btn-primary"),
-        ui.input_action_button(
-            "recheck", "Check again", class_="btn-outline-secondary"
+        _button_tip(
+            "save",
+            ui.input_action_button("save", "Save and check", class_="btn-primary"),
+        ),
+        _button_tip(
+            "recheck",
+            ui.input_action_button(
+                "recheck", "Check again", class_="btn-outline-secondary"
+            ),
         ),
         tags.div("Steps", class_="hv-section"),
         ui.output_ui("steps"),
@@ -468,7 +544,16 @@ def _report_table(markdown: str) -> Tag:
             header, *body = rows
             blocks.append(
                 tags.table(
-                    tags.thead(tags.tr(*[tags.th(cell) for cell in header])),
+                    tags.thead(
+                        tags.tr(
+                            *[
+                                tags.th(cell, title=TIPS.COLUMNS[cell])
+                                if cell in TIPS.COLUMNS
+                                else tags.th(cell)
+                                for cell in header
+                            ]
+                        )
+                    ),
                     tags.tbody(
                         *[tags.tr(*[tags.td(cell) for cell in row]) for row in body]
                     ),
@@ -747,8 +832,11 @@ def make_app(path: str | Path) -> App:
                     class_="hv-hint",
                     style="margin:0 0 .5rem",
                 ),
-                ui.input_action_button(
-                    "apply", "Fill them in", class_="btn-outline-primary"
+                _button_tip(
+                    "apply",
+                    ui.input_action_button(
+                        "apply", "Fill them in", class_="btn-outline-primary"
+                    ),
                 ),
             )
 

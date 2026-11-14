@@ -135,3 +135,10 @@ body, .bslib-page-sidebar, .bslib-sidebar-layout > .main { background: var(--hv-
 .hv-answer { font-size: .84rem; white-space: pre-wrap; word-break: break-word; background: var(--hv-soft); border: 1px solid var(--hv-line); border-radius: 8px; padding: .5rem .65rem; }
 .hv-answer mark { background: var(--hv-warn-soft); color: var(--hv-ink); border-bottom: 2px solid var(--hv-warn); padding: 0; }
 .hv-out-label .hv-badge { margin-left: .3rem; text-transform: none; letter-spacing: 0; }
+
+/* tooltips: an (i) beside a label, and explained report headings */
+.hv-tip { display: inline-grid; place-items: center; width: 1rem; height: 1rem; margin-left: .3rem; border-radius: 50%; border: 1px solid var(--hv-hover); color: var(--hv-muted); font: italic 700 .62rem/1 Georgia, serif; cursor: help; vertical-align: .05rem; }
+.hv-tip:hover, .hv-tip:focus { color: var(--hv-brand); border-color: var(--hv-brand); outline: none; }
+.tooltip-inner { max-width: 300px; text-align: left; font-size: .78rem; }
+.bslib-sidebar-layout > .sidebar bslib-tooltip { display: block; }
+.hv-report th[title] { text-decoration: underline dotted var(--hv-hover); text-underline-offset: 3px; cursor: help; }
