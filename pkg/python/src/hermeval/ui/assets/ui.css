@@ -59,6 +59,13 @@ body, .bslib-page-sidebar, .bslib-sidebar-layout > .main { background: var(--hv-
 .hv-steps { list-style: none; padding: 0; margin: 0; font-size: .85rem; }
 .hv-steps li { display: flex; justify-content: space-between; align-items: center; padding: .22rem 0; }
 
+/* outline buttons readable in both themes */
+.btn-outline-secondary { color: var(--hv-ink); border-color: var(--hv-hover); background: var(--hv-surface); }
+.btn-outline-secondary:hover, .btn-outline-secondary:focus { background: var(--hv-soft); border-color: var(--hv-muted); color: var(--hv-ink); }
+.btn-outline-primary { color: var(--hv-brand); border-color: var(--hv-brand); background: var(--hv-surface); }
+.btn-outline-primary:hover, .btn-outline-primary:focus { background: var(--hv-brand-soft); border-color: var(--hv-brand); color: var(--hv-brand); }
+[data-bs-theme="dark"] .form-control, [data-bs-theme="dark"] .form-select { background: var(--hv-soft); border-color: var(--hv-hover); color: var(--hv-ink); }
+
 /* cards and tabs */
 .card { border-color: var(--hv-line); border-radius: 12px; box-shadow: 0 1px 2px rgba(20, 33, 43, .04); }
 .card-header { background: var(--hv-surface); border-bottom-color: var(--hv-line); }

@@ -309,9 +309,7 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
         ),
         title=tags.div(
             title,
-            tags.div(
-                ui.input_dark_mode(id="dark", mode="light"), style="margin-left:auto"
-            ),
+            tags.div(ui.input_dark_mode(id="dark"), style="margin-left:auto"),
             style="display:flex;align-items:center;width:100%",
         ),
         window_title="hermeval",

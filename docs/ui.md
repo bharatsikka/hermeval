@@ -23,8 +23,18 @@ hermeval ui run.toml
 from a sensible template and creates the file when you first save. A browser
 window opens at `http://127.0.0.1:8765`.
 
-With Nix, the UI is part of `nix develop github:bharatsikka/hermeval`. With
-pip, install it with the extra: `pip install 'hermeval[ui]'`.
+The UI is an optional part of hermeval. With Nix, use the shell that
+includes it, or run it directly:
+
+```sh
+nix develop github:bharatsikka/hermeval#ui
+```
+
+```sh
+nix run github:bharatsikka/hermeval#with-ui -- ui run.toml
+```
+
+With pip, install the extra: `pip install 'hermeval[ui]'`.
 
 On a remote machine, add `--no-browser` and forward the port over SSH:
 
@@ -134,8 +144,9 @@ declared the same inputs. From here, run it:
 hermeval run run.toml --out results
 ```
 
-## Dark mode
+## Light and dark
 
-The button at the top right switches between light and dark.
+The UI follows your system's light or dark setting when it opens. The
+button at the top right switches between the two.
 
 ![The UI in dark mode](images/ui-11-dark.png)
