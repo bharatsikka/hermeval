@@ -42,6 +42,8 @@ pinned and checked.
 | Control caching and batching | `cache_prompt`, `cold_start` and `batching.concurrency` are spec inputs |
 | Align hidden engine defaults (repetition penalty, added start token) | The engine's own defaults are recorded; unexplained prompt tokens are reported; a check warns about Ollama's repetition penalty |
 | Report disagreement, length and token-level divergence, not only the score | The report gives all of them when token probabilities are recorded |
+| Report throughput, time to first token and inter-token latency [1] | Every answer is timed; streamed runs add the first-token and between-token times |
+| Hosted services: provider, exact model, date, API parameters, system fingerprints; routers: routing, provider per request, fallbacks [1] | Recorded for `hosted` runs; the report flags a fingerprint that changed |
 | Report mean accuracy, answer length and error bars over several runs [2] | Several seeds and repeats per spec; spread of score and of length |
 
 ## Install
@@ -280,6 +282,7 @@ explains every file, field and column.
 | Ollama | `ollama` | `cold_start = true` in `[determinism]` | serves a reordered copy of an imported GGUF file, so pin it with `weights_sha256`; cannot report rendered tokens |
 | vLLM | `vllm` | start it with `VLLM_BATCH_INVARIANT=1` | load the model from a local directory and pin it with `model.sha256`; reports rendered tokens |
 | SGLang | `sglang` | start it with `--enable-deterministic-inference` | load the model from a local directory; cannot report rendered tokens |
+| A hosted service or router | `hosted` | cannot be made repeatable from outside | never hermetic; see [hosted services](docs/outputs.md#hosted-services-and-routers) |
 
 vLLM and SGLang are not built by Nix. On a Linux machine with an NVIDIA
 GPU, uv installs them from lock files in this repository that fix the
@@ -308,6 +311,7 @@ the batch.
 | Requests in flight | `batching.concurrency` | |
 | Reused work | `cache_prompt = false` (llama.cpp), `determinism.cold_start = true` (Ollama) | |
 | Seeds | `settings.seed`, or `determinism.seeds` for several | |
+| Timing | `settings.stream = true` for time to first token and between tokens | |
 | Engine | `engine.name`, `engine.version`, `engine.flags` | the version against what the engine reports |
 | Settings the engine applies on its own | recorded from the engine | `hermeval check` warns when the spec leaves one to the engine |
 
@@ -365,9 +369,11 @@ git config core.hooksPath .githooks
 4. L. Cooper, S. Jeong, H. Jeon, J. Young, H. Kim. "Accelerating the
    Mitigation of LLM Inference Nondeterminism Across GPU Architectures."
    arXiv:2609.25624, 2026.
-5. "LLM-42: Enabling Determinism in LLM Inference with Verified
-   Speculation." arXiv:2601.17768, 2026.
-6. Thinking Machines Lab. "Defeating Nondeterminism in LLM Inference." 2025.
+5. R. Gond, A. K. Kamath, R. Ramjee, A. Panwar. "LLM-42: Enabling
+   Determinism in LLM Inference with Verified Speculation."
+   arXiv:2601.17768, 2026.
+6. H. He and Thinking Machines Lab. "Defeating Nondeterminism in LLM
+   Inference." Connectionism (Thinking Machines Lab blog), September 2025.
 7. vLLM documentation, "Batch invariance"
    (https://docs.vllm.ai/en/stable/features/batch_invariance/).
 8. "Towards Deterministic Inference in SGLang and Reproducible RL Training."

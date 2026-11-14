@@ -57,11 +57,19 @@ def load(directory: str | Path) -> dict[str, Any]:
 
 
 def tokens(record: dict) -> list[dict] | None:
-    """The answer's tokens with their probabilities, when they were recorded."""
+    """The answer's tokens with their probabilities, when they were recorded.
+
+    A last token with no text (the end-of-answer marker) is left out: some
+    engines report it and some do not, and with streaming llama.cpp itself
+    does not.
+    """
     try:
-        return record["raw"]["choices"][0]["logprobs"]["content"] or None
+        found = list(record["raw"]["choices"][0]["logprobs"]["content"] or [])
     except (KeyError, IndexError, TypeError):
         return None
+    while found and not found[-1].get("bytes") and not found[-1].get("token"):
+        found.pop()
+    return found or None
 
 
 def _identity(token: dict) -> Any:
@@ -159,6 +167,29 @@ def _repeat_groups(run: dict) -> list[list[dict]]:
     return [group for group in groups.values() if len(group) > 1]
 
 
+def _streaming(records: list[dict]) -> dict[str, Any]:
+    first = [
+        r["first_token_seconds"]
+        for r in records
+        if r.get("first_token_seconds") is not None
+    ]
+    gaps = [gap for r in records for gap in r.get("token_gaps") or []]
+    decoding = []
+    for r in records:
+        start, count = r.get("first_token_seconds"), output_tokens(r)
+        if start is not None and count and count > 1 and r.get("seconds", 0) > start:
+            decoding.append((count - 1) / (r["seconds"] - start))
+    return {
+        "first_token_mean": _mean(first),
+        "first_token_p50": _percentile(first, 0.50),
+        "first_token_p95": _percentile(first, 0.95),
+        "first_token_p99": _percentile(first, 0.99),
+        "between_tokens_mean": _mean(gaps),
+        "between_tokens_p95": _percentile(gaps, 0.95),
+        "decoding_tokens_per_second": _mean(decoding),
+    }
+
+
 # ---- one run
 
 
@@ -251,6 +282,35 @@ def measure(run: dict) -> dict[str, Any]:
         "seconds_p95": _percentile(seconds, 0.95),
         "tokens_per_second": (
             sum(n for n, _ in timed) / sum(s for _, s in timed) if timed else None
+        ),
+        # Streamed runs only ([1], Appendix B): seconds to the first token,
+        # seconds between tokens, and tokens per second after the first.
+        **_streaming([r for one in passes for r in one["records"]]),
+        # Who answered, as the engine or service reported it. More than one
+        # value within a run means something changed behind the endpoint.
+        "system_fingerprints": sorted(
+            {
+                str(r["raw"].get("system_fingerprint"))
+                for one in passes
+                for r in one["records"]
+                if r.get("raw", {}).get("system_fingerprint")
+            }
+        ),
+        "models_reported": sorted(
+            {
+                str(r["raw"].get("model"))
+                for one in passes
+                for r in one["records"]
+                if r.get("raw", {}).get("model")
+            }
+        ),
+        "providers_reported": sorted(
+            {
+                str(r["raw"].get("provider"))
+                for one in passes
+                for r in one["records"]
+                if r.get("raw", {}).get("provider")
+            }
         ),
         "prompt_tokens": sum(r["prompt_tokens"] or 0 for r in first)
         if all(r.get("prompt_tokens") is not None for r in first)

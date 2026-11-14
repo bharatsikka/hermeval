@@ -23,6 +23,7 @@ OK, WARNING, BLOCKED = "ok", "warning", "blocked"
 # How each engine is started, shown when it cannot be reached.
 START = {
     "llama.cpp": "llama-server -m <model.gguf> --port <port> -c 4096 -np 1",
+    "hosted": "check the address and that the service is up",
     "ollama": "ollama serve",
     "vllm": "vllm serve <model directory> --port <port>",
     "sglang": "python -m sglang.launch_server --model-path <model directory>",
@@ -84,6 +85,17 @@ def preflight(spec_path: str | Path) -> list[Check]:
         return checks
     add("spec", OK, "has every required table")
 
+    try:
+        engines.use_key(spec["local"]["endpoint"].rstrip("/"), local.get("api_key_env"))
+    except ValueError as error:
+        add(
+            "api key",
+            BLOCKED,
+            str(error),
+            f"Set it before running: export {local.get('api_key_env')}=...",
+        )
+        return checks
+
     _dataset(spec, spec_path, add)
     reachable = _engine(spec, add)
     if reachable:
@@ -92,6 +104,7 @@ def preflight(spec_path: str | Path) -> list[Check]:
         _prompts(spec, spec_path, add)
         _hidden_defaults(spec, add)
     _repeatability(spec, add)
+    _hosted(spec, add)
     _token_detail(spec, add)
     _environment(add)
     return checks
@@ -426,6 +439,39 @@ def _repeatability(spec, add) -> None:
         add("repeatability", OK, "the settings ask for repeatable answers")
     for message, fix, *apply in problems:
         add("repeatability", WARNING, message, fix, *apply)
+
+
+def _hosted(spec, add) -> None:
+    """What a hosted service or router needs declared, following the
+    reporting the published studies ask for: the provider, the exact model,
+    the date (recorded with every run), any routing, and the warning that
+    the result may not hold on another day."""
+    engine = spec["engine"]
+    if engine["name"] != "hosted":
+        return
+    if not engine.get("provider"):
+        add(
+            "hosted service",
+            WARNING,
+            "the provider is not declared",
+            'Add to [engine]: provider = "..." (the company or service)',
+        )
+    if engine.get("router") and "fallbacks" not in engine:
+        add(
+            "hosted service",
+            WARNING,
+            "a router is declared, but not whether it may fall back to "
+            "another provider",
+            "Add to [engine]: fallbacks = false (or true)",
+        )
+    add(
+        "hosted service",
+        WARNING,
+        "a hosted service can change what is behind a model name, so its "
+        "weights cannot be verified and the result belongs to the day of the run",
+        "Repeat important evaluations; the report lists the system "
+        "fingerprints and models the service reported.",
+    )
 
 
 def _token_detail(spec, add) -> None:

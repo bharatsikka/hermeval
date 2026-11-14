@@ -111,3 +111,26 @@ def test_token_probabilities_and_seeds_in_the_form(write_spec):
     assert "logprobs" not in saved["settings"]
     assert "top_logprobs" not in saved["settings"]
     assert "seeds" not in saved["determinism"]
+
+
+def test_streaming_and_hosted_fields(write_spec):
+    spec = load_spec(write_spec())
+    values = L.to_form(spec)
+    assert values["settings__stream"] is False
+    values.update(
+        {
+            "settings__stream": True,
+            "engine__name": "hosted",
+            "engine__provider": "example",
+            "local__api_key_env": "MY_KEY",
+        }
+    )
+    saved = L.from_form(spec, values)
+    assert saved["settings"]["stream"] is True
+    assert saved["engine"]["provider"] == "example"
+    assert saved["local"]["api_key_env"] == "MY_KEY"
+    # A provider means nothing for a local engine and is not written.
+    values["engine__name"] = "llama.cpp"
+    values["settings__stream"] = False
+    saved = L.from_form(spec, values)
+    assert "provider" not in saved["engine"] and "stream" not in saved["settings"]

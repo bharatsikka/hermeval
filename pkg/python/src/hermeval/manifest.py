@@ -102,17 +102,22 @@ def environment() -> dict[str, Any]:
 
 def engine_reported(endpoint: str) -> Any:
     """What the engine says about itself: its `/models` listing."""
+    from hermeval import engines
+
     try:
-        with urllib.request.urlopen(f"{endpoint}/models", timeout=20) as response:
-            return json.loads(response.read())
+        return engines.call(f"{endpoint}/models", timeout=20)
     except (OSError, ValueError) as error:
         return {"error": str(error)}
 
 
 def _get_json(url: str, body: dict | None = None) -> Any:
     data = json.dumps(body).encode("utf-8") if body is not None else None
+    from hermeval import engines
+
     request = urllib.request.Request(
-        url, data=data, headers={"Content-Type": "application/json"}
+        url,
+        data=data,
+        headers={"Content-Type": "application/json", **engines.auth(url)},
     )
     with urllib.request.urlopen(request, timeout=20) as response:
         return json.loads(response.read())
@@ -235,6 +240,17 @@ def build(
             "verified": verified,
         },
         "dataset": {"sha256_observed": dataset_sha256},
+        # For a hosted service: who provides it, and that the result belongs
+        # to the day it was made (the service can change behind the name).
+        "hosted": (
+            {
+                "provider": spec["engine"].get("provider"),
+                "router": spec["engine"].get("router"),
+                "evaluated_on": datetime.now(UTC).date().isoformat(),
+            }
+            if spec["engine"]["name"] == "hosted"
+            else None
+        ),
         "engine_reported": engine_reported(endpoint),
         "engine_observed": _engine_observed(endpoint, spec),
         "engine_lock": engine_lock(spec["engine"]["name"], spec_path.parent),

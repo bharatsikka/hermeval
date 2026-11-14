@@ -32,6 +32,7 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 | `engine_observed.chat_template`, `chat_template_sha256` | the template the engine wraps messages in |
 | `engine_observed.bos_token` | the token the engine may put at the start of a prompt |
 | `engine_lock` | for vLLM and SGLang, the lock file they were installed from, with its hash |
+| `hosted` | for a hosted service: the provider and router declared, and the date of the evaluation |
 | `host` | operating system, processor, Python version |
 | `gpus`, `gpu_count`, `cuda` | each GPU's name, driver and memory; how many; the CUDA version |
 | `repository`, `environment` | the commit and `flake.lock` hash of the repository the spec is in; the commit of hermeval's Nix environment |
@@ -58,7 +59,10 @@ One line per answer:
 | `finish_reason` | why the engine stopped; `length` means the answer was cut off |
 | `prompt_tokens`, `completion_tokens` | the engine's own token counts |
 | `seconds` | how long the request took |
-| `raw` | the engine's whole reply, including token probabilities when asked for |
+| `first_token_seconds`, `token_gaps` | streamed answers only: seconds until the first token, and the seconds between each later one |
+| `system_fingerprint`, `model_reported`, `provider_reported` | who answered, as the engine or service said; for a router, the provider it chose |
+| `request` | the exact request sent (its hash is `request_sha256`) |
+| `raw` | the engine's whole reply, including token probabilities when asked for; a streamed reply is put back together into the same shape |
 
 To record token probabilities, add to `[settings]`:
 
@@ -69,6 +73,20 @@ top_logprobs = 5
 
 Without them, runs can be compared by their text and verdicts but not token
 by token. All four engines accept these two settings.
+
+## Streaming, for timing
+
+To measure how long the first token takes and the time between tokens, as
+[1] does, add to `[settings]`:
+
+```toml
+stream = true
+```
+
+The engine then sends the answer token by token. hermeval puts it back
+together, so a streamed answer is stored and scored exactly like a whole
+one; only the timing is added. On llama.cpp and Ollama, streamed and whole
+answers were checked to be identical.
 
 ## Seeds, repeats and passes
 
@@ -108,7 +126,11 @@ same numbers for other programs.
 | Cut off | share of answers that hit the length limit |
 | No answer found | share of answers with no value to score |
 | Seconds per answer, 95th percentile, Tokens per second | timing as seen from hermeval |
+| First token, 95th percentile | streamed runs: seconds until the first token arrived ("TTFT" in [1]); `--format json` also gives the median and the 99th percentile |
+| Between tokens | streamed runs: average time between tokens ("ITL" in [1]) |
+| After the first token | streamed runs: tokens per second once the first has arrived |
 | Unexplained prompt tokens | questions where the engine counted more or fewer prompt tokens than the rendered prompt has: a sign it added a token of its own |
+| System fingerprints, Models reported, Providers reported | every value seen during the run; more than one fingerprint means something behind the endpoint changed, and the report says so |
 
 ### Each run against the baseline
 
@@ -131,10 +153,31 @@ same numbers for other programs.
 A dash means the number could not be computed: usually because token
 probabilities were not recorded, or the run has a single pass.
 
-## Not recorded
+## Hosted services and routers
 
-- **Time to the first token and time between tokens.** Both need the answer
-  to be streamed; hermeval asks for whole answers.
-- **Hosted services and routers.** hermeval is for engines you run yourself.
-  For a hosted model, [1] asks for the provider, the routing and the date,
-  which hermeval does not collect.
+hermeval is built for engines you run yourself, where every input can be
+pinned. It can also run against a hosted service or a router with an
+OpenAI-compatible endpoint, recording what [1] asks for in that case:
+
+```toml
+[local]
+endpoint = "https://api.example.com/v1"
+api_key_env = "EXAMPLE_API_KEY"   # the name of the variable, never the key
+
+[engine]
+name = "hosted"
+provider = "example"              # the company or service
+# router = "..."                  # if requests go through a router
+# fallbacks = false               # whether the router may switch provider
+```
+
+The key is read from the environment variable when the run starts and is
+never written to any file. Every run records the provider, the date, and,
+for every answer, the model, system fingerprint and provider the service
+reported.
+
+Such a run is never `hermetic`: the weights behind a hosted model name
+cannot be verified and may change. `hermeval check` says so, and the
+report shows whether the fingerprint changed during the run. Treat the
+result as belonging to the day it was made, and repeat important
+evaluations.

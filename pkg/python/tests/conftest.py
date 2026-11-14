@@ -21,6 +21,13 @@ class FakeEngine:
         self.logprob = -0.1
         # Tokens the engine adds to a prompt on its own (a hidden BOS).
         self.extra_prompt_tokens = 0
+        # A hosted service: the key it wants, the provider it names, and the
+        # fingerprint it reports for the n-th request.
+        self.key = None
+        self.provider = None
+        self.fingerprint = lambda count: "fp_test"
+        # Streaming: seconds between pieces.
+        self.token_delay = 0.0
         # vLLM and SGLang name what they loaded as `root` in /v1/models.
         self.root = None
         self.loaded = False
@@ -38,6 +45,27 @@ class FakeEngine:
             def log_message(self, *arguments):
                 pass
 
+            def _refused(self):
+                """A hosted service without the right key answers 401."""
+                if engine.key is None:
+                    return False
+                if self.headers.get("Authorization") == f"Bearer {engine.key}":
+                    return False
+                self.send_response(401)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return True
+
+            def _stream(self, pieces):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                for piece in pieces:
+                    self.wfile.write(f"data: {json.dumps(piece)}\n\n".encode())
+                    self.wfile.flush()
+                    time.sleep(engine.token_delay)
+                self.wfile.write(b"data: [DONE]\n\n")
+
             def _send(self, payload):
                 data = json.dumps(payload).encode()
                 self.send_response(200)
@@ -47,6 +75,8 @@ class FakeEngine:
                 self.wfile.write(data)
 
             def do_GET(self):
+                if self._refused():
+                    return
                 if self.path == "/props":
                     self._send(
                         {
@@ -73,6 +103,8 @@ class FakeEngine:
             def do_POST(self):
                 length = int(self.headers["Content-Length"])
                 body = json.loads(self.rfile.read(length))
+                if self._refused():
+                    return
                 if self.path == "/api/show":
                     self._send(
                         {
@@ -113,34 +145,70 @@ class FakeEngine:
                 engine.requests.append(body)
                 question = body["messages"][-1]["content"]
                 text = engine.answer(question, len(engine.requests))
+
+                def token(character):
+                    return {
+                        "token": character,
+                        "bytes": list(character.encode()),
+                        "logprob": engine.logprob,
+                        "top_logprobs": [
+                            {"token": character, "logprob": engine.logprob},
+                            {"token": "?", "logprob": -5.0},
+                        ],
+                    }
+
+                usage = {
+                    "prompt_tokens": len(question) + engine.extra_prompt_tokens,
+                    "completion_tokens": len(text),
+                }
+                who = {
+                    "model": body["model"],
+                    "system_fingerprint": engine.fingerprint(len(engine.requests)),
+                }
+                if engine.provider:
+                    who["provider"] = engine.provider
+                if body.get("stream"):
+                    # One piece per character, then the counts, as engines do.
+                    pieces = [
+                        {
+                            **who,
+                            "choices": [
+                                {
+                                    "index": 0,
+                                    "delta": {"content": character},
+                                    "finish_reason": None,
+                                    **(
+                                        {"logprobs": {"content": [token(character)]}}
+                                        if body.get("logprobs")
+                                        else {}
+                                    ),
+                                }
+                            ],
+                        }
+                        for character in text
+                    ]
+                    pieces.append(
+                        {
+                            **who,
+                            "choices": [
+                                {"index": 0, "delta": {}, "finish_reason": "stop"}
+                            ],
+                        }
+                    )
+                    pieces.append({**who, "choices": [], "usage": usage})
+                    self._stream(pieces)
+                    return
                 choice = {
                     "message": {"role": "assistant", "content": text},
                     "finish_reason": "stop",
                 }
                 if body.get("logprobs"):
-                    # One token per character, each with two candidates.
-                    choice["logprobs"] = {
-                        "content": [
-                            {
-                                "token": character,
-                                "logprob": engine.logprob,
-                                "top_logprobs": [
-                                    {"token": character, "logprob": engine.logprob},
-                                    {"token": "?", "logprob": -5.0},
-                                ],
-                            }
-                            for character in text
-                        ]
-                    }
-                self._send(
-                    {
-                        "choices": [choice],
-                        "usage": {
-                            "prompt_tokens": len(question) + engine.extra_prompt_tokens,
-                            "completion_tokens": len(text),
-                        },
-                    }
-                )
+                    # One token per character, each with two candidates, and
+                    # an end-of-answer token with no text, as llama.cpp sends.
+                    content = [token(character) for character in text]
+                    content.append({"token": "", "bytes": [], "logprob": -0.01})
+                    choice["logprobs"] = {"content": content}
+                self._send({**who, "choices": [choice], "usage": usage})
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.endpoint = f"http://127.0.0.1:{self.server.server_port}/v1"
@@ -182,6 +250,8 @@ def write_spec(tmp_path, engine):
         cold_start="false",
         settings="",
         seeds="",
+        engine_extra="",
+        local_extra="",
     ):
         path = tmp_path / f"{name}.toml"
         path.write_text(
@@ -192,10 +262,12 @@ name = "{name}"
 [local]
 endpoint = "{engine.endpoint}"
 dataset_path = "data.jsonl"
+{local_extra}
 
 [engine]
 name = "{engine_name}"
 version = "{engine_version}"
+{engine_extra}
 
 [model]
 name = "fake-model"

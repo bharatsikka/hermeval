@@ -116,30 +116,66 @@ def table(directories: list[str | Path]) -> str:
             for r in runs
         ],
     )
-    lines += ["", "Timing and prompt:", ""]
+    lines += ["", "Timing (first token and between tokens: streamed runs only):", ""]
     lines += _table(
         [
             "Run",
             "Seconds per answer",
             "95th percentile",
+            "First token (s)",
+            "First token, 95th percentile",
+            "Between tokens (ms)",
             "Tokens per second",
-            "Prompt tokens",
-            "Unexplained prompt tokens",
+            "After the first token",
         ],  # fmt: skip
         [
             [
                 r["name"],
                 _number(r["seconds_mean"], 2),
                 _number(r["seconds_p95"], 2),
-                _number(r["tokens_per_second"]),
-                "–" if r["prompt_tokens"] is None else str(r["prompt_tokens"]),
+                _number(r["first_token_mean"], 3),
+                _number(r["first_token_p95"], 3),
                 "–"
-                if r["prompt_tokens_unexplained"] is None
-                else f"{r['prompt_tokens_unexplained']} items",
+                if r["between_tokens_mean"] is None
+                else f"{1000 * r['between_tokens_mean']:.1f}",
+                _number(r["tokens_per_second"]),
+                _number(r["decoding_tokens_per_second"]),
             ]  # fmt: skip
             for r in runs
         ],
     )
+    lines += ["", "Prompt and who answered:", ""]
+    lines += _table(
+        [
+            "Run",
+            "Prompt tokens",
+            "Unexplained prompt tokens",
+            "System fingerprints",
+            "Models reported",
+            "Providers reported",
+        ],  # fmt: skip
+        [
+            [
+                r["name"],
+                "–" if r["prompt_tokens"] is None else str(r["prompt_tokens"]),
+                "–"
+                if r["prompt_tokens_unexplained"] is None
+                else f"{r['prompt_tokens_unexplained']} items",
+                ", ".join(r["system_fingerprints"]) or "–",
+                ", ".join(r["models_reported"]) or "–",
+                ", ".join(r["providers_reported"]) or "–",
+            ]
+            for r in runs
+        ],
+    )
+    changed = [r["name"] for r in runs if len(r["system_fingerprints"]) > 1]
+    if changed:
+        lines += [
+            "",
+            "The system fingerprint changed during: "
+            + ", ".join(changed)
+            + ". Something behind the endpoint changed within the run.",
+        ]
     if compared:
         base = runs[0]["name"]
         lines += ["", f"Against {base} (first pass of each, same items):", ""]
@@ -216,12 +252,17 @@ def as_json(directories: list[str | Path]) -> str:
 
 
 def as_csv(directories: list[str | Path]) -> str:
-    """Two tables, one after the other: the runs, then the comparisons."""
+    """Two tables, one after the other: the runs, then the comparisons.
+    A list (the fingerprints a run saw) is joined with semicolons."""
     found = analyse(directories)
     output = io.StringIO()
     for rows in (found["runs"], found["comparisons"]):
         if not rows:
             continue
+        rows = [
+            {k: ";".join(v) if isinstance(v, list) else v for k, v in row.items()}
+            for row in rows
+        ]
         writer = csv.DictWriter(output, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)

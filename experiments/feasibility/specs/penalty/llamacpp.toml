@@ -1,0 +1,47 @@
+# llama.cpp against Ollama on the same weights, before and after setting
+# Ollama's repetition penalty to 1.0 (the hidden default that reference 1
+# found behind its largest gaps). Streamed, to time the first token.
+
+[run]
+name = "penalty-llamacpp"
+
+[local]
+endpoint = "http://127.0.0.1:8080/v1"
+dataset_path = "../../data/gsm8k-test.jsonl"
+
+[engine]
+name = "llama.cpp"
+version = "9190"
+flags = "-c 4096 -np 1"
+
+[model]
+name = "Qwen2.5-0.5B-Instruct"
+served_name = "qwen2.5-0.5b-instruct"
+format = "gguf"
+quantisation = "Q4_K_M"
+weights_sha256 = "26d1c3dbbfd7e24e78f224e82f816e2da12f826b5e339ee238d1082485086623"
+
+[dataset]
+name = "gsm8k"
+split = "test"
+items = 20
+sha256 = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+
+[prompt]
+system = "Solve the problem step by step. End with the final number alone on the last line."
+template = "{question}"
+tokens_sha256 = "9d2c621af92bb43adae2b9db32bc95200cd8c9b7d67865dd4add00669bea7d1f"
+
+[settings]
+temperature = 0.0
+seed = 0
+top_p = 1.0
+max_tokens = 512
+logprobs = true
+top_logprobs = 5
+stream = true
+cache_prompt = false
+
+[determinism]
+repeats = 1
+

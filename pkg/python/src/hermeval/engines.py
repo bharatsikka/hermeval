@@ -6,6 +6,7 @@
 """
 
 import json
+import os
 import time
 import urllib.request
 from typing import Any
@@ -13,11 +14,38 @@ from typing import Any
 from hermeval.spec import canonical_json, sha256_text
 
 
+# API keys for hosted services, by endpoint. Only the name of the
+# environment variable is in the spec; the key itself is read when needed
+# and never written anywhere.
+_KEYS: dict[str, str] = {}
+
+
+def use_key(endpoint: str, variable: str | None) -> None:
+    """Send the key in environment variable `variable` with every request to
+    `endpoint`. Raises when the variable is named but not set."""
+    if not variable:
+        return
+    key = os.environ.get(variable)
+    if not key:
+        raise ValueError(
+            f"the environment variable {variable} (local.api_key_env) is not set"
+        )
+    _KEYS[_base(endpoint)] = key
+
+
+def auth(url: str) -> dict[str, str]:
+    """The authorisation header for `url`, if its endpoint has a key."""
+    for base, key in _KEYS.items():
+        if url.startswith(base):
+            return {"Authorization": f"Bearer {key}"}
+    return {}
+
+
 def call(url: str, body: dict | None = None, timeout: float = 60.0) -> Any:
     """GET `url`, or POST `body` to it as JSON; the JSON reply."""
     data = json.dumps(body).encode("utf-8") if body is not None else None
     request = urllib.request.Request(
-        url, data=data, headers={"Content-Type": "application/json"}
+        url, data=data, headers={"Content-Type": "application/json", **auth(url)}
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read())

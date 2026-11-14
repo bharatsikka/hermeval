@@ -117,11 +117,20 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             text("local", "endpoint", "Address", "http://127.0.0.1:8080/v1"),
             text("engine", "version", "Version", "for example 9190"),
             text("engine", "flags", "How it was started", "-c 4096 -np 1"),
+            text("engine", "provider", "Provider (hosted services)", "the company or service"),
+            text(
+                "local",
+                "api_key_env",
+                "API key: name of the environment variable (hosted services)",
+                "for example MY_SERVICE_KEY",
+            ),
             class_="hv-grid",
         ),
         _hint(
             "The version and the start-up options are recorded with every run, "
-            "so that someone else can start the engine the same way."
+            "so that someone else can start the engine the same way. For a "
+            "hosted service, give the environment variable that holds the API "
+            "key, not the key: the key is never written to any file."
         ),
         ui.output_ui("checks_engine"),
     )
@@ -254,6 +263,11 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
                 "settings",
                 "logprobs",
                 "Record token probabilities (needed to compare runs token by token)",
+            ),
+            box(
+                "settings",
+                "stream",
+                "Stream answers, to measure the time to the first token and between tokens",
             ),
             tags.div(
                 text(

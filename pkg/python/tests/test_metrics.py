@@ -186,3 +186,91 @@ def test_token_detail_is_offered(engine, write_spec):
     assert ("settings", "logprobs", True) in checks["token detail"].apply
     checks = by_name(preflight.preflight(write_spec("b", settings=LOGPROBS)))
     assert checks["token detail"].status == "ok"
+
+
+STREAM = "stream = true\nlogprobs = true\ntop_logprobs = 5"
+
+
+def test_streamed_answers_are_timed_and_match_whole_ones(engine, write_spec, tmp_path):
+    engine.answer = lambda question, count: "It is 5"
+    whole = run(write_spec("whole", settings=LOGPROBS), tmp_path / "results")
+    engine.token_delay = 0.01
+    streamed = run(
+        write_spec("streamed", settings=STREAM, engine_version="78"),
+        tmp_path / "results",
+    )
+    assert engine.requests[-1]["stream_options"] == {"include_usage": True}
+
+    first, again = records(whole)[0], records(streamed)[0]
+    assert again["text"] == first["text"] and again["correct"] is True
+    assert again["completion_tokens"] == first["completion_tokens"]
+    assert again["first_token_seconds"] > 0
+    assert len(again["token_gaps"]) == len("It is 5") - 1
+    assert "first_token_seconds" not in first
+
+    found = analyse([whole, streamed])
+    measured = found["runs"][1]
+    assert measured["first_token_mean"] > 0 and measured["between_tokens_mean"] >= 0.009
+    assert measured["decoding_tokens_per_second"] > 0
+    assert found["runs"][0]["first_token_mean"] is None
+    # The whole answer's token list ends with an end-of-answer token the
+    # streamed one lacks; they still count as the same answer.
+    assert found["comparisons"][0]["answers_parted"] == 0.0
+
+
+def test_a_hosted_service_gets_its_key_and_is_never_hermetic(
+    engine, write_spec, tmp_path, monkeypatch
+):
+    engine.key = "secret-test-key"
+    engine.provider = "ExampleCloud"
+    engine.model_path = "/nowhere"
+    engine.answer = lambda question, count: "5"
+    hosted = dict(
+        engine_name="hosted",
+        engine_extra='provider = "example"',
+        local_extra='api_key_env = "HERMEVAL_TEST_KEY"',
+    )
+    spec = write_spec(**hosted)
+
+    monkeypatch.delenv("HERMEVAL_TEST_KEY", raising=False)
+    checks = by_name(preflight.preflight(spec))
+    assert checks["api key"].status == "blocked"
+    with pytest.raises(ValueError, match="HERMEVAL_TEST_KEY"):
+        run(spec, tmp_path / "results")
+
+    monkeypatch.setenv("HERMEVAL_TEST_KEY", "secret-test-key")
+    checks = preflight.preflight(spec)
+    assert by_name(checks)["engine"].status == "ok"
+    assert "the day of the run" in by_name(checks)["hosted service"].message
+    assert not preflight.hermetic(checks)
+
+    directory = run(spec, tmp_path / "results")
+    manifest = (directory / "manifest.json").read_text()
+    assert "secret-test-key" not in manifest
+    assert "secret-test-key" not in (directory / "responses.jsonl").read_text()
+    assert json.loads(manifest)["hosted"]["provider"] == "example"
+    assert json.loads(manifest)["hosted"]["evaluated_on"]
+    assert records(directory)[0]["provider_reported"] == "ExampleCloud"
+    measured = metrics.measure(metrics.load(directory))
+    assert measured["providers_reported"] == ["ExampleCloud"]
+    assert measured["hermetic"] is False
+
+
+def test_a_router_must_say_whether_it_falls_back(engine, write_spec):
+    engine.model_path = "/nowhere"
+    spec = write_spec(engine_name="hosted", engine_extra='provider = "x"\nrouter = "r"')
+    messages = [
+        c.message for c in preflight.preflight(spec) if c.name == "hosted service"
+    ]
+    assert any("fall back" in message for message in messages)
+
+
+def test_a_changed_fingerprint_is_reported(engine, write_spec, tmp_path):
+    engine.answer = lambda question, count: "5"
+    engine.fingerprint = lambda count: "fp_a" if count <= 2 else "fp_b"
+    directory = run(write_spec(), tmp_path / "results")
+    measured = metrics.measure(metrics.load(directory))
+    assert measured["system_fingerprints"] == ["fp_a", "fp_b"]
+    from hermeval.report import table
+
+    assert "The system fingerprint changed during" in table([directory])
