@@ -13,6 +13,8 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-15
+
 ### Added
 
 - `nix run github:bharatsikka/hermeval#ui` starts the browser UI directly,
@@ -67,5 +69,6 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/bharatsikka/hermeval/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/bharatsikka/hermeval/releases/tag/v0.1.0
