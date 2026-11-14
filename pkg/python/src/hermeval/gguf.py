@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """An order-independent hash of a GGUF model file.
 
 A GGUF file holds metadata (tokenizer, chat template, settings) and named

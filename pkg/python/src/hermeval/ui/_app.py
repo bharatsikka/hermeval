@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """The UI as a Shiny for Python app.
 
 One tab per part of a spec, each showing the checks that concern it; a

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """Scoring: compare a model's answer with the reference answer."""
 
 import re

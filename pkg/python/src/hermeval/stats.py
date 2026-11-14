@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """Statistics for comparing runs: bootstrap intervals and paired tests."""
 
 from collections.abc import Sequence

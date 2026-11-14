@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
 # Install Nix on a rented Linux machine that is a container: logged in as
 # root, no systemd, no privileges to create build sandboxes. Safe to run
 # again. Afterwards, in each new shell:

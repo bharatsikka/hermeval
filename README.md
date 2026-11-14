@@ -353,5 +353,6 @@ achieve; it does not implement deterministic kernels [4, 5, 6].
 
 ## Licence
 
-[Apache-2.0](LICENSE). The licences of everything hermeval uses are in
+Copyright 2026 Bharat Sikka. Licensed under the [Apache License 2.0](LICENSE);
+see also [NOTICE](NOTICE). The licences of everything hermeval uses are in
 [docs/licences.md](docs/licences.md).

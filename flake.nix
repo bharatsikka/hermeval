@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 {
   description = "hermeval: hermetic LLM evaluation";
 
@@ -44,6 +47,7 @@
             pythonImportsCheck = [ "hermeval" ];
             meta = {
               description = "Hermetic LLM evaluation: pinned engines, models, prompts and settings";
+              homepage = "https://github.com/bharatsikka/hermeval";
               license = pkgs.lib.licenses.asl20;
               mainProgram = "hermeval";
             };
@@ -125,6 +129,18 @@
               overlays = [ self.overlays.default ];
             }).hermeval;
             with-ui = hermeval-with-ui;
+            # Every source file names its licence, and the Python package
+            # carries the same LICENSE and NOTICE as the repository.
+            licence = pkgs.runCommand "hermeval-licence" { } ''
+              cd ${self}
+              missing=$(find pkg tools experiments flake.nix -type f \
+                \( -name '*.py' -o -name '*.nix' -o -name '*.css' -o -name '*.sh' \) \
+                -exec grep -L 'SPDX-License-Identifier: Apache-2.0' {} +) || true
+              if [ -n "$missing" ]; then echo "no licence header: $missing"; exit 1; fi
+              cmp LICENSE pkg/python/LICENSE
+              cmp NOTICE pkg/python/NOTICE
+              touch $out
+            '';
             ruff = pkgs.runCommand "hermeval-ruff" { nativeBuildInputs = [ pkgs.ruff ]; } ''
               cd ${./pkg/python}
               ruff check --no-cache .

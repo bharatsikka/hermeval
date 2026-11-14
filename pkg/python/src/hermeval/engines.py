@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """What differs between engines beyond the OpenAI-compatible endpoint.
 
 - the rendered prompt: the token sequence the model actually receives, after

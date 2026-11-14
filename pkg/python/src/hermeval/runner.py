@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """The runner: send every dataset item to an engine and store what comes back.
 
 Output, in `<out>/<run name>-<first 12 characters of the spec hash>/`:

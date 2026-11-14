@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """What the UI does to a spec, without Shiny: fields, defaults, fixes."""
 
 import json

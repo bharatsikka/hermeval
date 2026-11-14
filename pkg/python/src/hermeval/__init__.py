@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
 """Hermetic LLM evaluation: every input that can change a score is pinned."""
 
 __version__ = "0.0.1"
