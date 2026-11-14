@@ -102,6 +102,15 @@ API in raw mode (its OpenAI-style completions endpoint would wrap the text
 a second time). `prompt.text_sha256` pins the finished text on every
 engine, including those that cannot report their tokens.
 
+Checked on llama.cpp and Ollama with ten questions each: with the template
+applied by hermeval, each engine gave exactly the same answers as with its
+own templating, token for token. No answer differed, the log-probability
+difference on every token was 0.0000, and the prompt length was the same
+946 tokens both ways. hermeval's rendering also matched llama.cpp's own
+template output byte for byte. So switching to `render = "hermeval"`
+removes one possible source of difference between engines without adding
+another (see `experiments/feasibility/README.md`).
+
 What hermeval cannot control is a token an engine adds on its own, such as
 a start token: [1] found Ollama adding one even in raw mode. The report's
 "Prompt tokens differ" column shows when two engines counted different
