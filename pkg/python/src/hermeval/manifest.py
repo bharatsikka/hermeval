@@ -105,6 +105,22 @@ def repository(start: Path) -> dict[str, Any]:
     }
 
 
+def hermeval_revision() -> str | None:
+    """The commit hermeval itself was built from: written into the package by
+    its Nix build, or read from git when hermeval runs from a checkout."""
+    try:
+        from hermeval._build import REVISION
+
+        return REVISION
+    except ImportError:
+        pass
+    source = Path(__file__).resolve().parent
+    commit = _command("git", "rev-parse", "HEAD", cwd=source)
+    if commit and _command("git", "status", "--porcelain", "--", ".", cwd=source):
+        commit += "-dirty"
+    return commit
+
+
 def environment() -> dict[str, Any]:
     """The pinned environment, when run in this repository's Nix shell.
 
@@ -276,5 +292,6 @@ def build(
         "repository": repository(spec_path.parent),
         "environment": environment(),
         "hermeval_version": __version__,
+        "hermeval_revision": hermeval_revision(),
         "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }

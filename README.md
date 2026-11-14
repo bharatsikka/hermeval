@@ -295,6 +295,7 @@ demonstrate the tool rather than establish general results. See
 | [The UI guide](docs/ui.md) | the browser UI, screen by screen |
 | [What a run records](docs/outputs.md) | every spec key, output field and report measure, with its source |
 | [Licences](docs/licences.md) | the licences of all dependencies, tools, data and models |
+| [Changelog](CHANGELOG.md) and [releasing](docs/releasing.md) | what changed in each version, and how a release is made |
 | [The first experiment](experiments/feasibility/README.md) | what was run and found, and the GPU plan |
 
 ## Development

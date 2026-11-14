@@ -77,4 +77,6 @@ def test_report_formats(write_spec, engine, tmp_path, capsys):
 def test_version(capsys):
     with pytest.raises(SystemExit):
         main(["--version"])
-    assert capsys.readouterr().out.startswith("hermeval 0.0.1")
+    from hermeval import __version__
+
+    assert capsys.readouterr().out == f"hermeval {__version__}\n"

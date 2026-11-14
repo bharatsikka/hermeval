@@ -18,10 +18,20 @@ versions = {
     "__init__.py": re.search(r'__version__ = "([^"]+)"', (root / "pkg/python/src/hermeval/__init__.py").read_text()).group(1),
     "CITATION.cff": re.search(r"^version: (\S+)", (root / "CITATION.cff").read_text(), re.M).group(1),
 }
-for match in re.finditer(r'version = "([^"]+)";', (root / "flake.nix").read_text()):
-    versions.setdefault("flake.nix", match.group(1))
+readme_text = (root / "README.md").read_text()
+versions["README.md BibTeX"] = re.search(r"^  version = \{([^}]+)\},", readme_text, re.M).group(1)
+versions["README.md status"] = re.search(r"^Status: early \(([^)]+)\)", readme_text, re.M).group(1)
 if len(set(versions.values())) != 1:
     problems.append(f"versions differ: {versions}")
+version = versions["pyproject.toml"]
+
+# The changelog: an Unreleased section, and a dated section for the current
+# version once there has been a release.
+changelog = (root / "CHANGELOG.md").read_text()
+if "## [Unreleased]" not in changelog:
+    problems.append("CHANGELOG.md: no Unreleased section")
+if version != "0.0.1" and not re.search(rf"^## \[{re.escape(version)}\] - \d{{4}}-\d{{2}}-\d{{2}}$", changelog, re.M):
+    problems.append(f"CHANGELOG.md: no dated section for {version}")
 
 # Every relative link and image in the documentation resolves.
 pages = [root / "README.md", *sorted((root / "docs").glob("*.md")), *sorted(root.glob("experiments/*/README.md"))]
@@ -51,7 +61,39 @@ for lock in sorted(root.glob("engines/*/pyproject.toml")):
     if wanted != "==3.12.*":
         problems.append(f"{lock.relative_to(root)}: requires-python {wanted}, the flake pins 3.12")
 
+# The release script keeps everything in step: run it on a copy.
+import shutil
+import subprocess
+import tempfile
+
+with tempfile.TemporaryDirectory() as scratch:
+    copy = pathlib.Path(scratch) / "repo"
+    shutil.copytree(root, copy, ignore=shutil.ignore_patterns("experiments"))
+    # Files copied out of the Nix store are read-only.
+    for path in [copy, *copy.rglob("*")]:
+        path.chmod(path.stat().st_mode | 0o200)
+    major, minor, patch = (int(x) for x in version.split("."))
+    after = f"{major}.{minor + 1}.0"
+    done = subprocess.run(
+        [sys.executable, str(copy / "tools/release.py"), after, "--root", str(copy), "--date", "2030-01-02"],
+        capture_output=True, text=True,
+    )
+    if done.returncode:
+        problems.append(f"tools/release.py failed: {done.stderr.strip()}")
+    else:
+        moved = tomllib.loads((copy / "pkg/python/pyproject.toml").read_text())["project"]["version"]
+        log = (copy / "CHANGELOG.md").read_text()
+        cff = (copy / "CITATION.cff").read_text()
+        if moved != after or f"## [{after}] - 2030-01-02" not in log or 'date-released: "2030-01-02"' not in cff:
+            problems.append("tools/release.py did not update every place")
+        again = subprocess.run(
+            [sys.executable, str(copy / "tools/release.py"), after, "--root", str(copy)],
+            capture_output=True, text=True,
+        )
+        if again.returncode == 0:
+            problems.append("tools/release.py accepted a version that is not newer")
+
 if problems:
     print("\n".join(problems))
     sys.exit(1)
-print(f"consistency: version {versions['pyproject.toml']}, {len(pages)} pages, all good")
+print(f"consistency: version {version}, {len(pages)} pages, the release script, all good")
