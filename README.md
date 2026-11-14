@@ -1,143 +1,86 @@
 # hermeval
 
-**Trustworthy LLM evaluations: every input that can change a score is
-written down, checked, and comparable.**
+[![CI](https://github.com/bharatsikka/hermeval/actions/workflows/ci.yml/badge.svg)](https://github.com/bharatsikka/hermeval/actions/workflows/ci.yml)
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pkg/python/pyproject.toml)
+[![Nix flake](https://img.shields.io/badge/nix-flake-5277C3.svg?logo=nixos&logoColor=white)](flake.nix)
 
-When people compare AI models, they give each one an exam (a list of
-questions with known answers) and count the right answers. Research has
-shown that the same model on the same exam can score quite differently
-depending on the program that runs it and on settings nobody recorded.
-hermeval runs your evaluation so that none of that goes unnoticed: it pins
-every input, checks them before the run, and shows exactly where two
-results differ.
+**Hermetic LLM evaluation.** hermeval runs a question set against an LLM
+inference engine and makes the result reproducible: every input that can
+change the score (the weights, the engine and its version, the dataset, the
+sampling settings, the prompt as the model receives it, the hardware and the
+software environment) is declared in a spec, checked against what the engine
+actually uses, and recorded with every answer. Runs can then be compared
+answer by answer and token by token.
 
-**New to this?** Read [hermeval, explained simply](docs/explained.md): what
-an evaluation is, why scores move, what the research found, and how
-hermeval helps, without any jargon.
+Published studies show that the inference engine alone can move benchmark
+scores by up to 16.6 points [1]. hermeval implements the reporting and
+controls those studies recommend.
 
-## What it does
-
-- **Records everything** a result depends on: the model file, the engine
-  and its version, the questions, every setting, the exact prompt, the
-  hardware, and the software environment.
-- **Checks instead of trusting.** It asks the engine which model it actually
-  loaded and compares fingerprints (hashes) with what you declared, and
-  stops if they differ.
-- **Warns about hidden settings** that engines apply on their own, which
-  research found behind the largest score differences.
-- **Can wrap the questions itself**, using the template stored in the model
-  file, so every engine receives exactly the same text.
-- **Repeats and compares**: whether answers repeat, how many changed
-  between two runs, the exact word where they part, and whether a score
-  difference is larger than the score's own uncertainty.
-- **Works with** llama.cpp, Ollama, vLLM, SGLang, and hosted services, from
-  the command line or a browser UI.
+> **New to LLM evaluation?** [hermeval, explained simply](docs/explained.md)
+> introduces evaluations, why scores move between setups, and what hermeval
+> does about it, without assuming technical background.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/ui-7-checklist-review-dark.png">
-  <img alt="The hermeval UI: the checklist says what each problem is and how to fix it" src="docs/images/ui-7-checklist-review.png">
+  <img alt="The hermeval UI: a checklist of what the run depends on, with the fix for each problem" src="docs/images/ui-7-checklist-review.png">
 </picture>
 
-## Quick start
+## Features
 
-With [Nix](https://nixos.org/download/) installed, this opens a shell with
-hermeval, llama.cpp and Ollama, all at fixed versions:
+- **Declarative specs.** One TOML file describes an evaluation; its hash
+  identifies the declared inputs. Write it by hand or in the browser UI.
+- **Verification, not trust.** The weights the engine *loaded* are hashed
+  (an order-independent hash for GGUF, so the same weights match across
+  engines), and checked with the dataset and prompt hashes before any
+  question is sent.
+- **Preflight checklist.** `hermeval check` reports every problem with its
+  fix: an engine not running, a hash mismatch, a hidden engine default
+  (such as Ollama's repetition penalty), settings that make answers
+  unrepeatable.
+- **Prompt control.** The rendered prompt is hashed as tokens, or with
+  `render = "hermeval"` the model's own chat template is applied by hermeval
+  and finished text is sent, so no engine can wrap it differently.
+- **Repeatability.** Repeats and seeds, prompt-cache and cold-start
+  controls, batching as an explicit input, and the engines' deterministic
+  modes.
+- **Analysis.** Bootstrap confidence intervals, paired tests (McNemar,
+  Benjamini-Hochberg), Cohen's kappa, pass@k, disagreement rate,
+  token-level divergence, log-probability drift, length error, and the
+  measures across runs of [2]; Markdown, JSON or CSV.
+- **Timing.** Seconds per answer, time to first token and between tokens
+  (streaming), throughput.
+- **Pinned environments.** A Nix flake fixes Python, llama.cpp, Ollama and
+  uv; vLLM and SGLang install from hash-locked uv files. Every manifest
+  records the environment's commit.
+- **Engines.** llama.cpp, Ollama, vLLM, SGLang and OpenAI-compatible hosted
+  services.
 
-```sh
-nix develop github:bharatsikka/hermeval#ui
-```
+## Installation
 
-You need a model (any GGUF file) and your questions, one per line in a
-file such as `questions.jsonl`:
+hermeval is a Nix flake and a Python package.
 
-```json
-{"question": "What is 2 + 3?", "answer": "#### 5"}
-```
+### Nix
 
-Start an engine with the model:
-
-```sh
-llama-server -m model.gguf --port 8080 --alias my-model
-```
-
-Then describe your evaluation in the browser; it creates `run.toml` and
-tells you what is missing:
-
-```sh
-hermeval ui run.toml
-```
-
-Run it, and compare two runs:
-
-```sh
-hermeval run run.toml --out results
-```
-
-```sh
-hermeval report results/first-run-… results/second-run-…
-```
-
-## What the research found, and what we found
-
-| Finding | Source |
+| Command | Gives you |
 |---|---|
-| The engine alone moved benchmark scores by up to 16.6 points, with weights, settings and hardware held fixed | [1] |
-| The largest gaps came from hidden defaults, such as Ollama's repetition penalty and a start token it adds; fixing them recovered up to about 12 points | [1] |
-| Rounding differences from batch size, number and type of GPUs changed a reasoning model's score by up to 9 points, even with greedy decoding | [2] |
-| About 39% of the variation people see comes from the engine | [3] |
-| On our laptop, a quarter of llama.cpp's answers changed between two identical runs, because it reused work between questions; switching that off made every answer repeat | this repository |
-| Setting Ollama's repetition penalty to 1.0 halved its differences from llama.cpp on the same weights (70% to 35% of answers), and cut right/wrong flips from 20% to 5% | this repository |
-| When hermeval applied the chat template itself, each engine gave the same answers as with its own templating, token for token (no answer differed; log-probability difference 0.0000) | this repository |
+| `nix develop github:bharatsikka/hermeval` | a shell with `hermeval`, llama.cpp, Ollama and uv |
+| `nix develop github:bharatsikka/hermeval#ui` | the same, with the browser UI |
+| `nix run github:bharatsikka/hermeval -- <command>` | `hermeval`, run once without installing |
+| `nix shell github:bharatsikka/hermeval` | `hermeval` in your shell, for an engine you already have |
+| `nix profile install github:bharatsikka/hermeval` | `hermeval` installed in your profile |
+| `nix run github:bharatsikka/hermeval#with-ui -- ui run.toml` | the package with the UI |
 
-Our own numbers come from 10 to 20 questions on a small model; they show
-the tool working, not general results. Details are in
-[experiments/feasibility](experiments/feasibility/README.md).
+Add `/<commit>` or `/<tag>` after the repository name for an exact version.
+The default package and shell come entirely from the binary cache; the UI
+builds one Python package locally the first time.
 
-## Install
-
-### A shell with everything
-
-The quick start above uses the shell with the browser UI. Without the UI,
-the shell needs nothing built on your machine:
-
-```sh
-nix develop github:bharatsikka/hermeval
-```
-
-Runs made in a hermeval shell record the repository's commit, which
-identifies the whole environment. To use an exact version, name its commit
-or tag: `nix develop github:bharatsikka/hermeval/<commit>`.
-
-### As a Nix package
-
-hermeval is also an ordinary Nix package: the `hermeval` command and the
-Python library, with no engines. To run the command once, without
-installing anything:
-
-```sh
-nix run github:bharatsikka/hermeval -- check run.toml
-```
-
-To have the command in a shell, for use with an engine you already have:
-
-```sh
-nix shell github:bharatsikka/hermeval
-```
-
-To install it into your profile:
-
-```sh
-nix profile install github:bharatsikka/hermeval
-```
-
-In your own flake, add hermeval as an input. Its overlay adds
-`pkgs.hermeval` to your nixpkgs:
+As an input of your own flake, the overlay adds `pkgs.hermeval`:
 
 ```nix
 {
   inputs.hermeval.url = "github:bharatsikka/hermeval";
-  # hermeval's own nixpkgs, which it is tested with
-  inputs.nixpkgs.follows = "hermeval/nixpkgs";
+  inputs.nixpkgs.follows = "hermeval/nixpkgs";   # the nixpkgs hermeval is tested with
 
   outputs = { self, nixpkgs, hermeval }:
     let
@@ -146,216 +89,186 @@ In your own flake, add hermeval as an input. Its overlay adds
         overlays = [ hermeval.overlays.default ];
       };
     in {
-      devShells.x86_64-linux.default = pkgs.mkShell {
-        packages = [ pkgs.hermeval ];
-      };
+      devShells.x86_64-linux.default = pkgs.mkShell { packages = [ pkgs.hermeval ]; };
     };
 }
 ```
 
-The package is the command line and the Python library. The same package
-with the browser UI is `github:bharatsikka/hermeval#with-ui`:
+Supported systems: `x86_64-linux`, `aarch64-linux`, `x86_64-darwin`,
+`aarch64-darwin`.
 
-```sh
-nix run github:bharatsikka/hermeval#with-ui -- ui run.toml
-```
+### pip
 
-Each of these was checked on a clean environment: `nix run`, `nix build`
-with the program run outside any shell, `nix profile install`, a separate
-flake using the overlay, and the UI started from the `with-ui` package
-alone. `nix flake check` builds the package through the overlay too, so CI
-keeps it working.
-
-### Without Nix
-
-With Python 3.12 or later, install hermeval with pip and bring your own
-engine:
+Python 3.12 or later; bring your own engine.
 
 ```sh
 pip install "git+https://github.com/bharatsikka/hermeval#subdirectory=pkg/python"
 ```
 
-## Run an evaluation
+For the UI, install `hermeval[ui]` the same way.
 
-You can describe an evaluation in the browser (`hermeval ui run.toml`; see
-[the UI guide](docs/ui.md)) or write the spec file yourself. Both produce
-the same file. By hand:
+## Quick start
 
-The steps below use llama.cpp; the other engines differ only in step 3.
-
-**1. Get a model and a dataset.** The model is a GGUF file (or, for vLLM and
-SGLang, a model directory). The dataset is a JSON Lines file with one
-question per line:
-
-```json
-{"question": "What is 2 + 3?", "answer": "#### 5"}
-```
-
-An answer counts as right when the last number in the model's reply equals
-the number after `####` (the GSM8K convention).
-
-**2. Hash them.**
+Start an engine with a model, here llama.cpp with a GGUF file:
 
 ```sh
-hermeval weights model.gguf
-shasum -a 256 questions.jsonl
+llama-server -m model.gguf --port 8080 -np 1 --alias my-model
 ```
 
-**3. Start the engine.**
+Write the spec in the browser (it creates `run.toml` and fills in the
+hashes it observes), or by hand as [below](#configuration):
 
 ```sh
-llama-server -m model.gguf --port 8080 -c 4096 -np 1 --alias my-model
+hermeval ui run.toml
 ```
 
-**4. Write a spec**, `run.toml`, declaring every input:
-
-```toml
-[run]
-name = "my-first-run"          # a label; not part of the spec's hash
-
-[local]                        # where things are on this machine; not hashed
-endpoint = "http://127.0.0.1:8080/v1"
-dataset_path = "questions.jsonl"
-
-[engine]
-name = "llama.cpp"             # llama.cpp, ollama, vllm or sglang
-version = "9190"
-flags = "-c 4096 -np 1"
-
-[model]
-name = "my-model"              # the name the engine serves it under
-format = "gguf"
-quantisation = "Q4_K_M"
-weights_sha256 = "..."         # from `hermeval weights`
-
-[dataset]
-name = "my-questions"
-sha256 = "..."
-
-[prompt]
-system = "Solve the problem. End with the final number alone on the last line."
-template = "{question}"
-
-[settings]                     # sent with every request
-temperature = 0.0
-seed = 0
-max_tokens = 512
-cache_prompt = false           # llama.cpp: do not reuse work between requests
-logprobs = true                # record token probabilities with each answer
-top_logprobs = 5
-
-[determinism]
-repeats = 3
-```
-
-A fuller example, with every option explained, is
-[experiments/feasibility/specs/example.toml](experiments/feasibility/specs/example.toml).
-
-**5. Check it.** This goes through everything the run depends on, without
-sending any question, and says what to do about each problem:
+Check it, run it, and compare runs:
 
 ```sh
 hermeval check run.toml
+hermeval run run.toml --out results
+hermeval report results/<baseline> results/<other>
 ```
 
+`hermeval check` prints a checklist and exits with status 1 when something
+blocks the run:
+
 ```text
-ok       spec: has every required table
 ok       dataset: the file matches the declared hash
 ok       engine: llama.cpp answers at http://127.0.0.1:8080/v1
+ok       engine version: the engine reports b9190-b64739e, as declared
 ok       weights: the engine loaded the declared weights
-warning  prompt: 2 prompts render to 84 tokens; not pinned
-         -> Add to [prompt]: tokens_sha256 = "fd5ce719..."
+warning  prompt: 20 prompts render to 1867 tokens; not pinned
+         -> Add to [prompt]: tokens_sha256 = "6970bd67..."
 ok       repeatability: the settings ask for repeatable answers
 
 hermetic: yes
 ```
 
-A `BLOCKED` line stops the run (the engine is not running, a hash does not
-match); a `warning` does not, but tells you what is left unpinned or
-unrepeatable. `hermetic: yes` means the dataset and the weights are pinned
-and the engine loaded those weights. `--json` gives the same list for other
-programs.
+## Command-line interface
 
-**6. Run it.**
-
-```sh
-hermeval run run.toml --out results
-```
-
-Each run gets a directory named after the run and its spec hash, holding
-`manifest.json` (the spec, what was observed, the hardware),
-`responses.jsonl` (every answer with the engine's full reply, scored) and
-`summary.json` (scores, lengths, timing). A run that stops continues where
-it stopped when started again.
-
-**7. Compare runs.** Change one thing in a copy of the spec (the
-quantisation, the engine, the batching), run it, then:
-
-```sh
-hermeval report results/my-first-run-1a2b3c4d5e6f results/my-second-run-6f5e4d3c2b1a
-```
-
-The report gives each run's score with a bootstrap 95% interval, how its
-answers held up across repeats, and its timing; then it compares each run
-with the first on the same questions: the difference and whether it is
-significant, how many answers differ, and, token by token, where the answers
-part and how far the probabilities had drifted before that. `--format json`
-and `--format csv` give the same numbers to other programs.
-
-[What a run records, and what the report measures](docs/outputs.md)
-explains every file, field and column.
-
-### Other engines
-
-| Engine | `engine.name` | To get repeatable answers | Notes |
-|---|---|---|---|
-| llama.cpp | `llama.cpp` | `cache_prompt = false` in `[settings]` | reports its weights file and rendered tokens |
-| Ollama | `ollama` | `cold_start = true` in `[determinism]` | serves a reordered copy of an imported GGUF file, so pin it with `weights_sha256`; cannot report rendered tokens |
-| vLLM | `vllm` | start it with `VLLM_BATCH_INVARIANT=1` | load the model from a local directory and pin it with `model.sha256`; reports rendered tokens |
-| SGLang | `sglang` | start it with `--enable-deterministic-inference` | load the model from a local directory; cannot report rendered tokens |
-| A hosted service or router | `hosted` | cannot be made repeatable from outside | never hermetic; see [hosted services](docs/outputs.md#hosted-services-and-routers) |
-
-vLLM and SGLang are not built by Nix. On a Linux machine with an NVIDIA
-GPU, uv installs them from lock files in this repository that fix the
-version and hash of every package (vLLM 0.33.0, SGLang 0.5.23):
-
-```sh
-git clone https://github.com/bharatsikka/hermeval
-cd hermeval
-nix develop
-cd engines/vllm
-uv sync --locked
-```
-
-To send several requests at once, set `concurrency` in a `[batching]` table.
-The engine then batches them, and an answer can depend on what else is in
-the batch.
-
-## What a spec pins
-
-| Input | In the spec | Checked against |
+| Command | Does | Options |
 |---|---|---|
-| Weights | `model.weights_sha256` (GGUF) or `model.sha256` (a file or a model directory) | what the engine reports loading |
-| Dataset | `dataset.sha256` | the file |
-| Rendered prompt | `prompt.tokens_sha256` (optional) | the tokens the engine renders (llama.cpp, vLLM) |
-| Who applies the chat template | `prompt.render` (`engine` or `hermeval`) | with `hermeval`: the template's hash (`prompt.chat_template_sha256`) and the finished text (`prompt.text_sha256`) |
-| Settings | `[settings]`, sent with every request | |
-| Requests in flight | `batching.concurrency` | |
-| Reused work | `cache_prompt = false` (llama.cpp), `determinism.cold_start = true` (Ollama) | |
-| Seeds | `settings.seed`, or `determinism.seeds` for several | |
-| Timing | `settings.stream = true` for time to first token and between tokens | |
-| Engine | `engine.name`, `engine.version`, `engine.flags` | the version against what the engine reports |
-| Settings the engine applies on its own | recorded from the engine | `hermeval check` warns when the spec leaves one to the engine |
+| `hermeval check SPEC` | checks everything the run depends on, without sending a question | `--json` |
+| `hermeval run SPEC` | runs the spec; resumes if interrupted | `--out DIR` (default `results`), `--timeout SECONDS` per answer |
+| `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv` |
+| `hermeval ui SPEC` | edits and checks a spec in the browser | `--port` (default 8765), `--no-browser` |
+| `hermeval weights FILE` | prints a model file's hash, and for GGUF its order-independent weights hash | |
+| `hermeval hash SPEC` | prints the spec's hash and what it leaves unpinned | |
+| `hermeval --version` | prints the version | |
 
-A run's manifest says `hermetic: true` only when the weights and dataset
-hashes are declared and the weights the engine loaded match.
+The same functions are available from Python: `hermeval.run`,
+`hermeval.load_spec`, `hermeval.preflight.preflight`,
+`hermeval.report.analyse`.
 
-## How hermeval follows the research
+## Configuration
 
-The studies above recommend reporting the engine, its version, precision,
-hardware, decoding and template handling, releasing pinned environments,
-and keeping every answer [1, 3]. hermeval does not measure the effect
-again; it makes each of those inputs declared, pinned and checked.
+A spec is a TOML file. Tables marked *required* must be present.
+
+```toml
+[run]                          # a label; not part of the spec's hash
+name = "qwen-llamacpp-q4"
+
+[local]                        # paths on this machine; not part of the hash
+endpoint = "http://127.0.0.1:8080/v1"
+dataset_path = "questions.jsonl"
+model_path = "model.gguf"      # optional: lets hermeval read the chat template
+
+[engine]                       # required
+name = "llama.cpp"             # llama.cpp, ollama, vllm, sglang or hosted
+version = "9190"               # checked against what the engine reports
+flags = "-c 4096 -np 1"        # how it was started
+
+[model]                        # required
+name = "my-model"              # the name the engine serves it under
+format = "gguf"
+quantisation = "Q4_K_M"
+weights_sha256 = "26d1c3db..." # from `hermeval weights`; or sha256 for other formats
+
+[dataset]                      # required: JSON Lines, one question per line
+name = "gsm8k"
+items = 500                    # optional: the first N
+sha256 = "3730d312..."
+
+[prompt]                       # required
+system = "Solve the problem. End with the final number alone on the last line."
+template = "{question}"
+render = "engine"              # or "hermeval": apply the chat template in hermeval
+tokens_sha256 = "..."          # optional: pins the rendered tokens
+
+[settings]                     # required: sent with every request
+temperature = 0.0
+seed = 0
+max_tokens = 512
+cache_prompt = false           # llama.cpp: no reuse of work between requests
+logprobs = true                # token probabilities, for token-level comparison
+top_logprobs = 5
+stream = true                  # optional: time to first token and between tokens
+
+[scoring]                      # optional
+method = "last_number"         # or "gsm8k"
+
+[determinism]                  # optional
+repeats = 3
+seeds = [0, 1, 2]              # optional: one pass per seed
+cold_start = false             # Ollama: unload the model before each request
+
+[batching]                     # optional
+concurrency = 1                # requests in flight at once
+```
+
+Every key is described in [What a run records](docs/outputs.md); an
+annotated example is
+[experiments/feasibility/specs/example.toml](experiments/feasibility/specs/example.toml).
+
+## Supported engines
+
+| | llama.cpp | Ollama | vLLM | SGLang | Hosted |
+|---|---|---|---|---|---|
+| Installed by | Nix | Nix | uv lock file | uv lock file | the provider |
+| Weights verified | file it loaded | blob it serves | model directory | model directory | no |
+| Rendered tokens reported | yes | no | yes | no | no |
+| Finished text (`render = "hermeval"`) | `/v1/completions` | native API, raw mode | `/v1/completions` | `/v1/completions` | `/v1/completions` |
+| Repeatable answers | `cache_prompt = false` | `cold_start = true` | `VLLM_BATCH_INVARIANT=1` | `--enable-deterministic-inference` | not from outside |
+| Tested | live | live | fake engine | fake engine | fake service |
+
+vLLM and SGLang need Linux with an NVIDIA GPU. From a clone, in the Nix
+shell: `cd engines/vllm && uv sync --locked` (vLLM 0.33.0; SGLang 0.5.23
+likewise). Hosted services take `engine.provider` and `local.api_key_env`
+(the name of the environment variable holding the key, which is never
+written to disk); their runs are never marked hermetic.
+
+## Outputs
+
+`hermeval run` writes one directory per run, named after the run and its
+spec hash:
+
+| File | Contents |
+|---|---|
+| `manifest.json` | the spec and its hash; observed hashes; what the engine reports about itself (version, default settings, chat template); hardware; environment commit |
+| `responses.jsonl` | one line per answer: the request, the full reply with token probabilities, the extracted value and verdict, token counts, timing, who answered |
+| `summary.json` | scores, pass@k, lengths, timing, written when the run completes |
+
+All three are plain JSON. [What a run records](docs/outputs.md) documents
+every field and every measure in the report.
+
+## Background
+
+| Finding | Source |
+|---|---|
+| The engine alone moved benchmark scores by up to 16.6 points with weights, settings and hardware fixed | [1] |
+| The largest gaps came from hidden defaults (Ollama's repetition penalty, an added start token); fixing them recovered up to about 12 points | [1] |
+| Batch size and the number and type of GPUs changed a reasoning model's score by up to 9 points under greedy decoding | [2] |
+| About 39% of the variation practitioners see comes from the engine | [3] |
+| llama.cpp's prompt cache made a quarter of answers change between identical runs; disabling it made every answer repeat | ours |
+| Setting Ollama's repetition penalty to 1.0 halved its disagreement with llama.cpp on the same weights (70% to 35%) | ours |
+| With the chat template applied by hermeval, each engine gave the same answers as with its own templating, token for token (log-probability difference 0.0000) | ours |
+
+Our findings come from 10 to 20 questions on a 0.5B model on a CPU; they
+demonstrate the tool rather than establish general results. See
+[experiments/feasibility](experiments/feasibility/README.md).
+
+### How hermeval maps to the recommendations
 
 | Recommended in [1, 3] | In hermeval |
 |---|---|
@@ -374,51 +287,41 @@ again; it makes each of those inputs declared, pinned and checked.
 
 ## Documentation
 
-| Guide | For |
+| Guide | Contents |
 |---|---|
-| [hermeval, explained simply](docs/explained.md) | anyone: what evaluations are, why scores move, how hermeval helps |
-| [The UI guide](docs/ui.md) | using the browser UI, with screenshots |
-| [What a run records](docs/outputs.md) | every file, field, setting and measure, and which study it comes from |
-| [Licences](docs/licences.md) | the licences of everything hermeval uses |
-| [The first experiment](experiments/feasibility/README.md) | what we ran and found |
+| [hermeval, explained simply](docs/explained.md) | an introduction for LLM users without technical background |
+| [The UI guide](docs/ui.md) | the browser UI, screen by screen |
+| [What a run records](docs/outputs.md) | every spec key, output field and report measure, with its source |
+| [Licences](docs/licences.md) | the licences of all dependencies, tools, data and models |
+| [The first experiment](experiments/feasibility/README.md) | what was run and found, and the GPU plan |
 
-## Develop
+## Development
 
 ```sh
 git clone https://github.com/bharatsikka/hermeval
 cd hermeval
-nix develop .#dev
+nix develop .#dev      # Python with the package from source, pytest, ruff
+nix flake check -L     # what CI runs
 ```
 
-gives Python with the package from source, pytest and ruff.
+`nix flake check` builds the package (running its tests), builds it with
+the UI and through the overlay, and runs ruff, all in the Nix sandbox. CI
+runs it on Linux for every pull request and on macOS on request.
 
-Everything is built and tested by Nix. One command builds the package
-(which runs its tests), builds it again with the UI and through the overlay,
-and runs ruff; CI runs exactly this, on Linux for every pull request and on
-macOS on request:
+Changes reach `main` through pull requests. Enable the hook that refuses
+direct pushes once per checkout: `git config core.hooksPath .githooks`.
 
-```sh
-nix flake check -L
-```
-
-Changes reach `main` through pull requests, never by a direct push: make a
-branch, push it, open a pull request, and merge it (squashed) once CI
-passes. A hook refuses pushes to `main`; enable it once in each checkout:
-
-```sh
-git config core.hooksPath .githooks
-```
-
-## Where things are
-
-| Path | What |
+| Path | Contents |
 |---|---|
-| `pkg/python/` | the `hermeval` Python package |
-| `engines/` | uv lock files for the engines Nix does not build (vLLM, SGLang) |
-| `tools/install-nix.sh` | installs Nix on a rented machine that is a container |
-| `docs/` | the guides listed above |
-| `experiments/` | experiments made with hermeval: specs, results, notes |
-| `flake.nix` | the packages (with and without the UI), the shells, the checks CI runs |
+| `pkg/python/` | the `hermeval` Python package and its tests |
+| `engines/` | uv lock files for vLLM and SGLang |
+| `docs/` | the guides |
+| `experiments/` | specs, results and notes of experiments made with hermeval |
+| `tools/install-nix.sh` | installs Nix on a container machine (rented GPUs) |
+| `flake.nix` | packages, shells, overlay and checks |
+
+Status: early (0.0.1). Tested live on llama.cpp and Ollama; the vLLM, SGLang
+and hosted paths are tested against fakes until they are run on a GPU.
 
 ## References
 
@@ -450,5 +353,5 @@ achieve; it does not implement deterministic kernels [4, 5, 6].
 
 ## Licence
 
-Apache-2.0. The licences of everything hermeval uses are listed in
+[Apache-2.0](LICENSE). The licences of everything hermeval uses are in
 [docs/licences.md](docs/licences.md).

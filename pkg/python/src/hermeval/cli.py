@@ -20,29 +20,39 @@ def main(arguments: list[str] | None = None) -> None:
 
 
 def _main(arguments: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="hermeval")
+    from hermeval import __version__
+
+    parser = argparse.ArgumentParser(
+        prog="hermeval",
+        description="Hermetic LLM evaluation: pin, check, run and compare evaluations.",
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"hermeval {__version__}"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
 
     run = commands.add_parser("run", help="run a spec against its engine")
-    run.add_argument("spec")
-    run.add_argument("--out", default="results")
+    run.add_argument("spec", help="the spec file (TOML)")
+    run.add_argument(
+        "--out", default="results", help="directory for results (default: results)"
+    )
     run.add_argument("--timeout", type=float, default=600.0, help="seconds per item")
 
     check = commands.add_parser(
         "check", help="is this spec hermetic on the engine now running?"
     )
-    check.add_argument("spec")
+    check.add_argument("spec", help="the spec file (TOML)")
     check.add_argument("--json", action="store_true", help="the checklist as JSON")
 
     browser = commands.add_parser("ui", help="build and check a spec in the browser")
     browser.add_argument("spec", help="the spec file to edit; created if missing")
-    browser.add_argument("--port", type=int, default=8765)
+    browser.add_argument("--port", type=int, default=8765, help="default: 8765")
     browser.add_argument(
         "--no-browser", action="store_true", help="do not open a browser window"
     )
 
     weights = commands.add_parser("weights", help="print a model file's hashes")
-    weights.add_argument("file")
+    weights.add_argument("file", help="a model file (GGUF or any other)")
 
     table = commands.add_parser("report", help="compare runs; the first is baseline")
     table.add_argument("runs", nargs="+", help="result directories")
@@ -54,7 +64,7 @@ def _main(arguments: list[str] | None = None) -> None:
     )
 
     hashing = commands.add_parser("hash", help="print a spec's hash")
-    hashing.add_argument("spec")
+    hashing.add_argument("spec", help="the spec file (TOML)")
 
     options = parser.parse_args(arguments)
     if options.command == "run":
