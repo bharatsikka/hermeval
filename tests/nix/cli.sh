@@ -8,6 +8,13 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 hermeval --version | grep -q '^hermeval [0-9]' || fail "--version"
 hermeval --help | grep -q 'check' || fail "--help"
+hermeval --help | grep -q 'hermeval COMMAND --help' || fail "--help's examples"
+for command in run check ui weights report hash; do
+  hermeval "$command" --help > /dev/null || fail "$command --help"
+done
+# Without the UI's packages, `ui` says how to get them, in one line.
+hermeval ui 2> ui.txt && fail "ui without Shiny should fail" || true
+grep -q 'nix run github:bharatsikka/hermeval#ui' ui.txt || fail "ui without Shiny"
 
 # A spec's hash, and what it leaves unpinned.
 hermeval hash experiments/feasibility/specs/example.toml > hash.txt

@@ -18,6 +18,14 @@ that produced it.
 - `nix run github:bharatsikka/hermeval#ui` starts the browser UI directly,
   on `run.toml` or a spec named after `--`; `nix run` alone is the command
   line.
+- `hermeval --help` lists the commands with examples, and every command's
+  `--help` says what it does.
+
+### Changed
+
+- `hermeval ui` edits `run.toml` when no spec is named.
+- Without the UI installed, `hermeval ui` points to `nix run
+  github:bharatsikka/hermeval#ui`.
 
 ## [0.1.0] - 2026-11-15
 

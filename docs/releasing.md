@@ -46,7 +46,8 @@ Every pull request that changes what users see adds a line to the
    check, and publishes a GitHub release with that version's changelog
    section as its notes.
 
-4. Point the Nix overlay's `hermeval-bundle` at the tag: set `rev` to the
-   tagged commit and `version` in its `pkgs/hermeval-src.nix`.
+4. Anyone can then use exactly this version, for example
+   `nix run github:bharatsikka/hermeval/v0.2.0#ui`, or the tag as a flake
+   input.
 
 PyPI is not used yet; it comes when the repository is public.

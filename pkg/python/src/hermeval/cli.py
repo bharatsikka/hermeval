@@ -14,6 +14,19 @@ from hermeval import gguf, preflight, report, runner
 from hermeval.spec import load_spec, sha256_file, spec_hash, unpinned
 
 
+EPILOG = """\
+examples:
+  hermeval check run.toml           is everything pinned and matching?
+  hermeval run run.toml             run it; prints the results directory
+  hermeval report results/a results/b
+                                    compare b with a
+  hermeval ui                       the browser UI, on run.toml
+
+Run `hermeval COMMAND --help` for a command's options.
+Guide: https://github.com/bharatsikka/hermeval#readme
+"""
+
+
 def main(arguments: list[str] | None = None) -> None:
     """Run a command; a problem the user can fix is one line, not a traceback."""
     try:
@@ -43,36 +56,69 @@ def _main(arguments: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="hermeval",
         description="Hermetic LLM evaluation: pin, check, run and compare evaluations.",
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "--version", action="version", version=f"hermeval {__version__}"
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
-    run = commands.add_parser("run", help="run a spec against its engine")
+    run = commands.add_parser(
+        "run",
+        help="run a spec against its engine",
+        description="Run a spec against its engine. It stops first if the checklist "
+        "has an item to fix; a stopped run continues where it stopped. Prints the "
+        "run's results directory.",
+    )
     run.add_argument("spec", help="the spec file (TOML)")
     run.add_argument(
         "--out", default="results", help="directory for results (default: results)"
     )
-    run.add_argument("--timeout", type=float, default=600.0, help="seconds per item")
+    run.add_argument(
+        "--timeout", type=float, default=600.0, help="seconds per item (default: 600)"
+    )
 
     check = commands.add_parser(
-        "check", help="is this spec hermetic on the engine now running?"
+        "check",
+        help="is this spec hermetic on the engine now running?",
+        description="Check everything the spec depends on against the engine now "
+        "running. Exits with status 1 if an item must be fixed before a run.",
     )
     check.add_argument("spec", help="the spec file (TOML)")
     check.add_argument("--json", action="store_true", help="the checklist as JSON")
 
-    browser = commands.add_parser("ui", help="build and check a spec in the browser")
-    browser.add_argument("spec", help="the spec file to edit; created if missing")
+    browser = commands.add_parser(
+        "ui",
+        help="build and check a spec in the browser",
+        description="Edit, check and run a spec, and compare runs, in the browser. "
+        "Needs the UI: with Nix, nix run github:bharatsikka/hermeval#ui.",
+    )
+    browser.add_argument(
+        "spec",
+        nargs="?",
+        default="run.toml",
+        help="the spec file to edit; created if missing (default: run.toml)",
+    )
     browser.add_argument("--port", type=int, default=8765, help="default: 8765")
     browser.add_argument(
         "--no-browser", action="store_true", help="do not open a browser window"
     )
 
-    weights = commands.add_parser("weights", help="print a model file's hashes")
+    weights = commands.add_parser(
+        "weights",
+        help="print a model file's hashes",
+        description="Print a model file's SHA-256 and, for GGUF, the weights hash "
+        "that does not depend on the order of the file's tensors.",
+    )
     weights.add_argument("file", help="a model file (GGUF or any other)")
 
-    table = commands.add_parser("report", help="compare runs; the first is baseline")
+    table = commands.add_parser(
+        "report",
+        help="compare runs; the first is baseline",
+        description="Score runs and compare each with the first, on the same "
+        "questions (see docs/outputs.md for every column).",
+    )
     table.add_argument("runs", nargs="+", help="result directories")
     table.add_argument(
         "--format",
@@ -81,7 +127,11 @@ def _main(arguments: list[str] | None = None) -> None:
         help="markdown to read, json or csv for other programs",
     )
 
-    hashing = commands.add_parser("hash", help="print a spec's hash")
+    hashing = commands.add_parser(
+        "hash",
+        help="print a spec's hash",
+        description="Print the spec's hash, and every input it does not pin yet.",
+    )
     hashing.add_argument("spec", help="the spec file (TOML)")
 
     options = parser.parse_args(arguments)
@@ -111,8 +161,8 @@ def _main(arguments: list[str] | None = None) -> None:
             import shiny
         except ImportError:
             sys.exit(
-                "hermeval: the UI needs Shiny for Python. With Nix, use "
-                "github:bharatsikka/hermeval#with-ui; with pip, "
+                "hermeval: the UI needs Shiny for Python. With Nix: nix run "
+                "github:bharatsikka/hermeval#ui; with pip: "
                 "pip install 'hermeval[ui]'."
             )
         print(f"hermeval UI for {options.spec}: http://127.0.0.1:{options.port}")

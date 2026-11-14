@@ -120,12 +120,7 @@
             ui = {
               type = "app";
               program = "${pkgs.writeShellScript "hermeval-ui" ''
-                spec=run.toml
-                case "''${1:-}" in
-                  ""|-*) ;;
-                  *) spec=$1; shift ;;
-                esac
-                exec ${hermeval-with-ui}/bin/hermeval ui "$spec" "$@"
+                exec ${hermeval-with-ui}/bin/hermeval ui "$@"
               ''}";
               meta.description = "hermeval's browser UI";
             };
