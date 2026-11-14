@@ -323,6 +323,25 @@ direct pushes once per checkout: `git config core.hooksPath .githooks`.
 Status: early (0.0.1). Tested live on llama.cpp and Ollama; the vLLM, SGLang
 and hosted paths are tested against fakes until they are run on a GPU.
 
+## Citing
+
+If you use hermeval in your work, please cite it. GitHub's "Cite this
+repository" button reads [CITATION.cff](CITATION.cff); in BibTeX:
+
+```bibtex
+@software{sikka_hermeval_2026,
+  author  = {Sikka, Bharat},
+  title   = {hermeval: hermetic {LLM} evaluation},
+  year    = {2026},
+  version = {0.0.1},
+  url     = {https://github.com/bharatsikka/hermeval},
+  license = {Apache-2.0}
+}
+```
+
+Please also cite the studies whose measures hermeval implements, [1] to [3]
+below; they are listed in `CITATION.cff` as well.
+
 ## References
 
 1. D. Pape, J. Evertz, L. Schönherr. "The Silent Hyperparameter: Quantifying
