@@ -44,7 +44,10 @@ ssh -L 8765:127.0.0.1:8765 user@machine
 
 ## The page
 
-![The UI when it first opens](images/ui-1-start.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-1-start-dark.png">
+  <img alt="The UI when it first opens" src="images/ui-1-start.png">
+</picture>
 
 - **On the left** is the spec file's path, a status box, and two buttons.
   **Save and check** writes the file and runs every check. **Check again**
@@ -65,7 +68,10 @@ The status box always tells you where you stand:
 
 ## 1. Engine
 
-![The Engine tab](images/ui-2-engine.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-2-engine-dark.png">
+  <img alt="The Engine tab" src="images/ui-2-engine.png">
+</picture>
 
 Choose the engine and enter the address it listens on. The version and the
 options you started it with are recorded with every run, so that someone
@@ -77,7 +83,10 @@ environment.
 
 ## 2. Model
 
-![The Model tab](images/ui-3-model.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-3-model-dark.png">
+  <img alt="The Model tab" src="images/ui-3-model.png">
+</picture>
 
 Enter the name the engine serves the model under. The hash is what pins the
 model: hermeval asks the engine which weights it loaded and compares their
@@ -89,7 +98,10 @@ hash of what the engine has loaded (see "Fill them in" below).
 
 ## 3. Dataset
 
-![The Dataset tab](images/ui-4-dataset.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-4-dataset-dark.png">
+  <img alt="The Dataset tab" src="images/ui-4-dataset.png">
+</picture>
 
 Point to your questions file. The preview shows the first items, so you can
 see at once whether the question and answer fields are the right ones.
@@ -97,7 +109,10 @@ see at once whether the question and answer fields are the right ones.
 
 ## 4. Prompt
 
-![The Prompt tab](images/ui-5-prompt.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-5-prompt-dark.png">
+  <img alt="The Prompt tab" src="images/ui-5-prompt.png">
+</picture>
 
 Write the system message and the template each question is put into. The
 preview shows the messages for your first question. **Show what the model
@@ -107,7 +122,10 @@ SGLang cannot.)
 
 ## 5. Settings
 
-![The Settings tab](images/ui-6-settings.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-6-settings-dark.png">
+  <img alt="The Settings tab" src="images/ui-6-settings.png">
+</picture>
 
 How answers are generated and how many times the run is repeated. Repeats
 are what show whether the same inputs give the same answers. The two
@@ -116,7 +134,10 @@ answers; the checks below tell you if the one for your engine is missing.
 
 ## 6. Checklist
 
-![The checklist with items to review](images/ui-7-checklist-review.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-7-checklist-review-dark.png">
+  <img alt="The checklist with items to review" src="images/ui-7-checklist-review.png">
+</picture>
 
 Everything the run depends on, in the order to fix it. Each item that needs
 attention says **what to do**.
@@ -126,16 +147,25 @@ dataset, of the weights the engine loaded, of the rendered prompts. **Fill
 them in**, on the left, puts all of those into the spec, saves it and checks
 again:
 
-![The checklist when the spec is hermetic](images/ui-8-checklist-hermetic.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-8-checklist-hermetic-dark.png">
+  <img alt="The checklist when the spec is hermetic" src="images/ui-8-checklist-hermetic.png">
+</picture>
 
 When something stops the run, the item is marked *to fix* and tells you how.
 Here the engine is not running:
 
-![The checklist when the engine is not running](images/ui-10-blocked.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-10-blocked-dark.png">
+  <img alt="The checklist when the engine is not running" src="images/ui-10-blocked.png">
+</picture>
 
 ## 7. Spec file
 
-![The Spec file tab](images/ui-9-spec-file.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-9-spec-file-dark.png">
+  <img alt="The Spec file tab" src="images/ui-9-spec-file.png">
+</picture>
 
 The file the form writes, and its hash. Two runs with the same spec hash
 declared the same inputs. From here, run it:
@@ -147,6 +177,8 @@ hermeval run run.toml --out results
 ## Light and dark
 
 The UI follows your system's light or dark setting when it opens. The
-button at the top right switches between the two.
+button at the top right switches between the two. (The screenshots in this
+guide do the same: they follow your browser's setting.) This is the dark
+theme:
 
-![The UI in dark mode](images/ui-11-dark.png)
+<img alt="The UI in dark mode" src="images/ui-8-checklist-hermetic-dark.png">
