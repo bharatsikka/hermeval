@@ -27,7 +27,8 @@ Everything else hermeval does uses Python's own standard library.
 
 ## The browser UI
 
-`hermeval ui` (the `with-ui` package, or `pip install 'hermeval[ui]'`) adds
+`hermeval ui` (`nix run github:bharatsikka/hermeval#ui`, the `with-ui`
+package, or `pip install 'hermeval[ui]'`) adds
 Shiny for Python and what it uses:
 
 | Package | Version | Licence |

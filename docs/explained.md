@@ -144,6 +144,9 @@ than proof.
 
 ## Where to go next
 
+- To see hermeval for yourself, with [Nix](https://nixos.org/download/)
+  installed, type `nix run github:bharatsikka/hermeval#ui` in a terminal:
+  the screens below open in your browser.
 - The [README](../README.md) shows how to install hermeval and run an
   evaluation.
 - [The UI guide](ui.md) walks through the browser screens, with pictures.

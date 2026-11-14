@@ -80,3 +80,28 @@ def test_version(capsys):
     from hermeval import __version__
 
     assert capsys.readouterr().out == f"hermeval {__version__}\n"
+
+
+def test_help_has_examples_and_every_command_explains_itself(capsys):
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    output = capsys.readouterr().out
+    assert "examples:" in output and "hermeval COMMAND --help" in output
+    for command in ["run", "check", "ui", "weights", "report", "hash"]:
+        with pytest.raises(SystemExit) as stopped:
+            main([command, "--help"])
+        assert stopped.value.code == 0
+        assert len(capsys.readouterr().out.split("\n\n")[1]) > 40, command
+
+
+def test_ui_edits_run_toml_by_default(monkeypatch, tmp_path, capsys):
+    shiny = pytest.importorskip("shiny")
+    monkeypatch.chdir(tmp_path)
+
+    started = {}
+    monkeypatch.setattr(
+        shiny, "run_app", lambda app, **options: started.update(options)
+    )
+    main(["ui", "--no-browser", "--port", "8799"])
+    assert "hermeval UI for run.toml" in capsys.readouterr().out
+    assert started == {"port": 8799, "launch_browser": False}

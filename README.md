@@ -66,10 +66,10 @@ hermeval is a Nix flake and a Python package.
 
 | Command | Gives you |
 |---|---|
+| `nix run github:bharatsikka/hermeval#ui` | the browser UI, straight away, on `run.toml` in the current folder (`#ui -- my.toml` for another spec) |
+| `nix run github:bharatsikka/hermeval -- <command>` | `hermeval`, run once without installing (`-- --help` lists the commands) |
 | `nix develop github:bharatsikka/hermeval` | a shell with `hermeval`, llama.cpp, Ollama and uv |
-| `nix run github:bharatsikka/hermeval#ui` | the browser UI, straight away, on `run.toml` in the current folder (or `#ui -- my.toml`) |
-| `nix develop github:bharatsikka/hermeval#ui` | the same, with the browser UI |
-| `nix run github:bharatsikka/hermeval -- <command>` | `hermeval`, run once without installing |
+| `nix develop github:bharatsikka/hermeval#ui` | the same shell, with the browser UI |
 | `nix shell github:bharatsikka/hermeval` | `hermeval` in your shell, for an engine you already have |
 | `nix profile install github:bharatsikka/hermeval` | `hermeval` installed in your profile |
 
@@ -124,7 +124,7 @@ hashes it observes), or by hand as [below](#configuration):
 nix run github:bharatsikka/hermeval#ui
 ```
 
-(or `hermeval ui run.toml` in a hermeval shell).
+(or `hermeval ui` in a hermeval shell).
 
 Check it, run it, and compare runs:
 
@@ -156,10 +156,17 @@ hermetic: yes
 | `hermeval check SPEC` | checks everything the run depends on, without sending a question | `--json` |
 | `hermeval run SPEC` | runs the spec; resumes if interrupted | `--out DIR` (default `results`), `--timeout SECONDS` per answer |
 | `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv` |
-| `hermeval ui SPEC` | edits, checks and runs a spec, and compares runs, in the browser | `--port` (default 8765), `--no-browser` |
+| `hermeval ui [SPEC]` | edits, checks and runs a spec (default `run.toml`), and compares runs, in the browser | `--port` (default 8765), `--no-browser` |
 | `hermeval weights FILE` | prints a model file's hash, and for GGUF its order-independent weights hash | |
 | `hermeval hash SPEC` | prints the spec's hash and what it leaves unpinned | |
 | `hermeval --version` | prints the version | |
+
+`hermeval --help` lists the commands with examples, and `hermeval COMMAND
+--help` gives one command's options; with Nix and nothing installed,
+`nix run github:bharatsikka/hermeval -- --help`. The UI is not in the default
+package, to keep it small: start it with `nix run
+github:bharatsikka/hermeval#ui`, which takes the same arguments as
+`hermeval ui` after `--`.
 
 The same functions are available from Python: `hermeval.run`,
 `hermeval.load_spec`, `hermeval.preflight.preflight`,
@@ -314,7 +321,8 @@ nix flake check -L     # what CI runs
 | Check | What it proves |
 |---|---|
 | `package`, `with-ui`, `overlay` | the package builds and its tests pass (with and without the UI, and as another flake gets it) |
-| `cli` | the installed command works as a user would use it: every subcommand, its errors (one line, no traceback), and every result stored in the repository still reads in every report format |
+| `cli` | the installed command works as a user would use it: every subcommand and its help, its errors (one line, no traceback), and every result stored in the repository still reads in every report format |
+| `ui-app` | `nix run .#ui` starts the UI's command |
 | `shell-default`, `shell-ui`, `shell-dev` | every `nix develop` shell builds |
 | `consistency` | one version everywhere, no broken link in the docs, a valid example spec, engine lock files for the pinned Python |
 | `ruff`, `licence`, `citation` | lint and formatting; a licence header on every source file; a valid `CITATION.cff` |

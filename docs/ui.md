@@ -20,17 +20,20 @@ nix run github:bharatsikka/hermeval#ui
 or, in a hermeval shell:
 
 ```sh
-hermeval ui run.toml
+hermeval ui
 ```
 
-`run.toml` is the spec file to edit. If it does not exist yet, the UI starts
+Both edit `run.toml` in the current folder; name another spec to edit that
+instead (`nix run github:bharatsikka/hermeval#ui -- my.toml`, or
+`hermeval ui my.toml`). If it does not exist yet, the UI starts
 from a sensible template and creates the file when you first save. A browser
 window opens at `http://127.0.0.1:8765`.
 
-The UI is an optional part of hermeval. With Nix, `nix run
-github:bharatsikka/hermeval#ui` starts it with nothing installed; add a spec
-name after `--` to edit another file (`#ui -- my.toml`), and `--no-browser`
-or `--port` as for `hermeval ui`. For a shell with the UI and the engines:
+The UI is an optional part of hermeval, kept out of the default package to
+keep that small. With Nix, `nix run github:bharatsikka/hermeval#ui` starts it
+with nothing installed; everything after `--` goes to `hermeval ui`, for
+example `-- my.toml --port 8800 --no-browser` (`-- --help` lists the
+options). For a shell with the UI and the engines:
 
 ```sh
 nix develop github:bharatsikka/hermeval#ui
