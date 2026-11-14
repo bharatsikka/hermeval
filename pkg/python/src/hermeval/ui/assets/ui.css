@@ -77,6 +77,8 @@ body, .bslib-page-sidebar, .bslib-sidebar-layout > .main { background: var(--hv-
 .hv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.2rem; max-width: 52rem; }
 .hv-grid .shiny-input-container { width: 100% !important; }
 .hv-wide .shiny-input-container { width: 100% !important; max-width: 52rem; }
+.hv-boxes .shiny-input-container { width: 100% !important; max-width: 52rem; }
+.hv-boxes .checkbox { margin-bottom: .35rem; }
 .hv-wide textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; }
 .hv-mono input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .78rem; }
 @media (max-width: 760px) { .hv-grid { grid-template-columns: 1fr; } }

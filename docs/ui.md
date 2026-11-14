@@ -132,6 +132,11 @@ are what show whether the same inputs give the same answers. The two
 checkboxes are the settings that make llama.cpp and Ollama repeat their
 answers; the checks below tell you if the one for your engine is missing.
 
+**Record token probabilities** stores, with each answer, how probable each
+token was. That is what lets two runs be compared token by token; see
+[what the report measures](outputs.md). **Seeds** repeats the whole run
+once for each seed you list.
+
 ## 6. Checklist
 
 <picture>

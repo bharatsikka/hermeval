@@ -46,6 +46,12 @@ def _main(arguments: list[str] | None = None) -> None:
 
     table = commands.add_parser("report", help="compare runs; the first is baseline")
     table.add_argument("runs", nargs="+", help="result directories")
+    table.add_argument(
+        "--format",
+        choices=["markdown", "json", "csv"],
+        default="markdown",
+        help="markdown to read, json or csv for other programs",
+    )
 
     hashing = commands.add_parser("hash", help="print a spec's hash")
     hashing.add_argument("spec")
@@ -55,7 +61,11 @@ def _main(arguments: list[str] | None = None) -> None:
 
         def show(stored: int, total: int, record: dict) -> None:
             mark = "right" if record["correct"] else "wrong"
-            print(f"{stored}/{total}  {mark}", file=sys.stderr, flush=True)
+            print(
+                f"{stored}/{total}  {mark}  {record['seconds']:.1f}s",
+                file=sys.stderr,
+                flush=True,
+            )
 
         print(runner.run(options.spec, options.out, options.timeout, show))
     elif options.command == "check":
@@ -88,7 +98,12 @@ def _main(arguments: list[str] | None = None) -> None:
         if gguf.is_gguf(options.file):
             print(f"weights_sha256  {gguf.weights_hash(options.file)}")
     elif options.command == "report":
-        print(report.table(options.runs))
+        render = {
+            "markdown": report.table,
+            "json": report.as_json,
+            "csv": report.as_csv,
+        }[options.format]
+        print(render(options.runs), end="" if options.format == "csv" else "\n")
     else:
         spec = load_spec(options.spec)
         print(spec_hash(spec))

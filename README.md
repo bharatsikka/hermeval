@@ -40,6 +40,9 @@ pinned and checked.
 | Publish per-sample outputs for paired tests | Every raw response is stored; the report gives paired comparisons |
 | Separate repeat variance from differences between setups | Repeats per spec; answers changed across repeats are reported |
 | Control caching and batching | `cache_prompt`, `cold_start` and `batching.concurrency` are spec inputs |
+| Align hidden engine defaults (repetition penalty, added start token) | The engine's own defaults are recorded; unexplained prompt tokens are reported; a check warns about Ollama's repetition penalty |
+| Report disagreement, length and token-level divergence, not only the score | The report gives all of them when token probabilities are recorded |
+| Report mean accuracy, answer length and error bars over several runs [2] | Several seeds and repeats per spec; spread of score and of length |
 
 ## Install
 
@@ -205,6 +208,8 @@ temperature = 0.0
 seed = 0
 max_tokens = 512
 cache_prompt = false           # llama.cpp: do not reuse work between requests
+logprobs = true                # record token probabilities with each answer
+top_logprobs = 5
 
 [determinism]
 repeats = 3
@@ -245,9 +250,10 @@ hermeval run run.toml --out results
 ```
 
 Each run gets a directory named after the run and its spec hash, holding
-`manifest.json` (the spec, what was observed, the hardware) and
-`responses.jsonl` (every raw answer, scored). A run that stops continues
-where it stopped when started again.
+`manifest.json` (the spec, what was observed, the hardware),
+`responses.jsonl` (every answer with the engine's full reply, scored) and
+`summary.json` (scores, lengths, timing). A run that stops continues where
+it stopped when started again.
 
 **7. Compare runs.** Change one thing in a copy of the spec (the
 quantisation, the engine, the batching), run it, then:
@@ -256,9 +262,15 @@ quantisation, the engine, the batching), run it, then:
 hermeval report results/my-first-run-1a2b3c4d5e6f results/my-second-run-6f5e4d3c2b1a
 ```
 
-The report gives each run's score with a bootstrap 95% interval and the
-share of answers that changed between repeats, then compares each run with
-the first on the same questions (difference, its interval, McNemar's test).
+The report gives each run's score with a bootstrap 95% interval, how its
+answers held up across repeats, and its timing; then it compares each run
+with the first on the same questions: the difference and whether it is
+significant, how many answers differ, and, token by token, where the answers
+part and how far the probabilities had drifted before that. `--format json`
+and `--format csv` give the same numbers to other programs.
+
+[What a run records, and what the report measures](docs/outputs.md)
+explains every file, field and column.
 
 ### Other engines
 
@@ -295,7 +307,9 @@ the batch.
 | Settings | `[settings]`, sent with every request | |
 | Requests in flight | `batching.concurrency` | |
 | Reused work | `cache_prompt = false` (llama.cpp), `determinism.cold_start = true` (Ollama) | |
-| Engine | `engine.name`, `engine.version`, `engine.flags` | recorded, not yet checked |
+| Seeds | `settings.seed`, or `determinism.seeds` for several | |
+| Engine | `engine.name`, `engine.version`, `engine.flags` | the version against what the engine reports |
+| Settings the engine applies on its own | recorded from the engine | `hermeval check` warns when the spec leaves one to the engine |
 
 A run's manifest says `hermetic: true` only when the weights and dataset
 hashes are declared and the weights the engine loaded match.
@@ -333,7 +347,7 @@ git config core.hooksPath .githooks
 | `pkg/python/` | the `hermeval` Python package |
 | `engines/` | uv lock files for the engines Nix does not build (vLLM, SGLang) |
 | `tools/install-nix.sh` | installs Nix on a rented machine that is a container |
-| `docs/` | guides: [the UI](docs/ui.md) |
+| `docs/` | guides: [the UI](docs/ui.md), [what a run records and what the report measures](docs/outputs.md) |
 | `experiments/` | experiments made with hermeval: specs, results, notes |
 | `flake.nix` | the packages (with and without the UI), the shells, the checks CI runs |
 
@@ -342,7 +356,8 @@ git config core.hooksPath .githooks
 1. D. Pape, J. Evertz, L. Schönherr. "The Silent Hyperparameter: Quantifying
    the Impact of Inference Backends on LLM Reproducibility." arXiv:2605.19537,
    2026.
-2. Yuan et al. "Understanding and Mitigating Numerical Sources of
+2. J. Yuan, H. Li, X. Ding, W. Xie, Y.-J. Li, W. Zhao, K. Wan, J. Shi, X. Hu,
+   Z. Liu. "Understanding and Mitigating Numerical Sources of
    Nondeterminism in LLM Inference." arXiv:2506.09501, 2025.
 3. S. Masoudian, P. Shafaei, M. Swain, M. Schedl. "What We Observe as LLM
    Behavior Can Be a Side-effect of Inference Backend." arXiv:2608.04714,

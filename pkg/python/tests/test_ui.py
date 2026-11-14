@@ -11,6 +11,9 @@ def test_a_new_spec_is_complete_and_asks_for_repeatable_answers(tmp_path):
     spec = L.read_or_new(tmp_path / "new.toml")
     assert spec["engine"]["name"] == "llama.cpp"
     assert spec["settings"]["cache_prompt"] is False
+    # ... and records token probabilities, so runs can be compared closely.
+    assert spec["settings"]["logprobs"] is True
+    assert spec["settings"]["top_logprobs"] == 5
     # The starting spec survives the form unchanged, apart from empty values.
     saved = L.from_form(spec, L.to_form(spec))
     assert "version" not in saved["engine"]
@@ -88,3 +91,23 @@ def test_the_app_builds(tmp_path):
     assert type(app).__name__ == "App"
     # Building the app does not create the file; saving does.
     assert not (tmp_path / "new.toml").exists()
+
+
+def test_token_probabilities_and_seeds_in_the_form(write_spec):
+    spec = load_spec(write_spec())
+    values = L.to_form(spec)
+    assert values["settings__logprobs"] is False and values["determinism__seeds"] == ""
+    values["settings__logprobs"] = True
+    values["determinism__seeds"] = "0, 1,2"
+    saved = L.from_form(spec, values)
+    assert saved["settings"]["logprobs"] is True
+    assert saved["settings"]["top_logprobs"] == 5
+    assert saved["determinism"]["seeds"] == [0, 1, 2]
+    assert L.to_form(saved)["determinism__seeds"] == "0, 1, 2"
+
+    values["settings__logprobs"] = False
+    values["determinism__seeds"] = ""
+    saved = L.from_form(saved, values)
+    assert "logprobs" not in saved["settings"]
+    assert "top_logprobs" not in saved["settings"]
+    assert "seeds" not in saved["determinism"]

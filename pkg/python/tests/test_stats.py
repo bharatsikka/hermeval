@@ -1,7 +1,7 @@
 import pytest
 
 from hermeval import run, stats
-from hermeval.report import table
+from hermeval.report import analyse, table
 
 
 def test_accuracy_interval_contains_the_mean_and_is_repeatable():
@@ -38,10 +38,14 @@ def test_report_compares_two_runs(engine, write_spec, tmp_path):
     )
     assert first != second
 
+    found = analyse([first, second])
+    one, two = found["runs"]
+    assert one["score"] == 0.25 and one["passes"] == 2
+    # The first engine repeats itself; the second never does.
+    assert one["answers_changed"] == 0.0 and one["verdicts_changed"] == 0.0
+    assert two["answers_changed"] == 1.0
+    assert found["comparisons"][0]["baseline"] == first.name
+
     report = table([first, second])
-    rows = [line for line in report.splitlines() if line.startswith("| ")]
-    first_row = next(row for row in rows if row.startswith(f"| {first.name} | 4"))
-    second_row = next(row for row in rows if row.startswith(f"| {second.name} | 4"))
-    assert "| 25.0 |" in first_row and "| 0.0% | 0.0% |" in first_row
-    assert "| 100.0% |" in second_row
     assert f"Against {first.name}" in report
+    assert f"| {first.name} | 4 | 2 | 25.0 |" in report

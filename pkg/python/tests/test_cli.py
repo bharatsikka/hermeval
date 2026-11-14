@@ -36,12 +36,9 @@ def test_run_shows_progress(write_spec, engine, tmp_path, capsys):
     engine.answer = lambda question, count: "5"
     main(["run", str(write_spec()), "--out", str(tmp_path / "results")])
     captured = capsys.readouterr()
-    assert captured.err.splitlines() == [
-        "1/4  right",
-        "2/4  wrong",
-        "3/4  wrong",
-        "4/4  wrong",
-    ]
+    progress = [line.rsplit("  ", 1)[0] for line in captured.err.splitlines()]
+    assert progress == ["1/4  right", "2/4  wrong", "3/4  wrong", "4/4  wrong"]
+    assert captured.err.splitlines()[0].endswith("s")
     assert "example-" in captured.out
 
 
@@ -50,3 +47,25 @@ def test_hash_prints_what_is_not_pinned(write_spec, engine, capsys):
     lines = capsys.readouterr().out.splitlines()
     assert len(lines[0]) == 64
     assert lines[1] == "not pinned: dataset.sha256"
+
+
+def test_report_formats(write_spec, engine, tmp_path, capsys):
+    engine.answer = lambda question, count: "5"
+    first = tmp_path / "results"
+    main(["run", str(write_spec("a")), "--out", str(first)])
+    main(["run", str(write_spec("b", engine_version="2")), "--out", str(first)])
+    runs = sorted(str(path) for path in first.iterdir())
+    capsys.readouterr()
+
+    main(["report", *runs, "--format", "json"])
+    found = json.loads(capsys.readouterr().out)
+    assert [run["items"] for run in found["runs"]] == [4, 4]
+    assert found["comparisons"][0]["difference"] == 0.0
+
+    main(["report", *runs, "--format", "csv"])
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("name,items,seeds,passes,score,")
+    assert any(line.startswith("name,baseline,difference,") for line in lines)
+
+    main(["report", *runs])
+    assert "Token level, against" in capsys.readouterr().out
