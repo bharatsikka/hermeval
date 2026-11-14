@@ -72,6 +72,13 @@ with tempfile.TemporaryDirectory() as scratch:
     # Files copied out of the Nix store are read-only.
     for path in [copy, *copy.rglob("*")]:
         path.chmod(path.stat().st_mode | 0o200)
+    # Something to release, as there would be after a pull request or two.
+    log_path = copy / "CHANGELOG.md"
+    log_path.write_text(
+        log_path.read_text().replace(
+            "## [Unreleased]\n", "## [Unreleased]\n\n### Fixed\n\n- A rehearsal change.\n", 1
+        )
+    )
     major, minor, patch = (int(x) for x in version.split("."))
     after = f"{major}.{minor + 1}.0"
     done = subprocess.run(
@@ -86,6 +93,8 @@ with tempfile.TemporaryDirectory() as scratch:
         cff = (copy / "CITATION.cff").read_text()
         if moved != after or f"## [{after}] - 2030-01-02" not in log or 'date-released: "2030-01-02"' not in cff:
             problems.append("tools/release.py did not update every place")
+        if version != "0.0.1" and f"compare/v{version}...v{after}" not in log:
+            problems.append("tools/release.py did not link the comparison with the previous release")
         again = subprocess.run(
             [sys.executable, str(copy / "tools/release.py"), after, "--root", str(copy)],
             capture_output=True, text=True,
