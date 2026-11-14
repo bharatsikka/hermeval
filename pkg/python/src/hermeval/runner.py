@@ -3,13 +3,15 @@
 Output, in `<out>/<run name>-<first 12 characters of the spec hash>/`:
 
 - `manifest.json`: the spec, its hash and the observed environment
-- `responses.jsonl`: one line per repeat and item, with the raw response
+- `responses.jsonl`: one line per seed, repeat and item, with the raw response
+- `summary.json`: scores, lengths and timing, written when the run completes
 
 A run that stops part-way continues from where it stopped when started again.
 """
 
 import json
 import threading
+import time
 import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -65,12 +67,21 @@ def complete(endpoint: str, body: dict, timeout: float) -> dict:
         return json.loads(response.read())
 
 
-def _done(path: Path) -> set[tuple[int, int]]:
+def _done(path: Path) -> set[tuple[int | None, int, int]]:
     if not path.exists():
         return set()
     with open(path, encoding="utf-8") as file:
         records = [json.loads(line) for line in file if line.strip()]
-    return {(record["repeat"], record["item"]) for record in records}
+    return {(r.get("seed"), r["repeat"], r["item"]) for r in records}
+
+
+def seeds_of(spec: dict[str, Any]) -> list[int | None]:
+    """The seeds a run goes through: `determinism.seeds`, or the one in
+    `[settings]`, or none at all."""
+    listed = spec.get("determinism", {}).get("seeds")
+    if listed:
+        return list(listed)
+    return [spec["settings"].get("seed")]
 
 
 def prepare(spec_path: str | Path) -> dict[str, Any]:
@@ -189,50 +200,72 @@ def run(
     # Set when a request fails, so that those still waiting are not sent.
     stopped = threading.Event()
 
-    def ask(repeat: int, index: int) -> dict[str, Any]:
+    def ask(seed: int | None, repeat: int, index: int) -> dict[str, Any]:
         if stopped.is_set():
             raise RuntimeError("the run stopped before this request was sent")
         try:
-            return answer(repeat, index)
+            return answer(seed, repeat, index)
         except BaseException:
             stopped.set()
             raise
 
-    def answer(repeat: int, index: int) -> dict[str, Any]:
+    def answer(seed: int | None, repeat: int, index: int) -> dict[str, Any]:
         if cold_start:
             engines.unload(endpoint, engine, served_name)
         body = prepared["bodies"][index]
+        if seed is not None:
+            body = {**body, "seed": seed}
+        started = time.monotonic()
         raw = complete(endpoint, body, timeout)
+        seconds = time.monotonic() - started
         choice = raw["choices"][0]
         text = choice["message"].get("content") or ""
+        usage = raw.get("usage") or {}
         return {
+            "seed": seed,
             "repeat": repeat,
             "item": index,
+            # The item itself, so the answer can be matched to its question
+            # without relying on the dataset's order.
+            "item_sha256": sha256_text(canonical_json(items[index])),
             "request_sha256": sha256_text(canonical_json(body)),
             "prompt": prepared["prompts"][index],
             "text": text,
-            "correct": score(text, items[index][answer_field]),
+            **score(text, str(items[index][answer_field])),
             "finish_reason": choice.get("finish_reason"),
+            # What the engine counted, which shows a token it added itself.
+            "prompt_tokens": usage.get("prompt_tokens"),
+            "completion_tokens": usage.get("completion_tokens"),
+            "seconds": round(seconds, 4),
             "raw": raw,
         }
 
     responses_path = directory / "responses.jsonl"
     done = _done(responses_path)
     stored = len(done)
+    seeds = seeds_of(spec)
+    total = len(seeds) * repeats * len(items)
     with (
         open(responses_path, "a", encoding="utf-8") as file,
         ThreadPoolExecutor(max_workers=concurrency) as pool,
     ):
-        for repeat in range(repeats):
-            todo = [i for i in range(len(items)) if (repeat, i) not in done]
-            # Each answer is stored as soon as it arrives, so with several
-            # requests in flight the file's order is the order of arrival.
-            futures = [pool.submit(ask, repeat, i) for i in todo]
-            for future in as_completed(futures):
-                record = future.result()
-                file.write(json.dumps(record, ensure_ascii=False) + "\n")
-                file.flush()
-                stored += 1
-                if progress:
-                    progress(stored, repeats * len(items), record)
+        for seed in seeds:
+            for repeat in range(repeats):
+                todo = [i for i in range(len(items)) if (seed, repeat, i) not in done]
+                # Each answer is stored as soon as it arrives, so with several
+                # requests in flight the file's order is the order of arrival.
+                futures = [pool.submit(ask, seed, repeat, i) for i in todo]
+                for future in as_completed(futures):
+                    record = future.result()
+                    file.write(json.dumps(record, ensure_ascii=False) + "\n")
+                    file.flush()
+                    stored += 1
+                    if progress:
+                        progress(stored, total, record)
+
+    # What the run amounted to, for a reader who does not want every answer.
+    from hermeval import metrics
+
+    summary = metrics.summarise(directory)
+    (directory / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     return directory

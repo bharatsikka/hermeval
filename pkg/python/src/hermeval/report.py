@@ -1,80 +1,229 @@
-"""The results table: one row per run, then each run against the first."""
+"""The report: each run on its own, then each run against the first.
 
+`analyse` computes everything once; `table`, `as_json` and `as_csv` only
+present it. The measures are defined in `metrics.py`.
+"""
+
+import csv
+import io
 import json
 from pathlib import Path
 from typing import Any
 
-from hermeval import stats
+from hermeval import metrics
 
 
-def load_run(directory: str | Path) -> dict[str, Any]:
-    """A run's manifest and its complete repeats (texts and verdicts)."""
-    directory = Path(directory)
-    manifest = json.loads((directory / "manifest.json").read_text())
-    by_repeat: dict[int, dict[int, dict]] = {}
-    with open(directory / "responses.jsonl", encoding="utf-8") as file:
-        for line in file:
-            if line.strip():
-                record = json.loads(line)
-                by_repeat.setdefault(record["repeat"], {})[record["item"]] = record
-    if not by_repeat:
-        raise ValueError(f"{directory}: no responses")
-    items = len(by_repeat[0])
-    complete = [r for r in sorted(by_repeat) if len(by_repeat[r]) == items]
+def analyse(directories: list[str | Path]) -> dict[str, Any]:
+    """Every measure for the runs in `directories`; the first is the baseline."""
+    runs = [metrics.load(directory) for directory in directories]
+    # The same spec run in two places has the same directory name.
+    names = [run["name"] for run in runs]
+    for run in runs:
+        if names.count(run["name"]) > 1:
+            path = Path(run["directory"])
+            run["name"] = f"{path.parent.name}/{path.name}"
+    measured = [metrics.measure(run) for run in runs]
+    compared = [metrics.compare(runs[0], run) for run in runs[1:]]
+    adjusted = metrics.adjust([one["p_value"] for one in compared])
+    for one, p_value in zip(compared, adjusted, strict=True):
+        one["p_adjusted"] = p_value
+        one["exceeds_interval_width"] = (
+            abs(one["difference"]) > measured[0]["interval_width"]
+        )
+    scores = [one["score"] for one in measured]
     return {
-        "name": directory.name,
-        "manifest": manifest,
-        "texts": [[by_repeat[r][i]["text"] for i in range(items)] for r in complete],
-        "correct": [
-            [by_repeat[r][i]["correct"] for i in range(items)] for r in complete
-        ],
+        "runs": measured,
+        "comparisons": compared,
+        # The largest gap between any two runs.
+        "score_range": max(scores) - min(scores),
     }
 
 
-def _points(value: float) -> str:
-    return f"{100 * value:.1f}"
+def _points(value: float | None, suffix: str = "") -> str:
+    return "–" if value is None else f"{100 * value:.1f}{suffix}"
+
+
+def _number(value: float | None, digits: int = 1) -> str:
+    return "–" if value is None else f"{value:.{digits}f}"
+
+
+def _yes(value: bool | None) -> str:
+    return "–" if value is None else ("yes" if value else "no")
+
+
+def _table(header: list[str], rows: list[list[str]]) -> list[str]:
+    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    return lines + ["| " + " | ".join(row) + " |" for row in rows]
 
 
 def table(directories: list[str | Path]) -> str:
-    """A Markdown report. Scores are percentages; intervals are 95%."""
-    runs = [load_run(directory) for directory in directories]
-    lines = [
-        "| Run | Items | Repeats | Score | 95% interval | Width "
-        "| Score range over repeats | Answers changed | Verdicts changed | Hermetic |",
-        "|---|---|---|---|---|---|---|---|---|---|",
-    ]
-    widths = []
-    for run in runs:
-        correct = run["correct"]
-        mean, low, high = stats.accuracy_interval(correct[0])
-        widths.append(high - low)
-        scores = [sum(repeat) / len(repeat) for repeat in correct]
-        lines.append(
-            f"| {run['name']} | {len(correct[0])} | {len(correct)} "
-            f"| {_points(mean)} | {_points(low)} to {_points(high)} "
-            f"| {_points(high - low)} "
-            f"| {_points(min(scores))} to {_points(max(scores))} "
-            f"| {_points(stats.changed_share(run['texts']))}% "
-            f"| {_points(stats.changed_share(correct))}% "
-            f"| {'yes' if run['manifest'].get('hermetic') else 'no'} |"
+    """The report as Markdown. Scores and shares are percentages."""
+    found = analyse(directories)
+    runs, compared = found["runs"], found["comparisons"]
+    lines = ["Scores (95% interval from the first pass; range over all passes):", ""]
+    lines += _table(
+        [
+            "Run",
+            "Items",
+            "Passes",
+            "Score",
+            "95% interval",
+            "Width",
+            "Score range",
+            "Spread",
+            "Hermetic",
+        ],  # fmt: skip
+        [
+            [
+                r["name"],
+                str(r["items"]),
+                str(r["passes"]),
+                _points(r["score"]),
+                f"{_points(r['interval_low'])} to {_points(r['interval_high'])}",
+                _points(r["interval_width"]),
+                f"{_points(r['score_min'])} to {_points(r['score_max'])}",
+                _points(r["score_spread"]),
+                _yes(r["hermetic"]),
+            ]  # fmt: skip
+            for r in runs
+        ],
+    )
+    lines += ["", "Repeatability (repeats of the same seed) and answers:", ""]
+    lines += _table(
+        [
+            "Run",
+            "Answers changed",
+            "Verdicts changed",
+            "Parted at token",
+            "Top-1 probability spread",
+            "Output tokens",
+            "Length spread",
+            "Cut off",
+            "No answer found",
+        ],  # fmt: skip
+        [
+            [
+                r["name"],
+                _points(r["answers_changed"], "%"),
+                _points(r["verdicts_changed"], "%"),
+                _number(r["parted_at_token"]),
+                _number(r["top1_probability_spread"], 5),
+                _number(r["output_tokens_mean"]),
+                _number(r["output_tokens_spread"]),
+                _points(r["truncated"], "%"),
+                _points(r["unparsed"], "%"),
+            ]  # fmt: skip
+            for r in runs
+        ],
+    )
+    lines += ["", "Timing and prompt:", ""]
+    lines += _table(
+        [
+            "Run",
+            "Seconds per answer",
+            "95th percentile",
+            "Tokens per second",
+            "Prompt tokens",
+            "Unexplained prompt tokens",
+        ],  # fmt: skip
+        [
+            [
+                r["name"],
+                _number(r["seconds_mean"], 2),
+                _number(r["seconds_p95"], 2),
+                _number(r["tokens_per_second"]),
+                "–" if r["prompt_tokens"] is None else str(r["prompt_tokens"]),
+                "–"
+                if r["prompt_tokens_unexplained"] is None
+                else f"{r['prompt_tokens_unexplained']} items",
+            ]  # fmt: skip
+            for r in runs
+        ],
+    )
+    if compared:
+        base = runs[0]["name"]
+        lines += ["", f"Against {base} (first pass of each, same items):", ""]
+        lines += _table(
+            [
+                "Run",
+                "Difference",
+                "95% interval",
+                "McNemar p",
+                "Adjusted p",
+                "Larger than the baseline interval's width",
+                "Answers differ",
+                "Verdicts differ",
+                "Severe",
+                "Kappa",
+            ],  # fmt: skip
+            [
+                [
+                    c["name"],
+                    _points(c["difference"]),
+                    f"{_points(c['interval_low'])} to {_points(c['interval_high'])}",
+                    f"{c['p_value']:.3f}",
+                    f"{c['p_adjusted']:.3f}",
+                    _yes(c["exceeds_interval_width"]),
+                    _points(c["disagreement"], "%"),
+                    _points(c["verdicts_differ"], "%"),
+                    _yes(c["severe"]),
+                    _number(c["kappa"], 2),
+                ]  # fmt: skip
+                for c in compared
+            ],
         )
-    if len(runs) > 1:
-        baseline = runs[0]
+        lines += ["", f"Token level, against {base}:", ""]
+        lines += _table(
+            [
+                "Run",
+                "Answers parted",
+                "Parted at token",
+                "Divergence score",
+                "Log-probability error",
+                "Top-5 overlap",
+                "Length bias",
+                "Length magnitude",
+                "Within 25 tokens",
+                "Prompt tokens differ",
+            ],  # fmt: skip
+            [
+                [
+                    c["name"],
+                    _points(c["answers_parted"], "%"),
+                    _number(c["parted_at_token"]),
+                    _number(c["divergence_score"], 3),
+                    _number(c["logprob_rmse"], 4),
+                    _number(c["top5_overlap"], 3),
+                    _number(c["length_bias"]),
+                    _number(c["length_magnitude"]),
+                    _points(c["length_within_zone"], "%"),
+                    "–"
+                    if c["prompt_tokens_differ"] is None
+                    else f"{c['prompt_tokens_differ']} items",
+                ]  # fmt: skip
+                for c in compared
+            ],
+        )
         lines += [
             "",
-            f"Against {baseline['name']} (first repeat of each, same items):",
-            "",
-            "| Run | Difference | 95% interval | McNemar p "
-            "| Larger than the baseline interval's width |",
-            "|---|---|---|---|---|",
+            f"Largest gap between any two runs: {_points(found['score_range'])} points.",
         ]
-        for run in runs[1:]:
-            difference, low, high, p_value = stats.paired_difference(
-                baseline["correct"][0], run["correct"][0]
-            )
-            lines.append(
-                f"| {run['name']} | {_points(difference)} "
-                f"| {_points(low)} to {_points(high)} | {p_value:.3f} "
-                f"| {'yes' if abs(difference) > widths[0] else 'no'} |"
-            )
     return "\n".join(lines)
+
+
+def as_json(directories: list[str | Path]) -> str:
+    return json.dumps(analyse(directories), indent=2)
+
+
+def as_csv(directories: list[str | Path]) -> str:
+    """Two tables, one after the other: the runs, then the comparisons."""
+    found = analyse(directories)
+    output = io.StringIO()
+    for rows in (found["runs"], found["comparisons"]):
+        if not rows:
+            continue
+        writer = csv.DictWriter(output, fieldnames=list(rows[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+        output.write("\n")
+    return output.getvalue().rstrip("\n") + "\n"

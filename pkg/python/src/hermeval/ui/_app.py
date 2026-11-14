@@ -27,11 +27,11 @@ ASSETS = Path(__file__).parent / "assets"
 TABS = ["Engine", "Model", "Dataset", "Prompt", "Settings", "Checklist", "Spec file"]
 # The checks shown on each tab, by name.
 TAB_CHECKS = {
-    "Engine": ("engine", "served model", "environment"),
+    "Engine": ("engine", "served model", "engine version", "environment"),
     "Model": ("weights",),
     "Dataset": ("dataset", "dataset format"),
     "Prompt": ("prompt",),
-    "Settings": ("repeatability",),
+    "Settings": ("repeatability", "hidden defaults", "token detail"),
 }
 STATUS_WORD = {"ok": "ok", "warning": "to review", "blocked": "to fix"}
 _LOGO = (
@@ -243,16 +243,33 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             "With more than one request at once the engine batches them, and "
             "an answer can depend on what else is in the batch."
         ),
-        box(
-            "settings",
-            "cache_prompt",
-            "llama.cpp: reuse work from earlier requests (faster, but answers "
-            "then change between repeats)",
-        ),
-        box(
-            "determinism",
-            "cold_start",
-            "Ollama: unload the model before every request (slower, but answers repeat)",
+        tags.div(
+            box(
+                "settings",
+                "cache_prompt",
+                "llama.cpp: reuse work from earlier requests (faster, but answers "
+                "then change between repeats)",
+            ),
+            box(
+                "settings",
+                "logprobs",
+                "Record token probabilities (needed to compare runs token by token)",
+            ),
+            tags.div(
+                text(
+                    "determinism",
+                    "seeds",
+                    "Seeds, separated by commas (optional: the run is repeated for each)",
+                    "0, 1, 2",
+                ),
+                class_="hv-wide",
+            ),
+            box(
+                "determinism",
+                "cold_start",
+                "Ollama: unload the model before every request (slower, but answers repeat)",
+            ),
+            class_="hv-boxes",
         ),
         ui.output_ui("checks_settings"),
     )
@@ -401,6 +418,8 @@ def make_app(path: str | Path) -> App:
             for check in checks():
                 for table, key, value in check.apply:
                     target = L.field_id(table, key)
+                    if target not in L.FORM_IDS:
+                        continue
                     if isinstance(value, bool):
                         ui.update_checkbox(target, value=value)
                     else:

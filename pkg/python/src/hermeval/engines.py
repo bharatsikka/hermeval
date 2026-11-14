@@ -61,6 +61,55 @@ def rendered_prompt(endpoint: str, engine: str, body: dict) -> dict[str, Any] | 
     }
 
 
+def observed(endpoint: str, engine: str, served_name: str) -> dict[str, Any]:
+    """What the engine says about itself, beyond the weights it loaded.
+
+    - `version`: the engine's own version or build.
+    - `generation_defaults`: the settings it applies when a request does not
+      give them. These are the "hidden defaults" that change results without
+      appearing in any spec (a repetition penalty, a sampling cut-off).
+    - `chat_template`: the template it wraps the messages in.
+    - `bos_token`: the token it may put at the start of a prompt.
+
+    A field is None when the engine has no way to report it.
+    """
+    base = _base(endpoint)
+    found: dict[str, Any] = {
+        "version": None,
+        "generation_defaults": None,
+        "chat_template": None,
+        "bos_token": None,
+    }
+    try:
+        if engine == "llama.cpp":
+            props = call(f"{base}/props")
+            found["version"] = props.get("build_info")
+            defaults = props.get("default_generation_settings", {}).get("params", {})
+            found["generation_defaults"] = {
+                key: value
+                for key, value in defaults.items()
+                if not isinstance(value, list | dict)
+            }
+            found["chat_template"] = props.get("chat_template")
+            found["bos_token"] = props.get("bos_token")
+        elif engine == "ollama":
+            found["version"] = call(f"{base}/api/version").get("version")
+            shown = call(f"{base}/api/show", {"model": served_name})
+            # Ollama lists only what the model's Modelfile sets; anything not
+            # listed is left to Ollama's own built-in default.
+            found["generation_defaults"] = {
+                parts[0]: parts[1].strip()
+                for line in (shown.get("parameters") or "").splitlines()
+                if len(parts := line.split(None, 1)) == 2
+            }
+            found["chat_template"] = shown.get("template")
+        elif engine == "vllm":
+            found["version"] = call(f"{base}/version").get("version")
+    except (OSError, ValueError, KeyError) as error:
+        found["error"] = str(error)
+    return found
+
+
 def rendered_text(endpoint: str, engine: str, body: dict) -> str | None:
     """The prompt as text after the chat template, where the engine can say."""
     if engine != "llama.cpp":

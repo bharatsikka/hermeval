@@ -1,0 +1,368 @@
+"""Measures over stored answers.
+
+The definitions follow the studies hermeval builds on (see the README's
+references): the disagreement rate, length error, divergence index, top-1
+log-probability error and top-5 overlap of [1]; the spread of accuracy,
+of output length and of the top-1 probability across repeats of [2]; the
+agreement and severity measures of [3].
+
+A *pass* is one trip through the dataset: one seed, one repeat.
+"""
+
+import json
+import math
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from hermeval import stats
+
+# [1]: lengths within this many tokens of the baseline keep an answer's
+# structure ("roughly one to two sentences").
+LENGTH_ZONE = 25
+# [3]: a change of verdict on more than this share of items is severe.
+SEVERE = 0.05
+
+
+def load(directory: str | Path) -> dict[str, Any]:
+    """A run: its manifest and its complete passes, in order."""
+    directory = Path(directory)
+    manifest = json.loads((directory / "manifest.json").read_text())
+    passes: dict[tuple[Any, int], dict[int, dict]] = {}
+    with open(directory / "responses.jsonl", encoding="utf-8") as file:
+        for line in file:
+            if line.strip():
+                record = json.loads(line)
+                key = (record.get("seed"), record["repeat"])
+                passes.setdefault(key, {})[record["item"]] = record
+    if not passes:
+        raise ValueError(f"{directory}: no responses")
+    items = max(len(found) for found in passes.values())
+    complete = [
+        {"seed": seed, "repeat": repeat, "records": [found[i] for i in range(items)]}
+        for (seed, repeat), found in passes.items()
+        if len(found) == items
+    ]
+    if not complete:
+        raise ValueError(f"{directory}: no complete pass through the dataset")
+    return {
+        "name": directory.name,
+        "directory": str(directory),
+        "manifest": manifest,
+        "passes": complete,
+    }
+
+
+# ---- one answer
+
+
+def tokens(record: dict) -> list[dict] | None:
+    """The answer's tokens with their probabilities, when they were recorded."""
+    try:
+        return record["raw"]["choices"][0]["logprobs"]["content"] or None
+    except (KeyError, IndexError, TypeError):
+        return None
+
+
+def _identity(token: dict) -> Any:
+    """What makes two tokens the same token. Engines disagree on what they
+    report (llama.cpp gives ids, Ollama does not), so the token's bytes are
+    used, which every engine gives; its text otherwise."""
+    if token.get("bytes") is not None:
+        return tuple(token["bytes"])
+    return token.get("token")
+
+
+def output_tokens(record: dict) -> int | None:
+    count = record.get("completion_tokens")
+    if count is None:
+        count = (record.get("raw", {}).get("usage") or {}).get("completion_tokens")
+    return count
+
+
+def prediction(record: dict) -> Any:
+    """What the answer comes down to: the extracted value where one was
+    recorded, the verdict otherwise."""
+    return record["predicted"] if "predicted" in record else record["correct"]
+
+
+# ---- two answers to the same question
+
+
+def divergence(a: dict, b: dict) -> tuple[int, float] | None:
+    """Where two answers part: the index of the first differing token, and
+    that index divided by the longer answer's length (1.0: identical).
+
+    None when token detail was not recorded for both.
+    """
+    first, second = tokens(a), tokens(b)
+    if first is None or second is None:
+        return None
+    longest = max(len(first), len(second))
+    for index, (x, y) in enumerate(zip(first, second, strict=False)):
+        if _identity(x) != _identity(y):
+            return index, index / longest
+    shared = min(len(first), len(second))
+    return shared, (shared / longest if longest else 1.0)
+
+
+def prefix_drift(a: dict, b: dict) -> tuple[float, float] | None:
+    """On the tokens two answers share before they part: the root mean
+    squared difference of the chosen token's log-probability, and the mean
+    overlap (Jaccard) of the five most probable tokens."""
+    parted = divergence(a, b)
+    if parted is None or parted[0] == 0:
+        return None
+    first, second = tokens(a)[: parted[0]], tokens(b)[: parted[0]]
+    squared = [
+        (x["logprob"] - y["logprob"]) ** 2 for x, y in zip(first, second, strict=True)
+    ]
+    overlaps = []
+    for x, y in zip(first, second, strict=True):
+        left = {_identity(t) for t in x.get("top_logprobs") or []}
+        right = {_identity(t) for t in y.get("top_logprobs") or []}
+        if left and right:
+            overlaps.append(len(left & right) / len(left | right))
+    rmse = math.sqrt(sum(squared) / len(squared))
+    return rmse, (sum(overlaps) / len(overlaps) if overlaps else float("nan"))
+
+
+# ---- helpers
+
+
+def _mean(values: list[float]) -> float | None:
+    values = [v for v in values if v is not None and not math.isnan(v)]
+    return sum(values) / len(values) if values else None
+
+
+def _spread(values: list[float]) -> float | None:
+    """Sample standard deviation; None with fewer than two values."""
+    values = [v for v in values if v is not None]
+    if len(values) < 2:
+        return None
+    centre = sum(values) / len(values)
+    return math.sqrt(sum((v - centre) ** 2 for v in values) / (len(values) - 1))
+
+
+def _percentile(values: list[float], share: float) -> float | None:
+    values = sorted(v for v in values if v is not None)
+    if not values:
+        return None
+    return values[min(len(values) - 1, math.ceil(share * len(values)) - 1)]
+
+
+def _repeat_groups(run: dict) -> list[list[dict]]:
+    """Passes that should be identical: the repeats of each seed."""
+    groups: dict[Any, list[dict]] = {}
+    for one in run["passes"]:
+        groups.setdefault(one["seed"], []).append(one)
+    return [group for group in groups.values() if len(group) > 1]
+
+
+# ---- one run
+
+
+def measure(run: dict) -> dict[str, Any]:
+    """Everything reported about a single run."""
+    passes = run["passes"]
+    first = passes[0]["records"]
+    items = len(first)
+    correct = [[r["correct"] for r in one["records"]] for one in passes]
+    score, low, high = stats.accuracy_interval(correct[0])
+    scores = [sum(verdicts) / items for verdicts in correct]
+
+    # Repeats of the same seed should give the same answers.
+    groups = _repeat_groups(run)
+    changed = verdicts_changed = parted_share = parted_at = top1_spread = None
+    if groups:
+        text_changed = [False] * items
+        verdict_changed = [False] * items
+        indices, probability_spreads = [], []
+        token_detail = True
+        for group in groups:
+            base = group[0]["records"]
+            for i in range(items):
+                answers = [one["records"][i] for one in group]
+                if len({a["text"] for a in answers}) > 1:
+                    text_changed[i] = True
+                if len({a["correct"] for a in answers}) > 1:
+                    verdict_changed[i] = True
+                found = [divergence(base[i], other) for other in answers[1:]]
+                if any(f is None for f in found):
+                    token_detail = False
+                    continue
+                earliest = min(f[0] for f in found)
+                if any(f[1] < 1.0 for f in found):
+                    indices.append(earliest)
+                # The spread of the chosen token's probability across the
+                # repeats, at each position before they part.
+                sequences = [tokens(a)[:earliest] for a in answers]
+                for position in zip(*sequences, strict=True):
+                    spread = _spread([math.exp(t["logprob"]) for t in position])
+                    if spread is not None:
+                        probability_spreads.append(spread)
+        changed = sum(text_changed) / items
+        verdicts_changed = sum(verdict_changed) / items
+        if token_detail:
+            parted_share = len(indices) / items
+            parted_at = _mean(indices)
+            top1_spread = _mean(probability_spreads)
+
+    lengths = [output_tokens(r) for r in first]
+    length_spreads = [
+        _spread([output_tokens(one["records"][i]) for one in passes])
+        for i in range(items)
+    ]
+    seconds = [r.get("seconds") for r in first]
+    timed = [
+        (output_tokens(r), r.get("seconds")) for one in passes for r in one["records"]
+    ]
+    timed = [(n, s) for n, s in timed if n is not None and s]
+    rendered = [
+        r for r in first if r.get("prompt") and r.get("prompt_tokens") is not None
+    ]
+    return {
+        "name": run["name"],
+        "items": items,
+        "seeds": len({one["seed"] for one in passes}),
+        "passes": len(passes),
+        "score": score,
+        "interval_low": low,
+        "interval_high": high,
+        "interval_width": high - low,
+        "score_mean": sum(scores) / len(scores),
+        "score_spread": _spread(scores),
+        "score_min": min(scores),
+        "score_max": max(scores),
+        "answers_changed": changed,
+        "verdicts_changed": verdicts_changed,
+        "answers_parted": parted_share,
+        "parted_at_token": parted_at,
+        "top1_probability_spread": top1_spread,
+        "output_tokens_mean": _mean(lengths),
+        "output_tokens_spread": _mean(length_spreads),
+        "truncated": sum(r.get("finish_reason") == "length" for r in first) / items,
+        "unparsed": (
+            sum(r["predicted"] is None for r in first) / items
+            if all("predicted" in r for r in first)
+            else None
+        ),
+        "seconds_mean": _mean(seconds),
+        "seconds_p95": _percentile(seconds, 0.95),
+        "tokens_per_second": (
+            sum(n for n, _ in timed) / sum(s for _, s in timed) if timed else None
+        ),
+        "prompt_tokens": sum(r["prompt_tokens"] or 0 for r in first)
+        if all(r.get("prompt_tokens") is not None for r in first)
+        else None,
+        # Items where the engine counted a different number of prompt tokens
+        # than the rendered prompt has: a token the engine added on its own.
+        "prompt_tokens_unexplained": (
+            sum(r["prompt"]["token_count"] != r["prompt_tokens"] for r in rendered)
+            if rendered
+            else None
+        ),
+        "token_detail": tokens(first[0]) is not None,
+        "hermetic": bool(run["manifest"].get("hermetic")),
+    }
+
+
+# ---- a run against the baseline
+
+
+def kappa(a: list[bool], b: list[bool]) -> float | None:
+    """Cohen's kappa: agreement of two sets of verdicts beyond chance."""
+    n = len(a)
+    agree = sum(x == y for x, y in zip(a, b, strict=True)) / n
+    chance = (sum(a) / n) * (sum(b) / n) + (1 - sum(a) / n) * (1 - sum(b) / n)
+    return None if chance == 1 else (agree - chance) / (1 - chance)
+
+
+def compare(baseline: dict, run: dict) -> dict[str, Any]:
+    """A run against the baseline, on the first pass of each."""
+    base, other = baseline["passes"][0]["records"], run["passes"][0]["records"]
+    if len(base) != len(other):
+        raise ValueError(
+            f"{run['name']} has {len(other)} items, {baseline['name']} has {len(base)}"
+        )
+    hashes = [
+        (x.get("item_sha256"), y.get("item_sha256"))
+        for x, y in zip(base, other, strict=True)
+    ]
+    if any(x and y and x != y for x, y in hashes):
+        raise ValueError(f"{run['name']} and {baseline['name']} are on different items")
+    items = len(base)
+    a = [r["correct"] for r in base]
+    b = [r["correct"] for r in other]
+    difference, low, high, p_value = stats.paired_difference(a, b)
+    flips = sum(x != y for x, y in zip(a, b, strict=True)) / items
+    disagreement = (
+        sum(prediction(x) != prediction(y) for x, y in zip(base, other, strict=True))
+        / items
+    )
+    lengths = [
+        (output_tokens(y) - output_tokens(x))
+        for x, y in zip(base, other, strict=True)
+        if output_tokens(x) is not None and output_tokens(y) is not None
+    ]
+    parted = [divergence(x, y) for x, y in zip(base, other, strict=True)]
+    drift = [prefix_drift(x, y) for x, y in zip(base, other, strict=True)]
+    drift = [d for d in drift if d is not None]
+    detail = all(p is not None for p in parted)
+    prompts = [
+        (x.get("prompt_tokens"), y.get("prompt_tokens"))
+        for x, y in zip(base, other, strict=True)
+    ]
+    counted = [(x, y) for x, y in prompts if x is not None and y is not None]
+    return {
+        "name": run["name"],
+        "baseline": baseline["name"],
+        "difference": difference,
+        "interval_low": low,
+        "interval_high": high,
+        "p_value": p_value,
+        "disagreement": disagreement,
+        "verdicts_differ": flips,
+        "severe": flips > SEVERE,
+        "kappa": kappa(a, b),
+        "length_bias": _mean(lengths),
+        "length_magnitude": _mean([abs(v) for v in lengths]),
+        "length_within_zone": (
+            sum(abs(v) <= LENGTH_ZONE for v in lengths) / len(lengths)
+            if lengths
+            else None
+        ),
+        "answers_parted": sum(p[1] < 1.0 for p in parted) / items if detail else None,
+        "parted_at_token": _mean([p[0] for p in parted if p[1] < 1.0])
+        if detail
+        else None,
+        "divergence_score": _mean([p[1] for p in parted]) if detail else None,
+        "logprob_rmse": _mean([d[0] for d in drift]) if drift else None,
+        "top5_overlap": _mean([d[1] for d in drift]) if drift else None,
+        "prompt_tokens_differ": sum(x != y for x, y in counted) if counted else None,
+    }
+
+
+def adjust(p_values: list[float]) -> list[float]:
+    """Benjamini-Hochberg adjusted p-values, for several comparisons at once."""
+    count = len(p_values)
+    order = sorted(range(count), key=lambda i: p_values[i])
+    adjusted = [0.0] * count
+    smallest = 1.0
+    for rank, index in reversed(list(enumerate(order, start=1))):
+        smallest = min(smallest, p_values[index] * count / rank)
+        adjusted[index] = smallest
+    return adjusted
+
+
+def summarise(directory: str | Path) -> dict[str, Any]:
+    """What a finished run amounted to: written beside its answers."""
+    run = load(directory)
+    measured = measure(run)
+    seconds = [r.get("seconds") or 0 for one in run["passes"] for r in one["records"]]
+    return {
+        "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "answers": sum(len(one["records"]) for one in run["passes"]),
+        "seconds_total": round(sum(seconds), 2),
+        **measured,
+    }

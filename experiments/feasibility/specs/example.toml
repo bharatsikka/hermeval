@@ -53,6 +53,10 @@ max_tokens = 512
 # llama.cpp only: do not reuse work from earlier requests. With the default
 # (true), answers change between identical repeats; see the README.
 cache_prompt = false
+# Record token probabilities with each answer, so that runs can be compared
+# token by token (where two answers part, how far probabilities drift).
+logprobs = true
+top_logprobs = 5
 context_length = 4096
 
 [scoring]
@@ -61,6 +65,7 @@ method = "last_number"     # the last number in the answer equals the reference
 [determinism]
 required = true
 repeats = 10
+# seeds = [0, 1, 2]        # run the dataset once per seed
 # cold_start = true        # Ollama only: unload the model before each request
 
 # Requests in flight at once (default 1). The engine batches them together,

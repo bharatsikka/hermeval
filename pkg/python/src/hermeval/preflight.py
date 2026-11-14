@@ -8,6 +8,7 @@ list.
 
 import json
 import os
+import re
 import tomllib
 import urllib.error
 from dataclasses import asdict, dataclass, field
@@ -86,9 +87,12 @@ def preflight(spec_path: str | Path) -> list[Check]:
     _dataset(spec, spec_path, add)
     reachable = _engine(spec, add)
     if reachable:
+        _engine_version(spec, add)
         _weights(spec, add)
         _prompts(spec, spec_path, add)
+        _hidden_defaults(spec, add)
     _repeatability(spec, add)
+    _token_detail(spec, add)
     _environment(add)
     return checks
 
@@ -170,6 +174,94 @@ def _engine(spec, add) -> bool:
     else:
         add("served model", OK, f"the engine serves {served}")
     return True
+
+
+def _observed(spec) -> dict[str, Any]:
+    model = spec["model"]
+    return engines.observed(
+        spec["local"]["endpoint"].rstrip("/"),
+        spec["engine"]["name"],
+        model.get("served_name", model["name"]),
+    )
+
+
+def _same_version(declared: str, observed: str) -> bool:
+    """Is the declared version the one the engine reports?
+
+    Engines dress their version up: llama.cpp reports build 9190 as
+    `b9190-b64739e`. The declared version must be the whole report or one
+    whole part of it, not merely some characters of it.
+    """
+    parts = re.split(r"[^0-9A-Za-z.]+", observed)
+    parts += [part[1:] for part in parts if part[:1] in "bv" and part[1:2].isdigit()]
+    return declared == observed or declared in parts
+
+
+def _engine_version(spec, add) -> None:
+    """The declared engine version against the one the engine reports."""
+    declared = str(spec["engine"].get("version", "")).strip()
+    observed = _observed(spec).get("version")
+    if not observed:
+        if not declared:
+            add(
+                "engine version",
+                WARNING,
+                "no engine version is declared, and the engine does not report one",
+                'Add to [engine]: version = "..."',
+            )
+        return
+    if not declared:
+        add(
+            "engine version",
+            WARNING,
+            f"the engine reports version {observed}; the spec declares none",
+            f'Add to [engine]: version = "{observed}"',
+            [("engine", "version", observed)],
+        )
+    elif _same_version(declared, observed):
+        add("engine version", OK, f"the engine reports {observed}, as declared")
+    else:
+        add(
+            "engine version",
+            BLOCKED,
+            f"the engine reports version {observed}, the spec declares {declared}",
+            "Run the declared version, or update engine.version.",
+        )
+
+
+def _hidden_defaults(spec, add) -> None:
+    """Settings the engine applies on its own when the spec is silent.
+
+    Published work traces the largest differences between engines to such
+    defaults: Ollama's repetition penalty, and each engine's own limit on
+    the length of an answer.
+    """
+    settings = spec["settings"]
+    if "max_tokens" not in settings:
+        add(
+            "hidden defaults",
+            WARNING,
+            "no answer length limit is declared, so the engine's own applies",
+            "Add to [settings]: max_tokens = 512 (or the limit you intend)",
+        )
+    if spec["engine"]["name"] == "ollama":
+        defaults = _observed(spec).get("generation_defaults") or {}
+        if "repeat_penalty" not in defaults:
+            add(
+                "hidden defaults",
+                WARNING,
+                "the model does not set a repetition penalty, so Ollama applies "
+                "its own default (1.1 in the versions studied), which changes "
+                "answers",
+                "Add `PARAMETER repeat_penalty 1.0` to the model's Modelfile "
+                "and run `ollama create` again.",
+            )
+        else:
+            add(
+                "hidden defaults",
+                OK,
+                f"the model sets repeat_penalty {defaults['repeat_penalty']}",
+            )
 
 
 def _weights(spec, add) -> None:
@@ -334,6 +426,22 @@ def _repeatability(spec, add) -> None:
         add("repeatability", OK, "the settings ask for repeatable answers")
     for message, fix, *apply in problems:
         add("repeatability", WARNING, message, fix, *apply)
+
+
+def _token_detail(spec, add) -> None:
+    """Whether token probabilities are recorded, which the token-level
+    comparisons (where two answers part, how far probabilities drift) need."""
+    if spec["settings"].get("logprobs"):
+        add("token detail", OK, "token probabilities are recorded with each answer")
+    else:
+        add(
+            "token detail",
+            WARNING,
+            "answers are stored as text only, so runs cannot be compared token "
+            "by token",
+            "Add to [settings]: logprobs = true and top_logprobs = 5",
+            [("settings", "logprobs", True), ("settings", "top_logprobs", 5)],
+        )
 
 
 def _environment(add) -> None:

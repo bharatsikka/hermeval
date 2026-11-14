@@ -42,9 +42,11 @@ FIELDS = [
     ("settings", "max_tokens", "int"),
     ("settings", "context_length", "int"),
     ("settings", "cache_prompt", "bool"),
+    ("settings", "logprobs", "bool"),
     ("scoring", "question_field", "text"),
     ("scoring", "answer_field", "text"),
     ("determinism", "repeats", "int"),
+    ("determinism", "seeds", "ints"),
     ("determinism", "cold_start", "bool"),
     ("batching", "concurrency", "int"),
 ]
@@ -52,6 +54,8 @@ FIELDS = [
 # The fields that have an input in the form (`served_name` is edited in the
 # file only: the form's model name is the name the engine serves).
 FORM_FIELDS = [f for f in FIELDS if (f[0], f[1]) != ("model", "served_name")]
+
+FORM_IDS = {f"{table}__{key}" for table, key, _ in FORM_FIELDS}
 
 # What a field means when the spec does not have it. Such a value is not
 # written unless the spec already had the key, so opening a spec and saving
@@ -61,6 +65,7 @@ DEFAULTS = {
     ("determinism", "repeats"): 1,
     ("determinism", "cold_start"): False,
     ("settings", "cache_prompt"): True,
+    ("settings", "logprobs"): False,
     ("dataset", "items"): 0,
     ("model", "format"): "gguf",
 }
@@ -84,6 +89,8 @@ NEW_SPEC: dict[str, dict[str, Any]] = {
         "seed": 0,
         "max_tokens": 512,
         "cache_prompt": False,
+        "logprobs": True,
+        "top_logprobs": 5,
     },
     "determinism": {"repeats": 3},
 }
@@ -113,6 +120,8 @@ def to_form(spec: dict[str, Any]) -> dict[str, Any]:
     values = {}
     for table, key, kind in FORM_FIELDS:
         value = spec.get(table, {}).get(key, DEFAULTS.get((table, key)))
+        if kind == "ints":
+            value = ", ".join(str(seed) for seed in value or [])
         if value is None and kind in ("text", "area", "select"):
             value = ""
         values[field_id(table, key)] = value
@@ -141,6 +150,8 @@ def from_form(base: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
             value = float(value)
         if keep and kind == "bool":
             value = bool(value)
+        if keep and kind == "ints":
+            value = [int(part) for part in value.replace(",", " ").split()]
         had = key in base.get(table, {})
         if keep and not had and value == DEFAULTS.get((table, key), object()):
             keep = False
@@ -148,6 +159,14 @@ def from_form(base: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
             keep = False
         if (table, key) == ("dataset", "items") and not value:
             keep = False
+        if (table, key) == ("settings", "logprobs"):
+            # Recording token probabilities means asking for the five most
+            # probable tokens too, which the token-level comparisons use.
+            keep = bool(value)
+            if keep:
+                spec.setdefault("settings", {}).setdefault("top_logprobs", 5)
+            else:
+                spec.get("settings", {}).pop("top_logprobs", None)
         if keep:
             spec.setdefault(table, {})[key] = value
         else:

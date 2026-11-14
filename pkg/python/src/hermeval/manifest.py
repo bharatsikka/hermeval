@@ -57,6 +57,27 @@ def gpus() -> list[str] | None:
     return output.splitlines() if output else None
 
 
+def cuda_version() -> str | None:
+    """The CUDA version the driver supports, as `nvidia-smi` prints it."""
+    output = _command("nvidia-smi")
+    match = re.search(r"CUDA Version:\s*([0-9.]+)", output or "")
+    return match.group(1) if match else None
+
+
+def engine_lock(engine: str, start: Path) -> dict[str, Any] | None:
+    """The lock file an engine was installed from (`engines/<engine>/uv.lock`
+    in this repository or the current directory), with its hash."""
+    names = {"vllm": "vllm", "sglang": "sglang"}
+    if engine not in names:
+        return None
+    root = _command("git", "rev-parse", "--show-toplevel", cwd=start)
+    for base in filter(None, [root, str(Path.cwd())]):
+        lock = Path(base) / "engines" / names[engine] / "uv.lock"
+        if lock.is_file():
+            return {"path": str(lock), "sha256": sha256_file(lock)}
+    return None
+
+
 def repository(start: Path) -> dict[str, Any]:
     """The commit and flake.lock of the repository the spec is in."""
     root = _command("git", "rev-parse", "--show-toplevel", cwd=start)
@@ -171,6 +192,21 @@ def model_verified(model: dict[str, Any], served: dict[str, Any]) -> bool:
     return False
 
 
+def _engine_observed(endpoint: str, spec: dict[str, Any]) -> dict[str, Any]:
+    """The engine's own account of itself, with the chat template stored
+    once as text and once as a hash that is easy to compare."""
+    from hermeval import engines
+    from hermeval.spec import sha256_text
+
+    model = spec["model"]
+    found = engines.observed(
+        endpoint, spec["engine"]["name"], model.get("served_name", model["name"])
+    )
+    template = found.get("chat_template")
+    found["chat_template_sha256"] = sha256_text(template) if template else None
+    return found
+
+
 def build(
     spec: dict[str, Any],
     spec_path: Path,
@@ -200,8 +236,12 @@ def build(
         },
         "dataset": {"sha256_observed": dataset_sha256},
         "engine_reported": engine_reported(endpoint),
+        "engine_observed": _engine_observed(endpoint, spec),
+        "engine_lock": engine_lock(spec["engine"]["name"], spec_path.parent),
         "host": host(),
         "gpus": gpus(),
+        "gpu_count": len(found_gpus) if (found_gpus := gpus()) else 0,
+        "cuda": cuda_version(),
         "repository": repository(spec_path.parent),
         "environment": environment(),
         "hermeval_version": __version__,
