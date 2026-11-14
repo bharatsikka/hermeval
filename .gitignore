@@ -15,3 +15,5 @@ experiments/*/data/
 experiments/*/models/
 .venv/
 ci-deps
+# written by the Nix build
+pkg/python/src/hermeval/_build.py

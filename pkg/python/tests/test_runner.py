@@ -57,6 +57,11 @@ def test_run_stores_responses_scores_and_manifest(engine, write_spec, tmp_path):
     assert manifest["hermetic"] is False
     assert manifest["engine_reported"] == {"data": [{"id": "fake-model"}]}
     assert manifest["host"]["python"]
+    # From a checkout, the commit hermeval runs from (or None outside git).
+    assert (
+        manifest["hermeval_revision"] is None
+        or len(manifest["hermeval_revision"]) >= 40
+    )
 
 
 def test_manifest_records_the_pinned_environment(

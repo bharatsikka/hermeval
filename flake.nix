@@ -38,9 +38,15 @@
           # ready-built from nixpkgs' binary cache.
           hermeval = python.pkgs.buildPythonPackage {
             pname = "hermeval";
-            version = "0.0.1";
+            # The one place the version is written is pyproject.toml.
+            version = (builtins.fromTOML (builtins.readFile ./pkg/python/pyproject.toml)).project.version;
             pyproject = true;
             src = ./pkg/python;
+            # The exact commit this package was built from, recorded in every
+            # run's manifest beside the version.
+            postPatch = ''
+              echo 'REVISION = "${revision}"' > src/hermeval/_build.py
+            '';
             build-system = [ python.pkgs.hatchling ];
             dependencies = [ python.pkgs.numpy python.pkgs.scipy python.pkgs.jinja2 ];
             nativeCheckInputs = [ python.pkgs.pytestCheckHook ];
