@@ -108,6 +108,29 @@
             ci-deps = python.withPackages (ps: [ ps.shiny ]);
           };
 
+          # `nix run .#ui [SPEC]`: the browser UI straight away, on SPEC or
+          # run.toml in the current folder (created if missing).
+          # `nix run .` is the command line.
+          apps = {
+            default = {
+              type = "app";
+              program = "${hermeval}/bin/hermeval";
+              meta.description = "hermeval: check, run and compare LLM evaluations";
+            };
+            ui = {
+              type = "app";
+              program = "${pkgs.writeShellScript "hermeval-ui" ''
+                spec=run.toml
+                case "''${1:-}" in
+                  ""|-*) ;;
+                  *) spec=$1; shift ;;
+                esac
+                exec ${hermeval-with-ui}/bin/hermeval ui "$spec" "$@"
+              ''}";
+              meta.description = "hermeval's browser UI";
+            };
+          };
+
           devShells = {
             # Command line only: nothing is built on your machine.
             default = runShell hermeval;
@@ -144,6 +167,13 @@
               nativeBuildInputs = [ python ];
             } ''
               python3 ${./tests/nix/consistency.py} ${self}
+              touch $out
+            '';
+            # `nix run .#ui` starts the UI's command with a spec name (its help
+            # is printed here instead of starting a server).
+            ui-app = pkgs.runCommand "hermeval-ui-app" { } ''
+              HOME=$TMPDIR ${self.apps.${system}.ui.program} --help > help.txt
+              grep -q 'the spec file to edit' help.txt
               touch $out
             '';
             # Every shell builds: what `nix develop` gives users.
@@ -191,6 +221,7 @@
       # For your own nixpkgs: adds `pkgs.hermeval` (the command line).
       overlays.default = final: prev: { hermeval = (packagesFor final).hermeval; };
       packages = perSystem "packages";
+      apps = perSystem "apps";
       devShells = perSystem "devShells";
       checks = perSystem "checks";
     };

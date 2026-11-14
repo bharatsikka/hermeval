@@ -67,11 +67,11 @@ hermeval is a Nix flake and a Python package.
 | Command | Gives you |
 |---|---|
 | `nix develop github:bharatsikka/hermeval` | a shell with `hermeval`, llama.cpp, Ollama and uv |
+| `nix run github:bharatsikka/hermeval#ui` | the browser UI, straight away, on `run.toml` in the current folder (or `#ui -- my.toml`) |
 | `nix develop github:bharatsikka/hermeval#ui` | the same, with the browser UI |
 | `nix run github:bharatsikka/hermeval -- <command>` | `hermeval`, run once without installing |
 | `nix shell github:bharatsikka/hermeval` | `hermeval` in your shell, for an engine you already have |
 | `nix profile install github:bharatsikka/hermeval` | `hermeval` installed in your profile |
-| `nix run github:bharatsikka/hermeval#with-ui -- ui run.toml` | the package with the UI |
 
 Add `/<commit>` or `/<tag>` after the repository name for an exact version.
 The default package and shell come entirely from the binary cache; the UI
@@ -121,8 +121,10 @@ Write the spec in the browser (it creates `run.toml` and fills in the
 hashes it observes), or by hand as [below](#configuration):
 
 ```sh
-hermeval ui run.toml
+nix run github:bharatsikka/hermeval#ui
 ```
+
+(or `hermeval ui run.toml` in a hermeval shell).
 
 Check it, run it, and compare runs:
 

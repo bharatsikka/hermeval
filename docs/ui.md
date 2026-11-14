@@ -10,8 +10,14 @@ prompt, the settings and a checklist; then running it and comparing runs.
 
 ## Start it
 
-Start your engine first (see the [README](../README.md#run-an-evaluation)),
+Start your engine first (see the [README](../README.md#quick-start)),
 then, in the folder with your model and dataset:
+
+```sh
+nix run github:bharatsikka/hermeval#ui
+```
+
+or, in a hermeval shell:
 
 ```sh
 hermeval ui run.toml
@@ -21,15 +27,13 @@ hermeval ui run.toml
 from a sensible template and creates the file when you first save. A browser
 window opens at `http://127.0.0.1:8765`.
 
-The UI is an optional part of hermeval. With Nix, use the shell that
-includes it, or run it directly:
+The UI is an optional part of hermeval. With Nix, `nix run
+github:bharatsikka/hermeval#ui` starts it with nothing installed; add a spec
+name after `--` to edit another file (`#ui -- my.toml`), and `--no-browser`
+or `--port` as for `hermeval ui`. For a shell with the UI and the engines:
 
 ```sh
 nix develop github:bharatsikka/hermeval#ui
-```
-
-```sh
-nix run github:bharatsikka/hermeval#with-ui -- ui run.toml
 ```
 
 With pip, install the extra: `pip install 'hermeval[ui]'`.
