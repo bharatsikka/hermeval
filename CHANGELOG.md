@@ -13,6 +13,12 @@ that produced it.
 
 ## [Unreleased]
 
+### Added
+
+- `nix run github:bharatsikka/hermeval#ui` starts the browser UI directly,
+  on `run.toml` or a spec named after `--`; `nix run` alone is the command
+  line.
+
 ## [0.1.0] - 2026-11-15
 
 The first version of hermeval: everything so far.
