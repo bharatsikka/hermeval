@@ -37,7 +37,7 @@ Two deliberate mismatches are also tried, each expected to be refused
 before any question is sent: a spec declaring the wrong weights hash, and
 one declaring the wrong prompt-token hash.
 
-Also run on the RTX 4090, after the 7B set, from their own checkout:
+Also run on the RTX 4090, after the 7B set, from their own checkout, at 1.5B and then at 7B (the 7B SGLang runs only if SGLang worked at 1.5B):
 
 | # | Run | Shows |
 |---|---|---|

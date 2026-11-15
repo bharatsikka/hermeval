@@ -59,9 +59,12 @@ MERGED_7B = {
     "q4_k_m": "1875fb29e8c91c86615c00e92d8b4114e56bc24359adb5a8db8b36452fae4a49",
 }
 SAFETENSORS_7B_REVISION = "a09a35458c702b33eeacc393d103063234e8bc28"
-# The order-independent weights hash of the 1.5B fp16 GGUF file (hermeval
+# The order-independent weights hash of each fp16 GGUF file (hermeval
 # weights), which matches Ollama's reordered copy of it.
-WEIGHTS_1_5B_FP16 = "28f5b91966b3878936dfa33b5df1a05468a7897f547283017ee04cfca27d3608"
+WEIGHTS_FP16 = {
+    "1.5b": "28f5b91966b3878936dfa33b5df1a05468a7897f547283017ee04cfca27d3608",
+    "7b": "4885e86823cf195cdacd8b10c085c0fc297b2f749b9ffd4505267aadba93d8b6",
+}
 DATASET = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
 
 ENGINES = {
@@ -87,10 +90,10 @@ def spec(name, engine, flags, precision, repeats, concurrency=1, extra="", size=
             pin = f'sha256 = "{GGUF[precision]}"'
         elif engine == "llama.cpp":
             pin = f'sha256 = "{MERGED_7B[precision]}"   # the merged file; its parts match PARTS_7B'
-        elif size == "1.5b" and precision == "fp16":
+        elif precision == "fp16":
             pin = (
-                f'weights_sha256 = "{WEIGHTS_1_5B_FP16}"\n'
-                "# Ollama serves the model made from ollama/Modelfile.qwen2.5-1.5b-instruct-fp16"
+                f'weights_sha256 = "{WEIGHTS_FP16[size]}"\n'
+                f"# Ollama serves the model made from ollama/Modelfile.{served}-fp16"
             )
         else:
             pin = 'weights_sha256 = ""   # fill in: hermeval weights <file>'
@@ -203,16 +206,13 @@ RUNS = [
     ("11-sglang-bf16-batch32-deterministic", "sglang", SGLANG + " --enable-deterministic-inference", "bf16", 10, 32),
 ]
 
-# The 7B model: the core six (the runs the plan calls core), same axes.
-CORE = {"01", "02", "03", "06", "07", "08"}
+# The 7B model repeats every run (all engines), so both sizes cover the same axes.
 
 for size, folder in (("1.5b", "gpu"), ("7b", "gpu-7b")):
     directory = Path(__file__).parent / "specs" / folder
     directory.mkdir(parents=True, exist_ok=True)
     count = 0
     for name, engine, flags, precision, repeats, *rest in RUNS:
-        if size == "7b" and name[:2] not in CORE:
-            continue
         concurrency = rest[0] if rest else 1
         label = name if size == "1.5b" else f"7b-{name}"
         text = spec(label, engine, flags, precision, repeats, concurrency, size=size)
