@@ -11,7 +11,7 @@ model_path = "../../models/qwen2.5-7b-instruct-fp16.gguf"
 [engine]
 name = "llama.cpp"
 version = "9190"
-flags = "-c 4096 -np 1 -ngl 99 -t 8"
+flags = "-c 4096 -np 1 -ngl 99"
 
 [model]
 name = "Qwen2.5-7B-Instruct"
@@ -39,8 +39,6 @@ seed = 0
 top_p = 1.0
 max_tokens = 512
 context_length = 4096
-logprobs = true
-top_logprobs = 5
 stream = true
 cache_prompt = false
 
