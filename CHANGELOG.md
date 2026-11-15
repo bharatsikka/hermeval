@@ -15,6 +15,9 @@ that produced it.
 
 ### Added
 
+- README: a "Related tools" section (lm-evaluation-harness, HELM, Inspect,
+  lighteval, OpenCompass) and what hermeval adds to them.
+
 - `nix develop .#gpu` (Linux): llama.cpp and Ollama built with CUDA, from
   the NixOS CUDA cache, which `tools/install-nix.sh` now trusts.
 - The GPU experiment's specs have hermeval apply the chat template, record

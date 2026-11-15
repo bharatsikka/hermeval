@@ -328,6 +328,23 @@ demonstrate the tool rather than establish general results. See
 | Hosted services: provider, exact model, date, API parameters, system fingerprints; routers: routing, provider per request, fallbacks [1] | Recorded for `hosted` runs; the report flags a fingerprint that changed |
 | Report mean accuracy, answer length and error bars over several runs [2] | Several seeds and repeats per spec; spread of score and of length |
 
+## Related tools
+
+hermeval is narrow on purpose: it checks and records the setup an
+evaluation runs on, and compares setups. Broad evaluation frameworks run
+many benchmarks and are complementary to it:
+
+| Tool | Focus | What hermeval adds |
+|---|---|---|
+| [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) (EleutherAI) | hundreds of benchmark tasks (MMLU, HellaSwag, ARC, GSM8K, IFEval, ...), multiple choice and generative, on many backends | verifying the weights the engine loaded, hidden engine defaults, one chat template for every engine, answer-by-answer and token-level comparison of engines |
+| [HELM](https://github.com/stanford-crfm/helm), [Inspect](https://github.com/UKGovernmentBEIS/inspect_ai), [lighteval](https://github.com/huggingface/lighteval), [OpenCompass](https://github.com/open-compass/opencompass) | benchmark breadth, scoring, agentic and safety evaluations | the same: control and verification of the inference setup, rather than more benchmarks |
+
+hermeval currently scores generative tasks with numeric answers (GSM8K and
+datasets like it); it does not run multiple-choice tasks scored by answer
+probabilities. The studies it builds on [1, 2, 3] describe their own
+experiments rather than a general tool; as far as we found, no other tool
+verifies the served weights or pins the engines themselves with Nix.
+
 ## Documentation
 
 | Guide | Contents |
