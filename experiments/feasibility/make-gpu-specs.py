@@ -1,17 +1,22 @@
 # SPDX-FileCopyrightText: 2026 Bharat Sikka
 # SPDX-License-Identifier: Apache-2.0
 
-"""Write the specs of the GPU runs into specs/gpu/, one axis changed at a time.
+"""Write the specs of the GPU runs, one axis changed at a time: specs/gpu/ for
+Qwen2.5-1.5B-Instruct and specs/gpu-7b/ for Qwen2.5-7B-Instruct.
 
     python experiments/feasibility/make-gpu-specs.py
 
 Hashes left empty are filled in on the machine, after the model is
 downloaded there (`hermeval weights <file>` and `check <spec>`).
+
+The 7B model's GGUF files are published split into parts. Each part is
+checked against its published SHA-256 (PARTS_7B), the parts are merged with
+llama.cpp's `llama-gguf-split --merge`, and the merged file is what the
+specs pin, filled in on the machine.
 """
 
 from pathlib import Path
 
-MODEL = "Qwen2.5-1.5B-Instruct"
 # Published SHA-256 of each GGUF file (Qwen/Qwen2.5-1.5B-Instruct-GGUF at
 # revision 91cad51170dc346986eccefdc2dd33a9da36ead9).
 GGUF = {
@@ -20,6 +25,33 @@ GGUF = {
     "q4_k_m": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
 }
 SAFETENSORS_REVISION = "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
+# The model directory's hash (every file at that revision), computed on the
+# GPU machine with hermeval.spec.sha256_path, so vLLM's specs are pinned
+# before the run rather than edited during it.
+SAFETENSORS_SHA256 = {
+    "1.5b": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e",
+}
+# The 7B model: Qwen/Qwen2.5-7B-Instruct-GGUF at this revision, each part's
+# published SHA-256; Qwen/Qwen2.5-7B-Instruct (safetensors) at the other.
+GGUF_7B_REVISION = "bb5d59e06d9551d752d08b292a50eb208b07ab1f"
+PARTS_7B = {
+    "fp16": [
+        "134386a760a6b4b69dfe7e7139d96b56c490455e0f66cfb53ce5ec406a5dca6f",
+        "d62b2aebad493fc1dc37cf04f264a370d1557a710f5ed34fb4c66d180c823cc4",
+        "09176e706fb2ef2bf4d65529ee32ae0549e00e517bdfd54fcc5cc9919b59995c",
+        "cd60424ae5289f18906d36272d44e93de49c3ddd3f88826a2f24ce1e06502f97",
+    ],
+    "q8_0": [
+        "26e30cb4559f0d9e9e11f34d351292af6f42199ce3fa742b5e7c5af4bc35b0f0",
+        "e93856ce0cb05d5abd698eb439c0fea3acd412d9040f5ab7d2d4d088add5287d",
+        "8f29c0e4173d4d92d35c52a7c5807c34a3edfe6bb078ea785d145b7d88c16e44",
+    ],
+    "q4_k_m": [
+        "dfce12e3862a5283ccfb88221b48480e58745165de856439950d0f22590580db",
+        "539cf93f78e887edea1c04e2d7d8cdaca9d01dae9c9025bcb8accbe29df3d72a",
+    ],
+}
+SAFETENSORS_7B_REVISION = "a09a35458c702b33eeacc393d103063234e8bc28"
 DATASET = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
 
 ENGINES = {
@@ -31,23 +63,31 @@ ENGINES = {
 }
 
 
-def spec(name, engine, flags, precision, repeats, concurrency=1, extra=""):
+def spec(name, engine, flags, precision, repeats, concurrency=1, extra="", size="1.5b"):
     version, endpoint = ENGINES[engine]
     gguf = engine in ("llama.cpp", "ollama")
+    model = "Qwen2.5-1.5B-Instruct" if size == "1.5b" else "Qwen2.5-7B-Instruct"
+    served = model.lower()
     if gguf:
-        path = f"../../models/qwen2.5-1.5b-instruct-{precision}.gguf"
+        path = f"../../models/{served}-{precision}.gguf"
         form = f'format = "gguf"\nquantisation = "{precision}"'
         # llama.cpp loads the file as it is; Ollama serves a reordered copy,
         # so only the order-independent hash can match there.
-        pin = (
-            f'sha256 = "{GGUF[precision]}"'
-            if engine == "llama.cpp"
-            else 'weights_sha256 = ""   # fill in: hermeval weights <file>'
-        )
+        if engine == "llama.cpp" and size == "1.5b":
+            pin = f'sha256 = "{GGUF[precision]}"'
+        elif engine == "llama.cpp":
+            pin = 'sha256 = ""   # fill in: the merged file (its parts checked against PARTS_7B)'
+        else:
+            pin = 'weights_sha256 = ""   # fill in: hermeval weights <file>'
     else:
-        path = "../../models/Qwen2.5-1.5B-Instruct"
-        form = f'format = "safetensors"\nquantisation = "bf16"\nrevision = "{SAFETENSORS_REVISION}"'
-        pin = 'sha256 = ""   # fill in: the model directory\'s hash, from `check`'
+        path = f"../../models/{model}"
+        revision = SAFETENSORS_REVISION if size == "1.5b" else SAFETENSORS_7B_REVISION
+        form = f'format = "safetensors"\nquantisation = "bf16"\nrevision = "{revision}"'
+        pin = (
+            f'sha256 = "{SAFETENSORS_SHA256[size]}"'
+            if size in SAFETENSORS_SHA256
+            else 'sha256 = ""   # fill in: the model directory\'s hash, from `check`'
+        )
     # Token probabilities for the token-level comparisons; streaming for the
     # time to the first token and between tokens.
     settings = (
@@ -73,8 +113,8 @@ version = "{version}"
 flags = "{flags}"
 {extra}
 [model]
-name = "{MODEL}"
-served_name = "qwen2.5-1.5b-instruct"
+name = "{model}"
+served_name = "{served}"
 {form}
 {pin}
 
@@ -105,7 +145,10 @@ concurrency = {concurrency}
 '''
 
 
-LLAMA = "-c 4096 -np 1 -ngl 99"
+# -t 8: llama.cpp picks its thread count from the host's cores (128 on the
+# pod), not the container's CPU quota (about 18); with 64 threads it made
+# 8.4 tokens a second on an RTX 4090, with 8 it made 167.
+LLAMA = "-c 4096 -np 1 -ngl 99 -t 8"
 VLLM = "--dtype bfloat16 --max-model-len 4096 --seed 0"
 SGLANG = "--context-length 4096 --random-seed 0"
 RUNS = [
@@ -115,7 +158,7 @@ RUNS = [
     ("02-llamacpp-q8", "llama.cpp", LLAMA, "q8_0", 1),
     ("03-llamacpp-q4", "llama.cpp", LLAMA, "q4_k_m", 1),
     # Batching in llama.cpp: eight requests in flight.
-    ("04-llamacpp-fp16-batch8", "llama.cpp", "-c 32768 -np 8 -ngl 99", "fp16", 3, 8),
+    ("04-llamacpp-fp16-batch8", "llama.cpp", "-c 32768 -np 8 -ngl 99 -t 8", "fp16", 3, 8),
     # Engine: the same GGUF file through Ollama.
     ("05-ollama-fp16", "ollama", "OLLAMA_NUM_PARALLEL=1", "fp16", 1),
     # Engine and format: safetensors through vLLM and SGLang, one at a time.
@@ -129,9 +172,19 @@ RUNS = [
     ("11-sglang-bf16-batch32-deterministic", "sglang", SGLANG + " --enable-deterministic-inference", "bf16", 10, 32),
 ]
 
-directory = Path(__file__).parent / "specs" / "gpu"
-directory.mkdir(parents=True, exist_ok=True)
-for name, engine, flags, precision, repeats, *rest in RUNS:
-    text = spec(name, engine, flags, precision, repeats, *rest)
-    (directory / f"{name}.toml").write_text(text)
-print(f"{len(RUNS)} specs written to {directory}")
+# The 7B model: the core six (the runs the plan calls core), same axes.
+CORE = {"01", "02", "03", "06", "07", "08"}
+
+for size, folder in (("1.5b", "gpu"), ("7b", "gpu-7b")):
+    directory = Path(__file__).parent / "specs" / folder
+    directory.mkdir(parents=True, exist_ok=True)
+    count = 0
+    for name, engine, flags, precision, repeats, *rest in RUNS:
+        if size == "7b" and name[:2] not in CORE:
+            continue
+        concurrency = rest[0] if rest else 1
+        label = name if size == "1.5b" else f"7b-{name}"
+        text = spec(label, engine, flags, precision, repeats, concurrency, size=size)
+        (directory / f"{name}.toml").write_text(text)
+        count += 1
+    print(f"{count} specs written to {directory}")

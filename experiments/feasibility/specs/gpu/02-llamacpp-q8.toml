@@ -11,7 +11,7 @@ model_path = "../../models/qwen2.5-1.5b-instruct-q8_0.gguf"
 [engine]
 name = "llama.cpp"
 version = "9190"
-flags = "-c 4096 -np 1 -ngl 99"
+flags = "-c 4096 -np 1 -ngl 99 -t 8"
 
 [model]
 name = "Qwen2.5-1.5B-Instruct"
