@@ -161,7 +161,11 @@ concurrency = {concurrency}
 
 
 LLAMA = "-c 4096 -np 1 -ngl 99"
-VLLM = "--dtype bfloat16 --max-model-len 4096 --seed 0"
+# VLLM_USE_FLASHINFER_SAMPLER=0: vLLM 0.33 samples with FlashInfer by
+# default, which compiles its sampling kernel on first use and needs NVIDIA's
+# compiler (nvcc), which the machine does not have; vLLM's own PyTorch
+# sampler needs none.
+VLLM = "VLLM_USE_FLASHINFER_SAMPLER=0 --dtype bfloat16 --max-model-len 4096 --seed 0"
 SGLANG = "--context-length 4096 --random-seed 0"
 RUNS = [
     # The baseline every other run is compared with.
