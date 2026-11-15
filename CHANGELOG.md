@@ -13,6 +13,13 @@ that produced it.
 
 ## [Unreleased]
 
+### Added
+
+- `nix develop .#gpu` (Linux): llama.cpp and Ollama built with CUDA, from
+  the NixOS CUDA cache, which `tools/install-nix.sh` now trusts.
+- The GPU experiment's specs have hermeval apply the chat template, record
+  token probabilities and stream answers.
+
 ## [0.1.2] - 2026-11-15
 
 ### Added

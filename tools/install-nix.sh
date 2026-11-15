@@ -26,6 +26,11 @@ sandbox = false
 filter-syscalls = false
 # Single-user install as root: build as root, without build users.
 build-users-group =
+# llama.cpp and Ollama built with CUDA (`nix develop .#gpu`) come ready-built
+# from the NixOS CUDA cache; its key is the one published on
+# https://wiki.nixos.org/wiki/CUDA.
+extra-substituters = https://cache.nixos-cuda.org
+extra-trusted-public-keys = cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M=
 CONF
 
 # The installer would use sudo for this; root containers often have none.

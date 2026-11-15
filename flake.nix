@@ -74,13 +74,20 @@
           # ordinary Linux: they expect the C++ runtime and zlib, which
           # Nix's Python does not put on the library path.
           wheelLibraries = pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib ];
+          # llama.cpp and Ollama built for NVIDIA GPUs, for the `gpu` shell.
+          # CUDA is not free software, so only this nixpkgs allows it; the
+          # builds come from the NixOS CUDA cache (cache.nixos-cuda.org,
+          # which tools/install-nix.sh trusts), not from this machine.
+          cudaPkgs = import nixpkgs { inherit system; config.allowUnfree = true; };
+          cudaEngines = [ (cudaPkgs.llama-cpp.override { cudaSupport = true; }) cudaPkgs.ollama-cuda ];
           # A shell for running evaluations: the given hermeval package,
           # llama.cpp and Ollama at this flake's nixpkgs commit, and uv for
           # the engines Nix does not build (see engines/).
-          runShell = package:
+          runShell = package: runShellWith package [ pkgs.llama-cpp pkgs.ollama ];
+          runShellWith = package: engines:
             let runPython = python.withPackages (_: [ package ]);
             in pkgs.mkShell {
-              packages = [ runPython pkgs.llama-cpp pkgs.ollama pkgs.uv ];
+              packages = [ runPython pkgs.uv ] ++ engines;
               shellHook = ''
                 export HERMEVAL_NIX_REVISION="${revision}"
                 # uv uses the Python that Nix pins and never downloads its own.
@@ -135,6 +142,11 @@
             default = runShell hermeval;
             # The same, with `hermeval ui`.
             ui = runShell hermeval-with-ui;
+          } // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
+            # On a Linux machine with an NVIDIA GPU: llama.cpp and Ollama
+            # built with CUDA, so that they run on the GPU.
+            gpu = runShellWith hermeval cudaEngines;
+          } // {
             # For working on hermeval: the package from source, pytest, ruff.
             dev = pkgs.mkShell {
               packages = [
@@ -179,6 +191,12 @@
             shell-default = self.devShells.${system}.default;
             shell-ui = self.devShells.${system}.ui;
             shell-dev = self.devShells.${system}.dev;
+          } // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
+            # The GPU shell is evaluated, not built: its CUDA engines come
+            # from the CUDA cache, which CI does not use.
+            shell-gpu-evaluates = pkgs.writeText "hermeval-gpu-shell"
+              (builtins.unsafeDiscardStringContext self.devShells.${system}.gpu.drvPath);
+          } // {
             # The package as another flake gets it, through the overlay.
             overlay = (import nixpkgs {
               inherit system;

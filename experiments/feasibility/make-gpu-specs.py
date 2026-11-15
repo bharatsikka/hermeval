@@ -48,7 +48,12 @@ def spec(name, engine, flags, precision, repeats, concurrency=1, extra=""):
         path = "../../models/Qwen2.5-1.5B-Instruct"
         form = f'format = "safetensors"\nquantisation = "bf16"\nrevision = "{SAFETENSORS_REVISION}"'
         pin = 'sha256 = ""   # fill in: the model directory\'s hash, from `check`'
-    settings = 'temperature = 0.0\nseed = 0\ntop_p = 1.0\nmax_tokens = 512\ncontext_length = 4096'
+    # Token probabilities for the token-level comparisons; streaming for the
+    # time to the first token and between tokens.
+    settings = (
+        "temperature = 0.0\nseed = 0\ntop_p = 1.0\nmax_tokens = 512\ncontext_length = 4096"
+        "\nlogprobs = true\ntop_logprobs = 5\nstream = true"
+    )
     if engine == "llama.cpp":
         settings += "\ncache_prompt = false"
     cold = "\ncold_start = true" if engine == "ollama" else ""
@@ -82,6 +87,9 @@ sha256 = "{DATASET}"
 [prompt]
 system = "Solve the problem step by step. End with the final number alone on the last line."
 template = "{{question}}"
+# hermeval applies the model's own chat template and every engine gets the
+# same finished text, as the published studies do.
+render = "hermeval"
 
 [settings]
 {settings}

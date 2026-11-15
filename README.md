@@ -273,9 +273,11 @@ an annotated example is
 | Repeatable answers | `cache_prompt = false` | `cold_start = true` | `VLLM_BATCH_INVARIANT=1` | `--enable-deterministic-inference` | not from outside |
 | Tested | live | live | fake engine | fake engine | fake service |
 
-vLLM and SGLang need Linux with an NVIDIA GPU. From a clone, in the Nix
-shell: `cd engines/vllm && uv sync --locked` (vLLM 0.33.0; SGLang 0.5.23
-likewise). Hosted services take `engine.provider` and `local.api_key_env`
+On a Linux machine with an NVIDIA GPU, `nix develop .#gpu` gives llama.cpp
+and Ollama built with CUDA (from the NixOS CUDA cache; trust it with
+`tools/install-nix.sh` or the [NixOS wiki](https://wiki.nixos.org/wiki/CUDA)).
+vLLM and SGLang need such a machine too: from a clone, in that shell,
+`cd engines/vllm && uv sync --locked` (vLLM 0.33.0; SGLang 0.5.23 likewise). Hosted services take `engine.provider` and `local.api_key_env`
 (the name of the environment variable holding the key, which is never
 written to disk); their runs are never marked hermetic.
 
