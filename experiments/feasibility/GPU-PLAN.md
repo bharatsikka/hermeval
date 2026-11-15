@@ -37,7 +37,7 @@ Two deliberate mismatches are also tried, each expected to be refused
 before any question is sent: a spec declaring the wrong weights hash, and
 one declaring the wrong prompt-token hash.
 
-Optional, if time allows; their specs exist:
+Also run on the RTX 4090, after the 7B set, from their own checkout:
 
 | # | Run | Shows |
 |---|---|---|
@@ -138,6 +138,11 @@ directory is copied back to the Mac and committed.
   `VLLM_USE_FLASHINFER_SAMPLER=0` in `engine.flags`, vLLM's own PyTorch
   sampler. Starting vLLM takes about ten minutes the first time (two of them
   compiling the model with torch.compile, which is then cached).
+- The extra engines avoid FlashInfer's compile step too: SGLang runs with
+  `--attention-backend triton --sampling-backend pytorch` (Triton is among
+  the backends its deterministic mode supports), and Ollama serves the GGUF
+  file through `ollama/Modelfile.qwen2.5-1.5b-instruct-fp16`, which sets the
+  repetition penalty to 1.0.
 - The 7B model's GGUF files are published in parts; see
   `make-gpu-specs.py` for how they are checked and merged.
 
