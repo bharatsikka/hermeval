@@ -90,10 +90,18 @@ def spec(name, engine, flags, precision, repeats, concurrency=1, extra="", size=
         )
     # Token probabilities for the token-level comparisons; streaming for the
     # time to the first token and between tokens.
+    # llama.cpp 9190 generates about 19 times slower when asked for token
+    # probabilities (8.5 instead of 164 tokens a second on an RTX 4090, at
+    # any thread count), so its 500-question runs record text only; the
+    # "-tokens" runs record them on the first 50 questions, on llama.cpp and
+    # on vLLM, for the token-level comparison.
+    tokens = engine != "llama.cpp" or name.endswith("-tokens")
     settings = (
         "temperature = 0.0\nseed = 0\ntop_p = 1.0\nmax_tokens = 512\ncontext_length = 4096"
-        "\nlogprobs = true\ntop_logprobs = 5\nstream = true"
+        + ("\nlogprobs = true\ntop_logprobs = 5" if tokens else "")
+        + "\nstream = true"
     )
+    items = 50 if name.endswith("-tokens") else 500
     if engine == "llama.cpp":
         settings += "\ncache_prompt = false"
     cold = "\ncold_start = true" if engine == "ollama" else ""
@@ -121,7 +129,7 @@ served_name = "{served}"
 [dataset]
 name = "gsm8k"
 split = "test"
-items = 500
+items = {items}
 sha256 = "{DATASET}"
 
 [prompt]
@@ -145,10 +153,7 @@ concurrency = {concurrency}
 '''
 
 
-# -t 8: llama.cpp picks its thread count from the host's cores (128 on the
-# pod), not the container's CPU quota (about 18); with 64 threads it made
-# 8.4 tokens a second on an RTX 4090, with 8 it made 167.
-LLAMA = "-c 4096 -np 1 -ngl 99 -t 8"
+LLAMA = "-c 4096 -np 1 -ngl 99"
 VLLM = "--dtype bfloat16 --max-model-len 4096 --seed 0"
 SGLANG = "--context-length 4096 --random-seed 0"
 RUNS = [
@@ -158,11 +163,15 @@ RUNS = [
     ("02-llamacpp-q8", "llama.cpp", LLAMA, "q8_0", 1),
     ("03-llamacpp-q4", "llama.cpp", LLAMA, "q4_k_m", 1),
     # Batching in llama.cpp: eight requests in flight.
-    ("04-llamacpp-fp16-batch8", "llama.cpp", "-c 32768 -np 8 -ngl 99 -t 8", "fp16", 3, 8),
+    ("04-llamacpp-fp16-batch8", "llama.cpp", "-c 32768 -np 8 -ngl 99", "fp16", 3, 8),
     # Engine: the same GGUF file through Ollama.
     ("05-ollama-fp16", "ollama", "OLLAMA_NUM_PARALLEL=1", "fp16", 1),
     # Engine and format: safetensors through vLLM and SGLang, one at a time.
     ("06-vllm-bf16", "vllm", VLLM, "bf16", 3),
+    # Token level: llama.cpp and vLLM with token probabilities, on the first
+    # 50 questions (where answers part, log-probability error, top-5 overlap).
+    ("01b-llamacpp-fp16-tokens", "llama.cpp", LLAMA, "fp16", 1),
+    ("06b-vllm-bf16-tokens", "vllm", VLLM, "bf16", 1),
     ("09-sglang-bf16", "sglang", SGLANG, "bf16", 1),
     # Determinism: 32 requests in flight, the engine's deterministic mode
     # off and on, ten repeats each.

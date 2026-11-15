@@ -28,6 +28,7 @@ The core six, on one GPU:
 | 01 | llama.cpp, fp16 | the baseline | 3 | 1 |
 | 02 | llama.cpp, q8 | quantisation, with intervals | 1 | 1 |
 | 03 | llama.cpp, q4 | quantisation, with intervals | 1 | 1 |
+| 01b, 06b | llama.cpp and vLLM, first 50 questions, token probabilities | the token-level engine comparison | 1 | 1 |
 | 06 | vLLM, bf16 | another engine and weight format; the weights and prompt-token checks | 3 | 1 |
 | 07 | vLLM, bf16, batch of 32 | batching without the deterministic mode | 10 | 32 |
 | 08 | vLLM, bf16, batch of 32, batch-invariant | what the deterministic mode achieves | 10 | 32 |
@@ -124,11 +125,13 @@ directory is copied back to the Mac and committed.
 
 ## Found on the machine
 
-- llama.cpp chooses its CPU thread count from the host's cores (128 on the
-  Runpod RTX 4090), not from the container's CPU quota (about 18 CPUs).
-  With the model fully on the GPU it still made only 8.4 tokens a second,
-  the GPU idle while 64 threads waited on each other; with `-t 8` it made
-  167. The llama.cpp specs record `-t 8` in `engine.flags`.
+- llama.cpp 9190's server generates about 19 times slower when a request
+  asks for token probabilities: 8.5 instead of 164 tokens a second on the
+  RTX 4090, with `logprobs` 1 or 5 alike, at 8 or 64 CPU threads (the
+  thread count, suspected first, makes no difference). Streaming costs
+  nothing. So the 500-question llama.cpp runs record text only, and the
+  token-level comparison of llama.cpp and vLLM is made on the first 50
+  questions (`01b`, `06b`).
 - The 7B model's GGUF files are published in parts; see
   `make-gpu-specs.py` for how they are checked and merged.
 
