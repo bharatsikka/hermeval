@@ -19,7 +19,7 @@ served_name = "qwen2.5-7b-instruct"
 format = "safetensors"
 quantisation = "bf16"
 revision = "a09a35458c702b33eeacc393d103063234e8bc28"
-sha256 = ""   # fill in: the model directory's hash, from `check`
+sha256 = "ad4115753b94872528d36fa6f44b5d6c9760b98248ee1b0b1327c7e2a36c9217"
 
 [dataset]
 name = "gsm8k"

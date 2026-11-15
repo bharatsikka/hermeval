@@ -30,6 +30,7 @@ SAFETENSORS_REVISION = "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
 # before the run rather than edited during it.
 SAFETENSORS_SHA256 = {
     "1.5b": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e",
+    "7b": "ad4115753b94872528d36fa6f44b5d6c9760b98248ee1b0b1327c7e2a36c9217",
 }
 # The 7B model: Qwen/Qwen2.5-7B-Instruct-GGUF at this revision, each part's
 # published SHA-256; Qwen/Qwen2.5-7B-Instruct (safetensors) at the other.
@@ -50,6 +51,12 @@ PARTS_7B = {
         "dfce12e3862a5283ccfb88221b48480e58745165de856439950d0f22590580db",
         "539cf93f78e887edea1c04e2d7d8cdaca9d01dae9c9025bcb8accbe29df3d72a",
     ],
+}
+# The merged files' SHA-256, from the pod after every part matched PARTS_7B.
+MERGED_7B = {
+    "fp16": "9bb32dfcb44385755f0e9118daccfdd655a176e6cfa3735a85afd47666d5e079",
+    "q8_0": "52c5bf1406d31fd335a9d18154071c8d29d74680e13af45bb76543b4ddd5dbf1",
+    "q4_k_m": "1875fb29e8c91c86615c00e92d8b4114e56bc24359adb5a8db8b36452fae4a49",
 }
 SAFETENSORS_7B_REVISION = "a09a35458c702b33eeacc393d103063234e8bc28"
 DATASET = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
@@ -76,7 +83,7 @@ def spec(name, engine, flags, precision, repeats, concurrency=1, extra="", size=
         if engine == "llama.cpp" and size == "1.5b":
             pin = f'sha256 = "{GGUF[precision]}"'
         elif engine == "llama.cpp":
-            pin = 'sha256 = ""   # fill in: the merged file (its parts checked against PARTS_7B)'
+            pin = f'sha256 = "{MERGED_7B[precision]}"   # the merged file; its parts match PARTS_7B'
         else:
             pin = 'weights_sha256 = ""   # fill in: hermeval weights <file>'
     else:

@@ -18,7 +18,7 @@ name = "Qwen2.5-7B-Instruct"
 served_name = "qwen2.5-7b-instruct"
 format = "gguf"
 quantisation = "q4_k_m"
-sha256 = ""   # fill in: the merged file (its parts checked against PARTS_7B)
+sha256 = "1875fb29e8c91c86615c00e92d8b4114e56bc24359adb5a8db8b36452fae4a49"   # the merged file; its parts match PARTS_7B
 
 [dataset]
 name = "gsm8k"
