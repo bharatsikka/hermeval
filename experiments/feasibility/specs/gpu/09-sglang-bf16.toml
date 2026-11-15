@@ -11,7 +11,7 @@ model_path = "../../models/Qwen2.5-1.5B-Instruct"
 [engine]
 name = "sglang"
 version = "0.5.23"
-flags = "--context-length 4096 --random-seed 0"
+flags = "--context-length 4096 --random-seed 0 --attention-backend triton --sampling-backend pytorch"
 
 [model]
 name = "Qwen2.5-1.5B-Instruct"

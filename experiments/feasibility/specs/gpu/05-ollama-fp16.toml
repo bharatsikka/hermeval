@@ -18,7 +18,8 @@ name = "Qwen2.5-1.5B-Instruct"
 served_name = "qwen2.5-1.5b-instruct"
 format = "gguf"
 quantisation = "fp16"
-weights_sha256 = ""   # fill in: hermeval weights <file>
+weights_sha256 = "28f5b91966b3878936dfa33b5df1a05468a7897f547283017ee04cfca27d3608"
+# Ollama serves the model made from ollama/Modelfile.qwen2.5-1.5b-instruct-fp16
 
 [dataset]
 name = "gsm8k"

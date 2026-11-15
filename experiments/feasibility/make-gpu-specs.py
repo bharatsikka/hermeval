@@ -59,6 +59,9 @@ MERGED_7B = {
     "q4_k_m": "1875fb29e8c91c86615c00e92d8b4114e56bc24359adb5a8db8b36452fae4a49",
 }
 SAFETENSORS_7B_REVISION = "a09a35458c702b33eeacc393d103063234e8bc28"
+# The order-independent weights hash of the 1.5B fp16 GGUF file (hermeval
+# weights), which matches Ollama's reordered copy of it.
+WEIGHTS_1_5B_FP16 = "28f5b91966b3878936dfa33b5df1a05468a7897f547283017ee04cfca27d3608"
 DATASET = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
 
 ENGINES = {
@@ -84,6 +87,11 @@ def spec(name, engine, flags, precision, repeats, concurrency=1, extra="", size=
             pin = f'sha256 = "{GGUF[precision]}"'
         elif engine == "llama.cpp":
             pin = f'sha256 = "{MERGED_7B[precision]}"   # the merged file; its parts match PARTS_7B'
+        elif size == "1.5b" and precision == "fp16":
+            pin = (
+                f'weights_sha256 = "{WEIGHTS_1_5B_FP16}"\n'
+                "# Ollama serves the model made from ollama/Modelfile.qwen2.5-1.5b-instruct-fp16"
+            )
         else:
             pin = 'weights_sha256 = ""   # fill in: hermeval weights <file>'
     else:
@@ -166,7 +174,10 @@ LLAMA = "-c 4096 -np 1 -ngl 99"
 # compiler (nvcc), which the machine does not have; vLLM's own PyTorch
 # sampler needs none.
 VLLM = "VLLM_USE_FLASHINFER_SAMPLER=0 --dtype bfloat16 --max-model-len 4096 --seed 0"
-SGLANG = "--context-length 4096 --random-seed 0"
+# --attention-backend triton --sampling-backend pytorch: SGLang's FlashInfer
+# kernels compile on first use and need nvcc, as vLLM's sampler did; Triton
+# is among the backends its deterministic mode supports.
+SGLANG = "--context-length 4096 --random-seed 0 --attention-backend triton --sampling-backend pytorch"
 RUNS = [
     # The baseline every other run is compared with.
     ("01-llamacpp-fp16", "llama.cpp", LLAMA, "fp16", 3),

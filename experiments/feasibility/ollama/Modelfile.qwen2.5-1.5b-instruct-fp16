@@ -1,0 +1,7 @@
+# The Ollama model for specs/gpu/05-ollama-fp16.toml, created on the GPU machine
+# with `ollama create qwen2.5-1.5b-instruct -f <this file>`. The same GGUF file
+# llama.cpp loads. hermeval sends finished text (render = "hermeval") in raw
+# mode, so Ollama's template is not used; the repetition penalty is set to
+# 1.0 (none), so that Ollama does not apply its own default (see the README).
+FROM ../models/qwen2.5-1.5b-instruct-fp16.gguf
+PARAMETER repeat_penalty 1.0
