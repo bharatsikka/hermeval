@@ -6,7 +6,8 @@ carries an SPDX licence header, which `nix flake check` verifies.
 Everything it depends on, everything it builds with, and the data and models
 used in its experiments are under permissive licences that allow commercial
 use. The one exception is NVIDIA's CUDA libraries, which vLLM and SGLang
-download on a GPU machine; see [below](#engines).
+download on a GPU machine, and which the `gpu` shell's llama.cpp and Ollama
+are built with; see [below](#engines).
 
 The versions and licences below are those of the pinned nixpkgs (see
 `flake.lock`), read from each package's metadata on 2026-11-14.
@@ -82,6 +83,11 @@ as `nvidia-cuda-runtime`, `nvidia-cublas` and `nvidia-cudnn-cu13`), which
 are under NVIDIA's own licence agreements, not an open-source licence.
 They are installed only when you install vLLM or SGLang on a GPU machine,
 and hermeval does not redistribute them.
+
+The same holds for `nix develop .#gpu` (Linux only): its llama.cpp and
+Ollama are nixpkgs' CUDA builds, which link those NVIDIA libraries. That
+shell alone allows such packages; it fetches them from the NixOS CUDA cache
+when it is entered, and no other shell or package of hermeval uses them.
 
 ## Tools used to build and test hermeval
 

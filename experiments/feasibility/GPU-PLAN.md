@@ -51,10 +51,10 @@ That is also optional: published work covers it (reference 2).
 
 ## Machines
 
-One RTX A5000 (24 GB) for the core runs. Price seen on 2026-11-13, to be
-confirmed in the console: about $0.16 to $0.27 an hour. A second type, such
-as an RTX 4090 (about $0.34 to $0.89 an hour), only for the optional
-hardware comparison.
+One RTX 4090 (24 GB) on Runpod for the core runs. On 2026-11-16 Runpod's
+catalogue showed it in high stock at $0.34 an hour (community cloud; $0.89
+secure), while the RTX A5000 first planned ($0.16 / $0.27) was out of stock.
+A second type only for the optional hardware comparison.
 
 Each machine needs about 40 GB of disk (the Nix store, two engine installs
 of several GB each, 10 GB of weights) and SSH access with the public key in
@@ -77,9 +77,11 @@ Then, on the machine:
 sh /workspace/hermeval/tools/install-nix.sh
 . /etc/profile.d/nix-hermeval.sh
 cd /workspace/hermeval
-nix flake check -L
-nix develop
+nix develop .#gpu
 ```
+
+The `gpu` shell has llama.cpp and Ollama built with CUDA, from the NixOS
+CUDA cache that `install-nix.sh` trusts; nothing is compiled on the machine.
 
 Record the hardware (also stored in every manifest):
 
@@ -103,11 +105,14 @@ Install the two engines Nix does not build:
 
 ```sh
 cd /workspace/hermeval
-nix develop -c sh -c 'cd engines/vllm && uv sync --locked'
-nix develop -c sh -c 'cd engines/sglang && uv sync --locked'
+nix develop .#gpu -c sh -c 'cd engines/vllm && uv sync --locked'
+nix develop .#gpu -c sh -c 'cd engines/sglang && uv sync --locked'
 ```
 
-For each run, in `tmux`, from `/workspace/hermeval` inside `nix develop`: start the engine with the flags in the spec's `engine.flags`, then
+Every spec has hermeval apply the model's chat template (`render =
+"hermeval"`), records token probabilities and streams answers for timing.
+
+For each run, in `tmux`, from `/workspace/hermeval` inside `nix develop .#gpu`: start the engine with the flags in the spec's `engine.flags`, then
 
 ```sh
 hermeval check experiments/feasibility/specs/gpu/01-llamacpp-fp16.toml
