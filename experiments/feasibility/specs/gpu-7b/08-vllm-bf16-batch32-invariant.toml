@@ -11,7 +11,7 @@ model_path = "../../models/Qwen2.5-7B-Instruct"
 [engine]
 name = "vllm"
 version = "0.33.0"
-flags = "VLLM_BATCH_INVARIANT=1 --dtype bfloat16 --max-model-len 4096 --seed 0"
+flags = "VLLM_BATCH_INVARIANT=1 VLLM_USE_FLASHINFER_SAMPLER=0 --dtype bfloat16 --max-model-len 4096 --seed 0"
 
 [model]
 name = "Qwen2.5-7B-Instruct"

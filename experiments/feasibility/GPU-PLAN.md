@@ -132,6 +132,12 @@ directory is copied back to the Mac and committed.
   nothing. So the 500-question llama.cpp runs record text only, and the
   token-level comparison of llama.cpp and vLLM is made on the first 50
   questions (`01b`, `06b`).
+- vLLM 0.33 would not start: by default it samples with FlashInfer, which
+  compiles its sampling kernel on first use and needs NVIDIA's compiler
+  (nvcc), absent from the machine and the shell. The specs record
+  `VLLM_USE_FLASHINFER_SAMPLER=0` in `engine.flags`, vLLM's own PyTorch
+  sampler. Starting vLLM takes about ten minutes the first time (two of them
+  compiling the model with torch.compile, which is then cached).
 - The 7B model's GGUF files are published in parts; see
   `make-gpu-specs.py` for how they are checked and merged.
 
