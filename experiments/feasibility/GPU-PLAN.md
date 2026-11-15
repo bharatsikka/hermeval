@@ -122,6 +122,16 @@ hermeval run experiments/feasibility/specs/gpu/01-llamacpp-fp16.toml --out exper
 A run that stops continues where it stopped. After each run the results
 directory is copied back to the Mac and committed.
 
+## Found on the machine
+
+- llama.cpp chooses its CPU thread count from the host's cores (128 on the
+  Runpod RTX 4090), not from the container's CPU quota (about 18 CPUs).
+  With the model fully on the GPU it still made only 8.4 tokens a second,
+  the GPU idle while 64 threads waited on each other; with `-t 8` it made
+  167. The llama.cpp specs record `-t 8` in `engine.flags`.
+- The 7B model's GGUF files are published in parts; see
+  `make-gpu-specs.py` for how they are checked and merged.
+
 ## Not yet proven
 
 - vLLM and SGLang have not been started with these flags; the server
