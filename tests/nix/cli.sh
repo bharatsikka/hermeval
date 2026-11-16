@@ -102,4 +102,31 @@ python3 -c 'import json; d = json.load(open("report.json")); assert len(d["runs"
 hermeval report experiments/feasibility/results/render-*/ --format csv | head -1 | grep -q '^name,' || fail "report csv"
 hermeval report experiments/feasibility/results/smoke-*/ > /dev/null || fail "old results together"
 
+# Specs and results from before tasks existed keep their hashes and their
+# scores: the example spec's hash is pinned, and every stored answer that
+# recorded its reference is scored again through the task and must get the
+# same verdict and value (the smoke runs predate recording it).
+[ "$(hermeval hash experiments/feasibility/specs/example.toml | head -1)" = \
+  "742e6fef737a5a0f0466054db9bd64c80094554634d6f48ce8bde076342721df" ] || fail "the example spec's hash changed"
+python3 - <<'PY' || fail "stored results score differently"
+import glob, json
+from pathlib import Path
+from hermeval import task as tasks
+from hermeval.spec import spec_hash
+count = 0
+for directory in sorted(glob.glob("experiments/*/results/*/")):
+    manifest = json.loads(Path(directory, "manifest.json").read_text())
+    assert spec_hash(manifest["spec"]) == manifest["spec_hash"], directory
+    task = tasks.from_spec(manifest["spec"])
+    for line in Path(directory, "responses.jsonl").read_text().splitlines():
+        record = json.loads(line)
+        if "expected" not in record:
+            continue
+        item = {"question": "", "answer": f"#### {record['expected']}"}
+        again = task.score(record["text"], item)
+        assert (again["correct"], again["predicted"]) == (record["correct"], record["predicted"]), (directory, record["item"])
+        count += 1
+assert count >= 100, count
+PY
+
 echo "cli: all good"

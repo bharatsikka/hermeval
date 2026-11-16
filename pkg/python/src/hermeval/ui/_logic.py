@@ -39,6 +39,7 @@ FIELDS = [
     ("dataset", "name", "text"),
     ("dataset", "items", "int"),
     ("dataset", "sha256", "text"),
+    ("dataset", "licence", "text"),
     ("prompt", "system", "area"),
     ("prompt", "template", "area"),
     ("prompt", "render", "select"),
@@ -55,6 +56,17 @@ FIELDS = [
     ("settings", "stream", "bool"),
     ("scoring", "question_field", "text"),
     ("scoring", "answer_field", "text"),
+    ("scoring", "method", "select"),
+    ("scoring", "choices_field", "text"),
+    ("scoring", "choice_continuation", "select"),
+    ("scoring", "pattern", "text"),
+    ("scoring", "normalise", "texts"),
+    ("scoring", "threshold", "float"),
+    ("local", "task_path", "text"),
+    ("task", "name", "text"),
+    ("task", "version", "text"),
+    ("task", "sha256", "text"),
+    ("task", "num_fewshot", "int"),
     ("determinism", "repeats", "int"),
     ("determinism", "seeds", "ints"),
     ("determinism", "cold_start", "bool"),
@@ -80,11 +92,26 @@ DEFAULTS = {
     ("dataset", "items"): 0,
     ("model", "format"): "gguf",
     ("prompt", "render"): "engine",
+    ("scoring", "method"): "last_number",
+    ("scoring", "choice_continuation"): "text",
+}
+
+# The scoring methods, as the form names them.
+METHODS = {
+    "last_number": "The last number (default)",
+    "gsm8k": "A number, as GSM8K's study reads it",
+    "exact_match": "Exact match",
+    "regex": "Exact match of what a pattern reads",
+    "token_f1": "Token F1 (graded)",
+    "rouge_l": "ROUGE-L (graded)",
+    "bleu": "BLEU (graded)",
+    "multiple_choice": "Multiple choice: the model writes a letter",
+    "choice_logprob": "Multiple choice by probability (vLLM, SGLang)",
 }
 
 # The order of tables in a saved file.
 TABLES = ["run", "local", "engine", "model", "dataset", "prompt", "settings",
-          "scoring", "determinism", "batching"]  # fmt: skip
+          "scoring", "task", "determinism", "batching"]  # fmt: skip
 
 NEW_SPEC: dict[str, dict[str, Any]] = {
     "run": {"name": "my-run"},
@@ -151,6 +178,8 @@ def to_form(spec: dict[str, Any]) -> dict[str, Any]:
         value = spec.get(table, {}).get(key, DEFAULTS.get((table, key)))
         if kind == "ints":
             value = ", ".join(str(seed) for seed in value or [])
+        if kind == "texts":
+            value = ", ".join([value] if isinstance(value, str) else value or [])
         if value is None and kind in ("text", "area", "select"):
             value = ""
         values[field_id(table, key)] = value
@@ -179,6 +208,9 @@ def from_form(base: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
             value = float(value)
         if keep and kind == "bool":
             value = bool(value)
+        if keep and kind == "texts":
+            value = [part.strip() for part in value.split(",") if part.strip()]
+            keep = bool(value)
         if keep and kind == "ints":
             # Whole numbers only; anything else typed in is left out.
             value = [
@@ -210,6 +242,13 @@ def from_form(base: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
             spec.setdefault(table, {})[key] = value
         else:
             spec.get(table, {}).pop(key, None)
+    # A harness task file makes the spec a harness task; without one there
+    # is no [task].
+    if field_id("local", "task_path") in values:
+        if spec.get("local", {}).get("task_path"):
+            spec.setdefault("task", {}).setdefault("source", "lm-evaluation-harness")
+        else:
+            spec.pop("task", None)
     ordered = {table: spec[table] for table in TABLES if spec.get(table)}
     ordered.update({t: c for t, c in spec.items() if t not in ordered and c})
     return ordered
