@@ -1,0 +1,5 @@
+# The Ollama model for specs/gpu/05c-ollama-fp16-default-penalty.toml: the same
+# GGUF file, with no repeat_penalty line, so Ollama applies its own default
+# repetition penalty (the setting reference 1 found moved answers most).
+# Created with `ollama create qwen2.5-1.5b-instruct-default-penalty -f <this file>`.
+FROM ../models/qwen2.5-1.5b-instruct-fp16.gguf
