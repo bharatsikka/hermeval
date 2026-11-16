@@ -128,5 +128,21 @@ for directory in sorted(glob.glob("experiments/*/results/*/")):
         count += 1
 assert count >= 100, count
 PY
+# Every spec in the repository still validates, and its hash is still the
+# SHA-256 of its canonical JSON without [run] and [local], computed here
+# independently of hermeval.
+python3 - <<'PY' || fail "a stored spec no longer validates or hashes the same"
+import glob, hashlib, json, tomllib
+from hermeval.spec import problems, spec_hash
+specs = sorted(glob.glob("experiments/*/specs/**/*.toml", recursive=True))
+assert len(specs) > 10, specs
+for path in specs:
+    spec = tomllib.load(open(path, "rb"))
+    errors, _ = problems(spec)
+    assert not errors, (path, errors)
+    declared = {k: v for k, v in spec.items() if k not in ("run", "local")}
+    text = json.dumps(declared, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    assert spec_hash(spec) == hashlib.sha256(text.encode()).hexdigest(), path
+PY
 
 echo "cli: all good"
