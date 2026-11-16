@@ -12,6 +12,7 @@ model_path = "../../models/Qwen2.5-7B-Instruct"
 name = "sglang"
 version = "0.5.23"
 flags = "--context-length 4096 --random-seed 0 --attention-backend triton --sampling-backend pytorch --enable-deterministic-inference"
+# Run inside `nix develop .#sglang`, which has NVIDIA's compiler for SGLang's kernels.
 
 [model]
 name = "Qwen2.5-7B-Instruct"

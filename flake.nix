@@ -80,6 +80,25 @@
           # which tools/install-nix.sh trusts), not from this machine.
           cudaPkgs = import nixpkgs { inherit system; config.allowUnfree = true; };
           cudaEngines = [ (cudaPkgs.llama-cpp.override { cudaSupport = true; }) cudaPkgs.ollama-cuda ];
+          # For the `sglang` shell: SGLang compiles some of its GPU kernels
+          # when it starts, which needs NVIDIA's compiler. A CUDA 13.0 folder
+          # (the version SGLang's PyTorch is built for) with nvcc, the headers
+          # and libcudart, the host compiler that CUDA version is paired with,
+          # and ninja. Kept out of the `gpu` shell so that vLLM, which would
+          # also start compiling kernels when it finds nvcc, is unchanged.
+          cudaJit = let
+            c = cudaPkgs.cudaPackages_13_0;
+            parts = [ c.cuda_nvcc c.cuda_cudart c.cuda_cccl ] ++ pkgs.lib.optional (c ? cuda_crt) c.cuda_crt;
+            outputsOf = part: map (o: part.${o})
+              (builtins.filter (o: builtins.elem o part.outputs) [ "out" "dev" "lib" "include" "static" ]);
+          in {
+            home = pkgs.symlinkJoin {
+              name = "cuda-13.0-jit";
+              paths = pkgs.lib.concatMap outputsOf parts;
+              postBuild = "if [ ! -e $out/lib64 ]; then ln -s lib $out/lib64; fi";
+            };
+            cc = c.backendStdenv.cc;
+          };
           # A shell for running evaluations: the given hermeval package,
           # llama.cpp and Ollama at this flake's nixpkgs commit, and uv for
           # the engines Nix does not build (see engines/).
@@ -146,6 +165,18 @@
             # On a Linux machine with an NVIDIA GPU: llama.cpp and Ollama
             # built with CUDA, so that they run on the GPU.
             gpu = runShellWith hermeval cudaEngines;
+            # The same, with NVIDIA's compiler for SGLang's kernels.
+            sglang = let base = runShellWith hermeval cudaEngines; in pkgs.mkShell {
+              inputsFrom = [ base ];
+              packages = [ cudaJit.cc pkgs.ninja ];
+              shellHook = base.shellHook + ''
+                export CUDA_HOME="${cudaJit.home}"
+                export PATH="$CUDA_HOME/bin:$PATH"
+                export CXX=c++
+                # nixpkgs' nvcc looks for headers beside itself; point it here.
+                export NVCC_PREPEND_FLAGS="-I$CUDA_HOME/include -L$CUDA_HOME/lib64"
+              '';
+            };
           } // {
             # For working on hermeval: the package from source, pytest, ruff.
             dev = pkgs.mkShell {
@@ -196,6 +227,8 @@
             # from the CUDA cache, which CI does not use.
             shell-gpu-evaluates = pkgs.writeText "hermeval-gpu-shell"
               (builtins.unsafeDiscardStringContext self.devShells.${system}.gpu.drvPath);
+            shell-sglang-evaluates = pkgs.writeText "hermeval-sglang-shell"
+              (builtins.unsafeDiscardStringContext self.devShells.${system}.sglang.drvPath);
           } // {
             # The package as another flake gets it, through the overlay.
             overlay = (import nixpkgs {

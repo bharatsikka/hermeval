@@ -15,6 +15,9 @@ that produced it.
 
 ### Added
 
+- `nix develop .#sglang` (Linux): the `gpu` shell plus NVIDIA's CUDA 13.0
+  compiler, for the kernels SGLang compiles when it starts.
+
 - README: a "Related tools" section (lm-evaluation-harness, HELM, Inspect,
   lighteval, OpenCompass) and what hermeval adds to them.
 

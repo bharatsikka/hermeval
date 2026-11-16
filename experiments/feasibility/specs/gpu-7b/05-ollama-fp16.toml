@@ -18,7 +18,7 @@ name = "Qwen2.5-7B-Instruct"
 served_name = "qwen2.5-7b-instruct"
 format = "gguf"
 quantisation = "fp16"
-weights_sha256 = "4885e86823cf195cdacd8b10c085c0fc297b2f749b9ffd4505267aadba93d8b6"
+weights_sha256 = "4e524d2d5c2985789602f3231012a17972f7fa22643f68027751be4ee7dd8f91"
 # Ollama serves the model made from ollama/Modelfile.qwen2.5-7b-instruct-fp16
 
 [dataset]

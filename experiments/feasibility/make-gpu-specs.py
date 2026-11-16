@@ -63,7 +63,10 @@ SAFETENSORS_7B_REVISION = "a09a35458c702b33eeacc393d103063234e8bc28"
 # weights), which matches Ollama's reordered copy of it.
 WEIGHTS_FP16 = {
     "1.5b": "28f5b91966b3878936dfa33b5df1a05468a7897f547283017ee04cfca27d3608",
-    "7b": "4885e86823cf195cdacd8b10c085c0fc297b2f749b9ffd4505267aadba93d8b6",
+    # The 7B file Ollama serves: Ollama drops the three split.* metadata keys
+    # llama-gguf-split leaves in the merged file (4885e868... with them); all
+    # 339 tensors were checked identical on the pod.
+    "7b": "4e524d2d5c2985789602f3231012a17972f7fa22643f68027751be4ee7dd8f91",
 }
 DATASET = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
 
@@ -180,6 +183,9 @@ VLLM = "VLLM_USE_FLASHINFER_SAMPLER=0 --dtype bfloat16 --max-model-len 4096 --se
 # --attention-backend triton --sampling-backend pytorch: SGLang's FlashInfer
 # kernels compile on first use and need nvcc, as vLLM's sampler did; Triton
 # is among the backends its deterministic mode supports.
+# SGLang compiles some kernels when it starts (its rotary-embedding kernel
+# among them), which needs NVIDIA's compiler: it runs in `nix develop .#sglang`.
+SGLANG_SHELL = "# Run inside `nix develop .#sglang`, which has NVIDIA's compiler for SGLang's kernels.\n"
 SGLANG = "--context-length 4096 --random-seed 0 --attention-backend triton --sampling-backend pytorch"
 RUNS = [
     # The baseline every other run is compared with.
@@ -197,13 +203,13 @@ RUNS = [
     # 50 questions (where answers part, log-probability error, top-5 overlap).
     ("01b-llamacpp-fp16-tokens", "llama.cpp", LLAMA, "fp16", 1),
     ("06b-vllm-bf16-tokens", "vllm", VLLM, "bf16", 1),
-    ("09-sglang-bf16", "sglang", SGLANG, "bf16", 1),
+    ("09-sglang-bf16", "sglang", SGLANG, "bf16", 1, 1, SGLANG_SHELL),
     # Determinism: 32 requests in flight, the engine's deterministic mode
     # off and on, ten repeats each.
     ("07-vllm-bf16-batch32", "vllm", VLLM, "bf16", 10, 32),
     ("08-vllm-bf16-batch32-invariant", "vllm", "VLLM_BATCH_INVARIANT=1 " + VLLM, "bf16", 10, 32),
-    ("10-sglang-bf16-batch32", "sglang", SGLANG, "bf16", 10, 32),
-    ("11-sglang-bf16-batch32-deterministic", "sglang", SGLANG + " --enable-deterministic-inference", "bf16", 10, 32),
+    ("10-sglang-bf16-batch32", "sglang", SGLANG, "bf16", 10, 32, SGLANG_SHELL),
+    ("11-sglang-bf16-batch32-deterministic", "sglang", SGLANG + " --enable-deterministic-inference", "bf16", 10, 32, SGLANG_SHELL),
 ]
 
 # The 7B model repeats every run (all engines), so both sizes cover the same axes.
@@ -214,8 +220,9 @@ for size, folder in (("1.5b", "gpu"), ("7b", "gpu-7b")):
     count = 0
     for name, engine, flags, precision, repeats, *rest in RUNS:
         concurrency = rest[0] if rest else 1
+        extra = rest[1] if len(rest) > 1 else ""
         label = name if size == "1.5b" else f"7b-{name}"
-        text = spec(label, engine, flags, precision, repeats, concurrency, size=size)
+        text = spec(label, engine, flags, precision, repeats, concurrency, extra, size=size)
         (directory / f"{name}.toml").write_text(text)
         count += 1
     print(f"{count} specs written to {directory}")

@@ -143,6 +143,16 @@ directory is copied back to the Mac and committed.
   the backends its deterministic mode supports), and Ollama serves the GGUF
   file through `ollama/Modelfile.qwen2.5-1.5b-instruct-fp16`, which sets the
   repetition penalty to 1.0.
+- SGLang 0.5.23 compiles its rotary-embedding kernel (and others) when it
+  starts, which needs NVIDIA's compiler; no backend option avoids it. The
+  `sglang` shell adds a CUDA 13.0 folder (nvcc, headers, libcudart), GCC 15
+  and ninja; the `gpu` shell is unchanged, so vLLM does not start compiling
+  FlashInfer kernels.
+- Ollama would not import the merged 7B file until 15 GB of disk was free
+  (its import copies the file). The copy it serves drops the three `split.*`
+  metadata keys the merge leaves, so its weights hash differs from the merged
+  file's although every tensor is identical; the 7B Ollama spec pins the
+  served hash, which hermeval had refused as a mismatch.
 - The 7B model's GGUF files are published in parts; see
   `make-gpu-specs.py` for how they are checked and merged.
 
