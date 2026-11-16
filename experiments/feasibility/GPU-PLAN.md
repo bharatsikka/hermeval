@@ -46,6 +46,16 @@ Also run on the RTX 4090, after the 7B set, from their own checkout, at 1.5B and
 | 09 | SGLang, bf16 | a fourth engine |
 | 10, 11 | SGLang, batch of 32, deterministic mode off and on | a second deterministic mode |
 
+Runs that test the assumptions the others rest on, at 1.5B, each changing
+one setting the main runs fix:
+
+| # | Run | Tests | Repeats |
+|---|---|---|---|
+| 01c | llama.cpp, prompt cache on (its default) | whether `cache_prompt = false` is what makes llama.cpp repeat itself | 3 |
+| 05b | Ollama, model kept loaded (no `cold_start`) | whether Ollama's reuse of work changes answers | 3 |
+| 05c | Ollama, its default repetition penalty | the largest effect in reference 1, against llama.cpp on the same file | 1 |
+| 06c | vLLM, prefix cache off | whether the prefix cache is why vLLM did not repeat itself at 1.5B | 3 |
+
 Repeating runs 01, 06, 07 and 08 on a second GPU type, with the same specs
 into a different results directory, would show a hardware-only difference.
 That is also optional: published work covers it (reference 2).

@@ -79,13 +79,14 @@ ENGINES = {
 }
 
 
-def spec(name, engine, flags, precision, repeats, concurrency=1, extra="", size="1.5b"):
+def spec(name, engine, flags, precision, repeats, concurrency=1, extra="", size="1.5b",
+         cache_prompt=False, cold_start=True, ollama_variant=""):
     version, endpoint = ENGINES[engine]
     gguf = engine in ("llama.cpp", "ollama")
     model = "Qwen2.5-1.5B-Instruct" if size == "1.5b" else "Qwen2.5-7B-Instruct"
-    served = model.lower()
+    served = model.lower() + (f"-{ollama_variant}" if ollama_variant else "")
     if gguf:
-        path = f"../../models/{served}-{precision}.gguf"
+        path = f"../../models/{model.lower()}-{precision}.gguf"
         form = f'format = "gguf"\nquantisation = "{precision}"'
         # llama.cpp loads the file as it is; Ollama serves a reordered copy,
         # so only the order-independent hash can match there.
@@ -96,7 +97,8 @@ def spec(name, engine, flags, precision, repeats, concurrency=1, extra="", size=
         elif precision == "fp16":
             pin = (
                 f'weights_sha256 = "{WEIGHTS_FP16[size]}"\n'
-                f"# Ollama serves the model made from ollama/Modelfile.{served}-fp16"
+                f"# Ollama serves the model made from ollama/Modelfile.{model.lower()}-fp16"
+                + (f"-{ollama_variant}" if ollama_variant else "")
             )
         else:
             pin = 'weights_sha256 = ""   # fill in: hermeval weights <file>'
@@ -124,8 +126,8 @@ def spec(name, engine, flags, precision, repeats, concurrency=1, extra="", size=
     )
     items = 50 if name.endswith("-tokens") else 500
     if engine == "llama.cpp":
-        settings += "\ncache_prompt = false"
-    cold = "\ncold_start = true" if engine == "ollama" else ""
+        settings += f"\ncache_prompt = {'true' if cache_prompt else 'false'}"
+    cold = f"\ncold_start = {'true' if cold_start else 'false'}" if engine == "ollama" else ""
     return f'''# Written by make-gpu-specs.py; change that file, not this one.
 
 [run]
@@ -214,6 +216,20 @@ RUNS = [
 
 # The 7B model repeats every run (all engines), so both sizes cover the same axes.
 
+# Runs that test, at 1.5B, the assumptions the other specs rest on: each
+# changes one setting the main runs fix, to measure what fixing it bought.
+ASSUMPTIONS = [
+    # llama.cpp's own default: reuse work between requests (cache_prompt).
+    ("01c-llamacpp-fp16-prompt-cache", "llama.cpp", LLAMA, "fp16", 3, {"cache_prompt": True}),
+    # Ollama without unloading the model between questions (no cold_start).
+    ("05b-ollama-fp16-warm", "ollama", "OLLAMA_NUM_PARALLEL=1", "fp16", 3, {"cold_start": False}),
+    # Ollama with its default repetition penalty (a Modelfile without the
+    # repeat_penalty line), the largest effect in reference 1.
+    ("05c-ollama-fp16-default-penalty", "ollama", "OLLAMA_NUM_PARALLEL=1", "fp16", 1, {"ollama_variant": "default-penalty"}),
+    # vLLM with its prefix cache off, one request at a time.
+    ("06c-vllm-bf16-no-prefix-cache", "vllm", VLLM + " --no-enable-prefix-caching", "bf16", 3, {}),
+]
+
 for size, folder in (("1.5b", "gpu"), ("7b", "gpu-7b")):
     directory = Path(__file__).parent / "specs" / folder
     directory.mkdir(parents=True, exist_ok=True)
@@ -225,4 +241,9 @@ for size, folder in (("1.5b", "gpu"), ("7b", "gpu-7b")):
         text = spec(label, engine, flags, precision, repeats, concurrency, extra, size=size)
         (directory / f"{name}.toml").write_text(text)
         count += 1
+    if size == "1.5b":
+        for name, engine, flags, precision, repeats, options in ASSUMPTIONS:
+            text = spec(name, engine, flags, precision, repeats, size=size, **options)
+            (directory / f"{name}.toml").write_text(text)
+            count += 1
     print(f"{count} specs written to {directory}")
