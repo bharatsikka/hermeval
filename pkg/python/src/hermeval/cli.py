@@ -9,9 +9,10 @@ import json
 import sys
 import tomllib
 import urllib.error
+from pathlib import Path
 
 from hermeval import gguf, preflight, report, runner
-from hermeval.spec import load_spec, sha256_file, spec_hash, unpinned
+from hermeval.spec import load_spec, sha256_file, sha256_path, spec_hash, unpinned
 
 
 EPILOG = """\
@@ -80,6 +81,12 @@ def _main(arguments: list[str] | None = None) -> None:
     run.add_argument(
         "--timeout", type=float, default=600.0, help="seconds per item (default: 600)"
     )
+    run.add_argument(
+        "--resume-anyway",
+        action="store_true",
+        help="continue a stopped run that another hermeval revision or "
+        "environment started (recorded in its manifest)",
+    )
 
     check = commands.add_parser(
         "check",
@@ -109,11 +116,15 @@ def _main(arguments: list[str] | None = None) -> None:
 
     weights = commands.add_parser(
         "weights",
-        help="print a model file's hashes",
+        help="print a model file's or directory's hashes",
         description="Print a model file's SHA-256 and, for GGUF, the weights hash "
-        "that does not depend on the order of the file's tensors.",
+        "that does not depend on the order of the file's tensors. For a model "
+        "directory (as vLLM and SGLang load), print the directory's hash: the "
+        "one `hermeval check` compares with model.sha256.",
     )
-    weights.add_argument("file", help="a model file (GGUF or any other)")
+    weights.add_argument(
+        "file", help="a model file (GGUF or any other), or a model directory"
+    )
 
     table = commands.add_parser(
         "report",
@@ -156,7 +167,12 @@ def _main(arguments: list[str] | None = None) -> None:
                 )
 
         directory = runner.run(
-            options.spec, options.out, options.timeout, show, on_start=started
+            options.spec,
+            options.out,
+            options.timeout,
+            show,
+            on_start=started,
+            resume_anyway=options.resume_anyway,
         )
         summary = json.loads((directory / "summary.json").read_text())
         print(_summary_line(summary), file=sys.stderr)
@@ -191,9 +207,19 @@ def _main(arguments: list[str] | None = None) -> None:
             launch_browser=not options.no_browser,
         )
     elif options.command == "weights":
-        print(f"sha256          {sha256_file(options.file)}")
-        if gguf.is_gguf(options.file):
-            print(f"weights_sha256  {gguf.weights_hash(options.file)}")
+        if Path(options.file).is_dir():
+            # The hash `check` and the manifest use for a model directory.
+            print(f"sha256          {sha256_path(options.file)}")
+        else:
+            print(f"sha256          {sha256_file(options.file)}")
+            if gguf.is_gguf(options.file):
+                hashes = gguf.weights_hashes(options.file)
+                print(f"weights_sha256  {hashes['weights_sha256']}")
+                if hashes["weights_sha256_legacy"] != hashes["weights_sha256"]:
+                    # Only for a file with split.* keys; specs pinned with it
+                    # by hermeval 0.1.2 or earlier still verify.
+                    legacy = hashes["weights_sha256_legacy"]
+                    print(f"legacy          {legacy}  (with the split.* keys)")
     elif options.command == "report":
         for run_path in options.runs:
             _is_run(run_path)
@@ -230,8 +256,6 @@ def _summary_line(summary: dict) -> str:
 
 def _is_run(path: str) -> None:
     """Refuse, with a hint, a path that is not a run's results directory."""
-    from pathlib import Path
-
     folder = Path(path)
     if (folder / "manifest.json").is_file():
         return

@@ -15,6 +15,27 @@ that produced it.
 
 ### Added
 
+- The checklist compares `engine.flags` with how the engine says it was
+  started: llama.cpp's `/props` (context per slot, number of slots), vLLM's
+  `/v1/models` and `/metrics` (context, KV cache settings including prefix
+  caching), and every option SGLang's `/server_info` reports. A
+  contradiction is a warning (*engine flags*). `settings.context_length` is
+  checked against the engine's context: less room than declared stops the
+  run, more is a warning (*context length*). The manifest records what the
+  engine reported under `engine_configuration`, with vLLM's prefix-cache
+  counters and SGLang's launch command.
+- vLLM's prefix cache, on by default, is a repeatability warning like
+  llama.cpp's `cache_prompt` (blocked with `determinism.required`): read
+  from vLLM's `/metrics`, or, when that cannot be read, assumed on unless
+  `engine.flags` has `--no-enable-prefix-caching`.
+- A *speed* warning when `settings.logprobs` is on with llama.cpp or Ollama:
+  llama.cpp build 9190 generated 8.5 instead of 164 tokens per second with
+  it on an RTX 4090.
+- `hermeval weights` accepts a model directory and prints its hash, the one
+  `hermeval check` compares with `model.sha256` for vLLM and SGLang.
+- `hermeval run --resume-anyway`, and in the UI **Continue a run another
+  hermeval build started**: see Changed.
+
 - `nix develop .#sglang` (Linux): the `gpu` shell plus NVIDIA's CUDA 13.0
   compiler, for the kernels SGLang compiles when it starts.
 
@@ -26,8 +47,25 @@ that produced it.
 - The GPU experiment's specs have hermeval apply the chat template, record
   token probabilities and stream answers.
 
+### Changed
+
+- The GGUF weights hash (`weights_sha256`) leaves out the `split.no`,
+  `split.count` and `split.tensors.count` keys, so a merged split GGUF file
+  and Ollama's copy of it (which drops them) have the same hash. The hash
+  hermeval 0.1.2 computed is kept as `weights_sha256_legacy`: a declared
+  `weights_sha256` verifies when it matches either, so specs pinned before
+  still verify, and the manifest records which matched (`model.matched`).
+  For a file without split keys the two are the same.
+- A stopped run continues only with the hermeval revision and environment
+  recorded in its manifest; otherwise `hermeval run` refuses, naming both.
+  `--resume-anyway` continues regardless and records it in the manifest
+  (`resumed_anyway`).
+
 ### Fixed
 
+- `hermeval run` rendered every prompt twice, once for the checklist and
+  once for the run; it now reuses the checklist's prompts when the spec and
+  dataset are unchanged, and still refuses whatever `hermeval check` blocks.
 - SGLang's weights were never verified: real SGLang gives only the served
   name as `root` in `/v1/models`. hermeval now reads the directory SGLang
   loaded from its `/get_model_info`.

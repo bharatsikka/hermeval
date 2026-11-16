@@ -45,11 +45,23 @@ TABS = [
 ]
 # The checks shown on each tab, by name.
 TAB_CHECKS = {
-    "Engine": ("engine", "served model", "engine version", "environment"),
+    "Engine": (
+        "engine",
+        "served model",
+        "engine version",
+        "engine flags",
+        "environment",
+    ),
     "Model": ("weights",),
     "Dataset": ("dataset", "dataset format"),
     "Prompt": ("prompt",),
-    "Settings": ("repeatability", "hidden defaults", "token detail"),
+    "Settings": (
+        "repeatability",
+        "context length",
+        "hidden defaults",
+        "token detail",
+        "speed",
+    ),
 }
 STATUS_WORD = {"ok": "ok", "warning": "to review", "blocked": "to fix"}
 _LOGO = (
@@ -401,6 +413,16 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             class_="hv-grid",
         ),
         _hint("Relative to the spec file's folder; the command line's --out."),
+        tags.div(
+            ui.input_checkbox(
+                "resume_anyway",
+                _label(
+                    "resume_anyway", "Continue a run another hermeval build started"
+                ),
+                value=False,
+            ),
+            class_="hv-boxes",
+        ),
         tags.div(
             _button_tip(
                 "run_start",
@@ -1058,7 +1080,7 @@ def server_with_runs(
                 state["right"] = state.get("right", 0) + bool(record["correct"])
                 state["last"] = record["text"]
 
-        def work(folder_now: Path) -> None:
+        def work(folder_now: Path, anyway: bool) -> None:
             try:
                 directory = runner.run(
                     path,
@@ -1066,6 +1088,7 @@ def server_with_runs(
                     progress=on_progress,
                     cancel=cancel,
                     on_start=on_start,
+                    resume_anyway=anyway,
                 )
                 outcome = {"status": "finished", "directory": str(directory)}
             except runner.Stopped as stopped:
@@ -1096,7 +1119,9 @@ def server_with_runs(
                 ui.update_navset("tabs", selected="Checklist")
                 return
             cancel.clear()
-            thread = threading.Thread(target=work, args=(folder(),), daemon=True)
+            thread = threading.Thread(
+                target=work, args=(folder(), input.resume_anyway()), daemon=True
+            )
             with lock:
                 state.clear()
                 state.update(status="running", thread=thread, stored=0, total=0)

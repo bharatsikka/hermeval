@@ -15,7 +15,9 @@ FIELDS = {
     "engine__version": "The engine's version, as you started it. hermeval checks it "
     "against the version the engine reports.",
     "engine__flags": "The options the engine was started with (for example "
-    "-c 4096 -np 1), so that someone else can start it the same way.",
+    "-c 4096 -np 1), so that someone else can start it the same way. Where the "
+    "engine reports an option (llama.cpp's context and slots, vLLM's context and "
+    "cache, every SGLang option), the checklist compares the two.",
     "engine__provider": "For a hosted service: the company or service. Recorded with "
     "the run, because a hosted model can change behind its name.",
     "local__api_key_env": "For a hosted service: the name of the environment variable "
@@ -31,9 +33,11 @@ FIELDS = {
     "hash it and read its chat template. Not part of the spec's hash.",
     "model__weights_sha256": "A fingerprint of a GGUF file's contents that does not "
     "depend on their order, so it matches the same weights in every engine "
-    "(Ollama reorders the file it imports).",
+    "(Ollama reorders the file it imports). It leaves out the split.* keys a "
+    "merged file keeps; a hash pinned before that still verifies.",
     "model__sha256": "A fingerprint of the model file, or of every file in a model "
-    "directory. Use it for safetensors and other formats.",
+    "directory (hermeval weights <directory> prints it). Use it for safetensors and "
+    "other formats.",
     # Dataset
     "dataset__name": "A name for the question set, recorded with the run.",
     "local__dataset_path": "The questions file: JSON Lines, one JSON object per line. "
@@ -70,14 +74,16 @@ FIELDS = {
     "its own limit, which differs between engines.",
     "settings__top_p": "Sample only from the most likely tokens whose probabilities "
     "add up to this. Matters only above temperature 0.",
-    "settings__context_length": "The longest prompt plus answer the engine accepts. "
-    "Set when the engine starts; recorded here, not sent.",
+    "settings__context_length": "The longest prompt plus answer the engine accepts "
+    "for one request. Set when the engine starts; recorded here, not sent. Checked "
+    "against llama.cpp, vLLM and SGLang, which report theirs.",
     "batching__concurrency": "Requests in flight at once. The engine batches them, and "
     "an answer can then depend on what else is in the batch.",
     "settings__cache_prompt": "llama.cpp reuses work from earlier requests by default. "
     "It is faster, but answers then change between repeats; leave it off.",
     "settings__logprobs": "Store how probable each token was, and the five most likely "
-    "alternatives. Needed to compare runs token by token.",
+    "alternatives. Needed to compare runs token by token. llama.cpp (and so Ollama) "
+    "generates far more slowly with it on.",
     "settings__stream": "Receive each answer token by token, to measure the time to the "
     "first token and between tokens. The stored answer is the same.",
     "determinism__seeds": "Run the questions once for each seed listed, as the published "
@@ -87,6 +93,9 @@ FIELDS = {
     # Run and Compare
     "results_folder": "Where results are written, one folder per run, relative to the "
     "spec file. The command line's --out.",
+    "resume_anyway": "A stopped run continues only with the hermeval revision and "
+    "environment that started it. Tick this to continue it with this one; the "
+    "run's manifest then records that it did (--resume-anyway).",
     "compare_baseline": "The run every other run is compared with.",
     "compare_others": "One or more runs to compare with the baseline, on the same "
     "questions.",

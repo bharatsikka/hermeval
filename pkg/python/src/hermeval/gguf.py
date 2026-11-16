@@ -8,7 +8,9 @@ tensors (the weights). Two files can hold exactly the same metadata and
 tensors in a different order, and then their file hashes differ: Ollama, for
 one, reorders a GGUF file when it imports it. `weights_hash` hashes each
 entry on its own and combines them sorted by name, so the order in the file
-does not matter and any change to a value or a weight does.
+does not matter and any change to a value or a weight does. Three keys are
+left out: those that only record how a model was once split into several
+files (`SPLIT_KEYS`).
 """
 
 import hashlib
@@ -76,8 +78,27 @@ class _Reader:
             self.position = end
 
 
+# Metadata that only says how a model was once split into several files.
+# `llama-gguf-split --merge` keeps these keys in the merged file; Ollama
+# drops them from its copy. The tensors and all other metadata are the same,
+# so the weights hash leaves these keys out.
+SPLIT_KEYS = frozenset({b"split.no", b"split.count", b"split.tensors.count"})
+
+
 def weights_hash(path: str | Path) -> str:
-    """SHA-256 over a GGUF file's metadata and tensors, whatever their order."""
+    """SHA-256 over a GGUF file's metadata and tensors, whatever their order,
+    leaving out the split bookkeeping keys (`SPLIT_KEYS`)."""
+    return weights_hashes(path)["weights_sha256"]
+
+
+def weights_hashes(path: str | Path) -> dict[str, str]:
+    """The weights hash, and the legacy one that hermeval 0.1.2 and earlier
+    computed, which also covers the split bookkeeping keys.
+
+    The two are the same for a file without those keys. A spec pinned with
+    the legacy hash of a file that has them still verifies (see
+    `manifest.weights_match`).
+    """
     return _complete(path, _weights_hash)
 
 
@@ -89,7 +110,7 @@ def _complete(path: str | Path, read: Any, *rest: Any) -> Any:
         raise ValueError(f"{path} is not a complete GGUF file ({error})") from error
 
 
-def _weights_hash(path: str | Path) -> str:
+def _weights_hash(path: str | Path) -> dict[str, str]:
     with open(path, "rb") as file:
         data = mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ)
     try:
@@ -104,6 +125,7 @@ def _weights_hash(path: str | Path) -> str:
         metadata_count = reader.scalar("Q")
 
         entries = []
+        split = []  # the split bookkeeping entries, in the legacy hash only
         alignment = 32
         for _ in range(metadata_count):
             key = reader.string()
@@ -113,7 +135,8 @@ def _weights_hash(path: str | Path) -> str:
             reader.value(kind, digest)
             if key == b"general.alignment":
                 alignment = struct.unpack_from("<I", data, start)[0]
-            entries.append(b"metadata\t" + key + b"\t" + digest.hexdigest().encode())
+            entry = b"metadata\t" + key + b"\t" + digest.hexdigest().encode()
+            (split if key in SPLIT_KEYS else entries).append(entry)
 
         tensors = []
         for _ in range(tensor_count):
@@ -136,7 +159,12 @@ def _weights_hash(path: str | Path) -> str:
             )
     finally:
         data.close()
-    return hashlib.sha256(b"\n".join(sorted(entries))).hexdigest()
+    return {
+        "weights_sha256": hashlib.sha256(b"\n".join(sorted(entries))).hexdigest(),
+        "weights_sha256_legacy": hashlib.sha256(
+            b"\n".join(sorted(entries + split))
+        ).hexdigest(),
+    }
 
 
 def _decode(reader: _Reader, kind: int) -> Any:

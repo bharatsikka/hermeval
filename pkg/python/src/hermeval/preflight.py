@@ -57,8 +57,13 @@ def hermetic(checks: list[Check]) -> bool:
     return not blocked(checks) and {"dataset", "weights"} <= verified
 
 
-def preflight(spec_path: str | Path) -> list[Check]:
-    """Every check for the spec at `spec_path`, in the order a user fixes them."""
+def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
+    """Every check for the spec at `spec_path`, in the order a user fixes them.
+
+    `keep`, if given, receives the prompts as rendered for the checks (with
+    the spec and the dataset's hash they were rendered from), so that a run
+    can use them instead of rendering every prompt again.
+    """
     spec_path = Path(spec_path).resolve()
     checks: list[Check] = []
     add = lambda *arguments: checks.append(Check(*arguments))  # noqa: E731
@@ -113,12 +118,18 @@ def preflight(spec_path: str | Path) -> list[Check]:
 
     _dataset(spec, spec_path, add)
     reachable = _engine(spec, add)
+    configuration = None
     if reachable:
         _engine_version(spec, add)
+        configuration = engines.configuration(
+            spec["local"]["endpoint"].rstrip("/"), spec["engine"]["name"]
+        )
+        _context_length(spec, add, configuration)
+        _engine_flags(spec, add, configuration)
         _weights(spec, add)
-        _prompts(spec, spec_path, add)
+        _prompts(spec, spec_path, add, keep)
         _hidden_defaults(spec, add)
-    _repeatability(spec, add)
+    _repeatability(spec, add, configuration)
     _hosted(spec, add)
     _token_detail(spec, add)
     _environment(add)
@@ -279,6 +290,203 @@ def _engine_version(spec, add) -> None:
         )
 
 
+_ENGINE_LABELS = {"llama.cpp": "llama.cpp", "vllm": "vLLM", "sglang": "SGLang"}
+
+
+def _context_length(spec, add, configuration) -> None:
+    """The declared context length against the engine's, where it reports
+    one: per request (for llama.cpp, per slot). An engine with less room than
+    declared cannot run the spec as declared, so that stops the run."""
+    reported = configuration.get("context_length")
+    if not isinstance(reported, int) or isinstance(reported, bool):
+        return
+    label = _ENGINE_LABELS[spec["engine"]["name"]]
+    each = " per slot" if spec["engine"]["name"] == "llama.cpp" else ""
+    declared = spec["settings"].get("context_length")
+    if declared is None:
+        add(
+            "context length",
+            WARNING,
+            f"{label} reports a context of {reported} tokens{each}; the spec "
+            "declares none",
+            f"Add to [settings]: context_length = {reported}",
+            [("settings", "context_length", reported)],
+        )
+    elif reported < declared:
+        add(
+            "context length",
+            BLOCKED,
+            f"settings.context_length is {declared}, but {label} reports a "
+            f"context of {reported} tokens{each}",
+            "Start the engine with the declared context, or set "
+            f"context_length = {reported} if that is what you intend.",
+        )
+    elif reported > declared:
+        add(
+            "context length",
+            WARNING,
+            f"settings.context_length is {declared}, but {label} reports a "
+            f"context of {reported} tokens{each}",
+            "Start the engine with the declared context, or set "
+            f"context_length = {reported}, so the spec says what ran.",
+            [("settings", "context_length", reported)],
+        )
+    else:
+        add(
+            "context length",
+            OK,
+            f"{label} reports a context of {reported} tokens{each}, as declared",
+        )
+
+
+def flag_values(flags: str) -> dict[str, Any]:
+    """The options in `engine.flags`, by name with underscores for dashes:
+    `--max-model-len 4096` gives {"max_model_len": "4096"}, `-c 4096` gives
+    {"c": "4096"}, and an option without a value gives True. Words that are
+    not options (environment variables, a model path) are left out."""
+    import shlex
+
+    try:
+        words = shlex.split(flags)
+    except ValueError:
+        words = flags.split()
+    found: dict[str, Any] = {}
+    index = 0
+    while index < len(words):
+        word = words[index]
+        index += 1
+        if not word.startswith("-") or re.fullmatch(r"-[0-9.]+", word):
+            continue
+        name, equals, value = word.lstrip("-").partition("=")
+        if not equals:
+            following = words[index] if index < len(words) else None
+            if following is not None and not following.startswith("-"):
+                value = following
+                index += 1
+            else:
+                value = True
+        found[name.replace("-", "_")] = value
+    return found
+
+
+def _number(value: Any) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _agrees(declared: Any, reported: Any) -> bool:
+    """Does a flag's value say what the engine reports?"""
+    if isinstance(reported, bool):
+        on = declared is True or str(declared).lower() not in (
+            "false",
+            "0",
+            "no",
+            "off",
+        )
+        return on == reported
+    if declared is True:
+        return True  # a value was expected but not given: nothing to compare
+    if _number(declared) is not None and _number(reported) is not None:
+        return _number(declared) == _number(reported)
+    return str(declared) == str(reported)
+
+
+def _flag_pairs(name: str, flags: dict[str, Any], reported: dict[str, Any]):
+    """(flag as written, declared value, reported name, reported value, agrees)
+    for each option in `engine.flags` the engine reports."""
+    if name == "llama.cpp":
+        n_ctx, slots = reported.get("n_ctx"), reported.get("total_slots")
+        for flag in ("c", "ctx_size"):
+            if flag in flags and n_ctx is not None:
+                total = _number(flags[flag])
+                # -c is the context of all slots together, which each slot
+                # gets whole when the KV cache is shared (--kv-unified).
+                fits = total in (n_ctx, n_ctx * (slots or 1))
+                yield flag, flags[flag], "n_ctx", n_ctx, fits
+        for flag in ("np", "parallel"):
+            if flag in flags and slots is not None:
+                yield (
+                    flag,
+                    flags[flag],
+                    "total_slots",
+                    slots,
+                    _agrees(flags[flag], slots),
+                )
+        return
+    if name == "vllm":
+        cache = reported.get("cache_config") or {}
+        known = {"max_model_len": ("max_model_len", reported.get("max_model_len"))}
+        for flag, key in (
+            ("block_size", "block_size"),
+            ("gpu_memory_utilization", "gpu_memory_utilization"),
+            ("kv_cache_dtype", "cache_dtype"),
+            ("prefix_caching_hash_algo", "prefix_caching_hash_algo"),
+        ):
+            known[flag] = (key, cache.get(key))
+        prefix = cache.get("enable_prefix_caching")
+        if prefix is not None:
+            known["enable_prefix_caching"] = ("enable_prefix_caching", prefix == "True")
+            if "no_enable_prefix_caching" in flags:
+                yield (
+                    "no_enable_prefix_caching",
+                    True,
+                    "enable_prefix_caching",
+                    prefix == "True",
+                    prefix != "True",
+                )
+        for flag, (key, value) in known.items():
+            if flag in flags and value is not None:
+                yield flag, flags[flag], key, value, _agrees(flags[flag], value)
+        return
+    if name == "sglang":
+        for flag, declared in flags.items():
+            value = reported.get(flag)
+            # Paths are skipped: a relative path names the same directory
+            # as the absolute one the engine reports.
+            if value is None or isinstance(value, list | dict) or flag.endswith("path"):
+                continue
+            yield flag, declared, flag, value, _agrees(declared, value)
+
+
+def _engine_flags(spec, add, configuration) -> None:
+    """`engine.flags` against how the engine says it was started.
+
+    Only options the engine reports are compared, and only where the
+    comparison is plain; anything else in `engine.flags` is taken as written.
+    A contradiction is a warning: the flags record how the engine was
+    started, so one of the two is wrong, and the record should be corrected.
+    """
+    name = spec["engine"]["name"]
+    reported = configuration.get("reported")
+    flags = flag_values(spec["engine"].get("flags", ""))
+    if not reported or not flags:
+        return
+    label = _ENGINE_LABELS[name]
+    pairs = list(_flag_pairs(name, flags, reported))
+    for flag, declared, key, value, agrees in pairs:
+        if agrees:
+            continue
+        written = ("-" if len(flag) <= 3 else "--") + flag.replace("_", "-")
+        if declared is not True:
+            written += f" {declared}"
+        add(
+            "engine flags",
+            WARNING,
+            f"engine.flags has {written}, but {label} reports {key} = {value}",
+            "Correct engine.flags to how the engine was started, or restart "
+            "the engine with the declared flags.",
+        )
+    if pairs and all(agrees for *_, agrees in pairs):
+        add(
+            "engine flags",
+            OK,
+            f"{_count(len(pairs), 'option')} in engine.flags "
+            f"{'agrees' if len(pairs) == 1 else 'agree'} with what {label} reports",
+        )
+
+
 def _hidden_defaults(spec, add) -> None:
     """Settings the engine applies on its own when the spec is silent.
 
@@ -341,6 +549,14 @@ def _weights(spec, add) -> None:
             f'Add to [model]: {field} = "{observed}"',
             [("model", field, observed)],
         )
+    elif manifest.weights_match(model, served) == "weights_sha256_legacy":
+        add(
+            "weights",
+            OK,
+            "the engine loaded the declared weights (the declared hash is the "
+            "legacy weights hash, which also covers the file's split.* keys; "
+            f"the current one is {observed})",
+        )
     elif manifest.model_verified(model, served):
         add("weights", OK, "the engine loaded the declared weights")
     else:
@@ -352,7 +568,7 @@ def _weights(spec, add) -> None:
         )
 
 
-def _prompts(spec, spec_path, add) -> None:
+def _prompts(spec, spec_path, add, keep=None) -> None:
     # Imported here: runner imports this module's siblings at load time.
     from hermeval import runner
 
@@ -361,12 +577,17 @@ def _prompts(spec, spec_path, add) -> None:
     mode = spec["prompt"].get("render", "engine")
     dataset = (spec_path.parent / spec["local"]["dataset_path"]).resolve()
     try:
+        dataset_sha256 = sha256_file(dataset)
         items = runner.load_items(dataset, spec["dataset"].get("items"))
         found = runner.render_all(spec, spec_path, endpoint, items)
     except (OSError, ValueError, KeyError) as error:
         status = BLOCKED if mode == "hermeval" else WARNING
         add("prompt", status, f"could not render the prompts: {error}")
         return
+    if keep is not None:
+        keep.update(
+            spec=spec, dataset_sha256=dataset_sha256, items=items, rendered=found
+        )
     rendered = found["prompts"]
     if mode == "hermeval":
         template = found["template"]
@@ -432,7 +653,7 @@ def _pin(spec, add, field, observed, what, why) -> None:
         add("prompt", OK, f"{what}, as declared ({field})")
 
 
-def _repeatability(spec, add) -> None:
+def _repeatability(spec, add, configuration=None) -> None:
     name = spec["engine"]["name"]
     settings = spec["settings"]
     determinism = spec.get("determinism", {})
@@ -480,6 +701,29 @@ def _repeatability(spec, add) -> None:
                 [("determinism", "cold_start", True)],
             )
         )
+    if name == "vllm":
+        # vLLM's prefix cache is on unless it is started with
+        # --no-enable-prefix-caching. Its /metrics says which; without it,
+        # the flags are all there is to go by.
+        prefix = (configuration or {}).get("prefix_caching")
+        stated = flag_values(flags)
+        if prefix is None and "no_enable_prefix_caching" not in stated:
+            prefix = True
+            why = (
+                "vLLM reuses work between requests unless started with "
+                "--no-enable-prefix-caching (its prefix cache is on by default), "
+                "and engine.flags does not say it was"
+            )
+        else:
+            why = "vLLM reuses work between requests: it reports its prefix cache is on"
+        if prefix:
+            problems.append(
+                (
+                    why,
+                    "Start vLLM with --no-enable-prefix-caching and record it in "
+                    "engine.flags.",
+                )
+            )
     if name == "vllm" and concurrency > 1 and "VLLM_BATCH_INVARIANT=1" not in flags:
         problems.append(
             (
@@ -544,6 +788,24 @@ def _token_detail(spec, add) -> None:
     comparisons (where two answers part, how far probabilities drift) need."""
     if spec["settings"].get("logprobs"):
         add("token detail", OK, "token probabilities are recorded with each answer")
+        name = spec["engine"]["name"]
+        if name in ("llama.cpp", "ollama"):
+            add(
+                "speed",
+                WARNING,
+                (
+                    "llama.cpp generates far more slowly when token probabilities "
+                    "are asked for: 8.5 against 164 tokens per second (build 9190, "
+                    "RTX 4090)"
+                    if name == "llama.cpp"
+                    else "Ollama runs models with llama.cpp's library, which "
+                    "generates far more slowly when token probabilities are asked "
+                    "for (8.5 against 164 tokens per second in llama.cpp build "
+                    "9190 on an RTX 4090)"
+                ),
+                "For a long run, consider logprobs = false, and a run on a few "
+                "questions with logprobs = true for the token-level comparisons.",
+            )
     else:
         add(
             "token detail",

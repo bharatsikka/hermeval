@@ -231,3 +231,24 @@ def test_every_field_button_and_report_column_has_a_tooltip(
         if h not in TIPS.COLUMNS and h != "Run" and not h.startswith("pass@")
     }
     assert not unexplained, unexplained
+
+
+def test_the_checks_on_reported_configuration_show_on_their_tabs(engine, write_spec):
+    pytest.importorskip("shiny")
+    from hermeval.ui._app import TAB_CHECKS, _check_card
+
+    engine.slot = {"n_ctx": 2048}
+    engine.props_extra = {"total_slots": 1}
+    spec = write_spec(
+        engine_name="llama.cpp",
+        engine_extra='flags = "-c 4096 -np 1"',
+        settings="logprobs = true",
+    )
+    checks = {c.name: c for c in preflight.preflight(spec)}
+    assert checks["context length"].status == "blocked"
+    assert checks["engine flags"].status == "warning"
+    assert checks["speed"].status == "warning"
+    assert "engine flags" in TAB_CHECKS["Engine"]
+    assert {"context length", "speed"} <= set(TAB_CHECKS["Settings"])
+    card = str(_check_card(checks["engine flags"]))
+    assert "engine.flags has -c 4096, but llama.cpp reports n_ctx = 2048" in card
