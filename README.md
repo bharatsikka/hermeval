@@ -47,6 +47,15 @@ declares.
 - **Prompt control.** The rendered prompt is hashed as tokens, or with
   `render = "hermeval"` the model's own chat template is applied by hermeval
   and finished text is sent, so no engine can wrap it differently.
+- **Task types.** Answers scored by a number, exact match (with
+  normalisation), a regular expression, token F1, ROUGE-L or BLEU; multiple
+  choice where the model writes a letter; and multiple choice by answer
+  probability (acc and acc_norm, as lm-evaluation-harness scores MMLU, ARC
+  and HellaSwag) on vLLM and SGLang, refused with the reason on engines
+  that cannot report prompt probabilities. lm-evaluation-harness task files
+  can define the task, pinned by hash, for the subset of their features
+  hermeval supports. Each dataset's licence is recorded, with a warning
+  when it does not allow commercial use.
 - **Repeatability.** Repeats and seeds, prompt-cache and cold-start
   controls, batching as an explicit input, and the engines' deterministic
   modes.
@@ -232,11 +241,12 @@ weights_sha256 = ""            # from `hermeval check` or `hermeval weights mode
 name = "gsm8k"
 items = 20                     # optional: the first N; leave out for all
 sha256 = ""                    # from `hermeval check`
+licence = "MIT"                # the dataset's own licence, from its card
 
 [prompt]                       # required
 system = "Solve the problem. End with the final number alone on the last line."
 template = "{question}"
-render = "engine"              # or "hermeval": apply the chat template in hermeval
+render = "engine"              # or "hermeval" (chat template applied here), or "plain"
 # tokens_sha256 = ""           # optional: pins the rendered tokens
 
 [settings]                     # required: sent with every request
@@ -248,8 +258,9 @@ logprobs = true                # token probabilities, for token-level comparison
 top_logprobs = 5
 stream = true                  # optional: time to first token and between tokens
 
-[scoring]                      # optional
-method = "last_number"         # or "gsm8k"
+[scoring]                      # optional; see "Other kinds of task" below
+method = "last_number"         # or gsm8k, exact_match, regex, token_f1, rouge_l,
+                               # bleu, multiple_choice, choice_logprob
 
 [determinism]                  # optional
 repeats = 3
@@ -259,6 +270,37 @@ cold_start = false             # Ollama: unload the model before each request
 [batching]                     # optional
 concurrency = 1                # requests in flight at once
 ```
+
+**Other kinds of task.** Multiple choice where the model writes a letter,
+with the choices put into the prompt:
+
+```toml
+[prompt]
+template = "{question}\n{choices}\nAnswer with the letter."
+
+[scoring]
+method = "multiple_choice"
+choices_field = "choices"      # the field holding the list of choices
+```
+
+Multiple choice by probability (vLLM and SGLang), or an
+lm-evaluation-harness task file as the task:
+
+```toml
+[local]
+task_path = "arc_easy.yaml"    # from lm_eval/tasks/; the dataset is still local
+
+[prompt]
+render = "plain"               # the prompt as text, without a chat template
+
+[task]
+source = "lm-evaluation-harness"
+name = "arc_easy"
+sha256 = ""                    # from `hermeval check`
+```
+
+[Tasks](docs/outputs.md#tasks) describes every method and what is
+supported from a harness task file.
 
 Unknown tables and keys are refused, with the nearest known name
 suggested. [The spec reference](docs/outputs.md#the-spec) lists every key,
@@ -274,6 +316,7 @@ an annotated example is
 | Weights verified | file it loaded | blob it serves | model directory | model directory | no |
 | Rendered tokens reported | yes | no | yes | no | no |
 | Finished text (`render = "hermeval"`) | `/v1/completions` | native API, raw mode | `/v1/completions` | `/v1/completions` | `/v1/completions` |
+| Multiple choice by probability | no: probabilities of generated tokens only | no: likewise | yes (`echo`) | yes (`/generate`) | no |
 | Repeatable answers | `cache_prompt = false` | `cold_start = true` | `--no-enable-prefix-caching`; `VLLM_BATCH_INVARIANT=1` when batching | `--enable-deterministic-inference` | not from outside |
 | Startup options checked against `engine.flags` | context, slots (`/props`) | no | context, KV cache incl. prefix caching (`/v1/models`, `/metrics`) | every option it reports (`/server_info`) | no |
 | Tested live | CPU and GPU (build 9190) | CPU and GPU (0.32.3) | GPU (0.33.0) | GPU (0.5.23) | not yet: against a fake service only |
@@ -356,9 +399,17 @@ many benchmarks and are complementary to it:
 | [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) (EleutherAI) | hundreds of benchmark tasks (MMLU, HellaSwag, ARC, GSM8K, IFEval, ...), multiple choice and generative, on many backends | verifying the weights the engine loaded, hidden engine defaults, one chat template for every engine, answer-by-answer and token-level comparison of engines |
 | [HELM](https://github.com/stanford-crfm/helm), [Inspect](https://github.com/UKGovernmentBEIS/inspect_ai), [lighteval](https://github.com/huggingface/lighteval), [OpenCompass](https://github.com/open-compass/opencompass) | benchmark breadth, scoring, agentic and safety evaluations | the same: control and verification of the inference setup, rather than more benchmarks |
 
-hermeval currently scores generative tasks with numeric answers (GSM8K and
-datasets like it); it does not run multiple-choice tasks scored by answer
-probabilities. The studies it builds on [1, 2, 3] describe their own
+hermeval runs the common kinds of task those frameworks run: generated
+answers scored by a number, exact match, a regular expression, token F1,
+ROUGE-L or BLEU, and multiple choice by letter or by answer probability
+(acc and acc_norm). It can take an lm-evaluation-harness task file as the
+task, for the common subset of its features (multiple choice by
+probability; generate-until with exact match and regex filters), and
+refuses the rest with the reason: tasks that run the harness's Python,
+few-shot prompts, and other metrics. For the full catalogue, the harness
+itself remains the tool; hermeval brings its checks to the tasks you care
+most about. It does not run generated code, use a model as judge, or run
+agentic tasks. The studies it builds on [1, 2, 3] describe their own
 experiments rather than a general tool; as far as we found, no other tool
 verifies the served weights or pins the engines themselves with Nix.
 

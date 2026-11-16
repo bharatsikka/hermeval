@@ -21,10 +21,41 @@ The command line and the Python library:
 | Python | 3.12.14 | PSF-2.0 | the language |
 | NumPy | 2.4.4 | BSD-3-Clause | statistics |
 | SciPy | 1.17.1 | BSD-3-Clause | statistical tests |
-| Jinja2 | 3.1.6 | BSD-3-Clause | applying a model's chat template (`render = "hermeval"`) |
+| Jinja2 | 3.1.6 | BSD-3-Clause | applying a model's chat template (`render = "hermeval"`), and the templates of lm-evaluation-harness task files |
 | MarkupSafe | 3.0.3 | BSD-3-Clause | used by Jinja2 |
+| PyYAML | 6.0.3 | MIT | reading lm-evaluation-harness task files |
 
-Everything else hermeval does uses Python's own standard library.
+Everything else hermeval does uses Python's own standard library. The text
+scorers (token F1, ROUGE-L, BLEU) are hermeval's own code, written from
+the published definitions; no package such as sacrebleu or rouge-score is
+used or copied.
+
+## lm-evaluation-harness
+
+[lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness)
+(EleutherAI) is under the MIT licence (checked in its `LICENSE.md` on
+2026-11-16). hermeval does not depend on it, install it or copy its code:
+it reads task files you give it and follows the harness's documented
+behaviour. A task file you copy from the harness stays under the harness's
+MIT licence.
+
+The harness's licence does not cover the datasets its tasks name: each has
+its own, given on its dataset card. Record it in `[dataset] licence`; the
+checklist warns when it is missing or does not allow commercial use (a
+Creative Commons NC licence, "research only", "academic only"). Some
+common ones, from their dataset cards (check the card for the version you
+use):
+
+| Dataset | Licence |
+|---|---|
+| GSM8K (`openai/gsm8k`) | MIT |
+| MMLU (`cais/mmlu`) | MIT |
+| ARC (`allenai/ai2_arc`) | CC-BY-SA-4.0 |
+| HellaSwag (`Rowan/hellaswag`) | MIT |
+| BoolQ (`google/boolq`) | CC-BY-SA-3.0 |
+
+CC-BY-SA allows commercial use, with attribution and share-alike terms for
+the data itself.
 
 ## The browser UI
 
