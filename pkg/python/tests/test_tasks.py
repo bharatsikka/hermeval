@@ -278,6 +278,8 @@ def test_two_runs_of_choices_are_compared_choice_by_choice(
     assert found["choice_logprob_rmse"] > 0 and found["choice_logprob_max"] > 0
     table = report.table([first, second])
     assert "Choices by probability, against" in table
+    # No text was generated, so there is no token-level table of dashes.
+    assert "Token level, against" not in table
     assert "Score by probability per character" in table
 
 

@@ -221,38 +221,47 @@ def table(directories: list[str | Path]) -> str:
                 for c in compared
             ],
         )
-        lines += ["", f"Token level, against {base}:", ""]
-        lines += _table(
-            [
-                "Run",
-                "Answers parted",
-                "Parted at token",
-                "Divergence score",
-                "Log-probability error",
-                "Top-5 overlap",
-                "Length bias",
-                "Length magnitude",
-                "Within 25 tokens",
-                "Prompt tokens differ",
-            ],  # fmt: skip
-            [
+        token_keys = (
+            "answers_parted", "parted_at_token", "divergence_score", "logprob_rmse",
+            "top5_overlap", "length_bias", "length_magnitude", "length_within_zone",
+            "prompt_tokens_differ",
+        )  # fmt: skip
+        # Runs that generated no text (multiple choice by probability) have no
+        # token-level measures; leave the table out rather than print dashes.
+        generated = any(c[k] is not None for c in compared for k in token_keys)
+        if generated:
+            lines += ["", f"Token level, against {base}:", ""]
+            lines += _table(
                 [
-                    c["name"],
-                    _points(c["answers_parted"], "%"),
-                    _number(c["parted_at_token"]),
-                    _number(c["divergence_score"], 3),
-                    _number(c["logprob_rmse"], 4),
-                    _number(c["top5_overlap"], 3),
-                    _number(c["length_bias"]),
-                    _number(c["length_magnitude"]),
-                    _points(c["length_within_zone"], "%"),
-                    "–"
-                    if c["prompt_tokens_differ"] is None
-                    else f"{c['prompt_tokens_differ']} items",
-                ]  # fmt: skip
-                for c in compared
-            ],
-        )
+                    "Run",
+                    "Answers parted",
+                    "Parted at token",
+                    "Divergence score",
+                    "Log-probability error",
+                    "Top-5 overlap",
+                    "Length bias",
+                    "Length magnitude",
+                    "Within 25 tokens",
+                    "Prompt tokens differ",
+                ],  # fmt: skip
+                [
+                    [
+                        c["name"],
+                        _points(c["answers_parted"], "%"),
+                        _number(c["parted_at_token"]),
+                        _number(c["divergence_score"], 3),
+                        _number(c["logprob_rmse"], 4),
+                        _number(c["top5_overlap"], 3),
+                        _number(c["length_bias"]),
+                        _number(c["length_magnitude"]),
+                        _points(c["length_within_zone"], "%"),
+                        "–"
+                        if c["prompt_tokens_differ"] is None
+                        else f"{c['prompt_tokens_differ']} items",
+                    ]  # fmt: skip
+                    for c in compared
+                ],
+            )
         if any(c["choice_logprob_rmse"] is not None for c in compared):
             lines += ["", f"Choices by probability, against {base}:", ""]
             lines += _table(
