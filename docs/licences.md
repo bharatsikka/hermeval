@@ -87,7 +87,9 @@ and hermeval does not redistribute them.
 The same holds for `nix develop .#gpu` (Linux only): its llama.cpp and
 Ollama are nixpkgs' CUDA builds, which link those NVIDIA libraries. That
 shell alone allows such packages; it fetches them from the NixOS CUDA cache
-when it is entered, and no other shell or package of hermeval uses them.
+when it is entered, and no other shell or package of hermeval uses them. The
+`sglang` shell also brings NVIDIA's CUDA compiler and headers (CUDA 13.0),
+under the same NVIDIA licence, for the kernels SGLang compiles.
 
 ## Tools used to build and test hermeval
 
