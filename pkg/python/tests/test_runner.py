@@ -266,3 +266,21 @@ def test_a_run_can_be_stopped_and_continued(engine, write_spec, tmp_path):
     assert started[-1] == (kept, 4)
     assert len(records(directory)) == 4
     assert (directory / "summary.json").exists()
+
+
+def test_sglang_weights_are_read_from_its_model_info(engine, write_spec, tmp_path):
+    """SGLang's /v1/models gives only the served name as `root`, as real
+    SGLang 0.5.23 does; the directory it loaded comes from /get_model_info."""
+    directory = tmp_path / "model"
+    directory.mkdir()
+    (directory / "config.json").write_text("{}")
+    (directory / "model.safetensors").write_bytes(b"weights")
+    engine.root = "fake-model"
+    engine.sglang_model_path = str(directory)
+    loaded = sha256_path(directory)
+    manifest = hermetic(
+        engine, write_spec, tmp_path, "a", engine_name="sglang", model_sha256=loaded
+    )
+    assert manifest["model"]["served"]["source"] == "sglang /get_model_info"
+    assert manifest["model"]["served"]["sha256"] == loaded
+    assert manifest["hermetic"] is True

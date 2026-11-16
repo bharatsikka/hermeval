@@ -184,8 +184,10 @@ def served_model(endpoint: str, engine: str, served_name: str) -> dict[str, Any]
 
     - llama.cpp: `/props` names the file the server loaded.
     - Ollama: `/api/show` names the blob it serves.
-    - vLLM, SGLang: `/v1/models` names what was loaded as `root`; when that
-      is a directory on this machine, all its files are hashed.
+    - vLLM: `/v1/models` names what was loaded as `root`; when that is a
+      directory on this machine, all its files are hashed.
+    - SGLang: `/get_model_info` names the directory it loaded (its
+      `/v1/models` gives only the served name as `root`).
     - other engines, or a model named only by its hub id: not known, so the
       hashes are None.
     """
@@ -202,9 +204,12 @@ def served_model(endpoint: str, engine: str, served_name: str) -> dict[str, Any]
                 r"^FROM (\S*sha256-[0-9a-f]{64})$", shown["modelfile"], re.M
             )
             path = match.group(1) if match else None
-        elif engine in ("vllm", "sglang"):
-            source = f"{engine} /v1/models"
+        elif engine == "vllm":
+            source = "vllm /v1/models"
             path = _get_json(f"{endpoint}/models")["data"][0].get("root")
+        elif engine == "sglang":
+            source = "sglang /get_model_info"
+            path = _get_json(f"{base}/get_model_info").get("model_path")
         else:
             return unknown
         if path and Path(path).exists():

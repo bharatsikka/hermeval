@@ -37,8 +37,10 @@ class FakeEngine:
         self.legacy_logprobs = False
         # Reply with something that is not JSON.
         self.broken_reply = False
-        # vLLM and SGLang name what they loaded as `root` in /v1/models.
+        # vLLM names what it loaded as `root` in /v1/models; SGLang names it
+        # in /get_model_info, and gives only the served name as `root`.
         self.root = None
+        self.sglang_model_path = None
         self.loaded = False
         self.unloads = 0
         # To see how many requests are in flight at once.
@@ -171,6 +173,8 @@ class FakeEngine:
                     )
                 elif self.path in ("/api/version", "/version"):
                     self._send({"version": engine.version})
+                elif self.path == "/get_model_info":
+                    self._send({"model_path": engine.sglang_model_path})
                 elif self.path == "/api/ps":
                     loaded = [{"name": "fake-model:latest"}] if engine.loaded else []
                     self._send({"models": loaded})

@@ -26,6 +26,12 @@ that produced it.
 - The GPU experiment's specs have hermeval apply the chat template, record
   token probabilities and stream answers.
 
+### Fixed
+
+- SGLang's weights were never verified: real SGLang gives only the served
+  name as `root` in `/v1/models`. hermeval now reads the directory SGLang
+  loaded from its `/get_model_info`.
+
 ## [0.1.2] - 2026-11-15
 
 ### Added
