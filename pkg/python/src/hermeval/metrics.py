@@ -332,6 +332,21 @@ def measure(run: dict) -> dict[str, Any]:
         ),
         "token_detail": tokens(first[0]) is not None,
         "hermetic": bool(run["manifest"].get("hermetic")),
+        # Token F1, ROUGE-L and BLEU: the mean of each answer's number from
+        # 0 to 1 (the score above is the share at or above the threshold).
+        "graded_mean": (
+            _mean([r["graded"] for r in first])
+            if all("graded" in r for r in first)
+            else None
+        ),
+        # Multiple choice by probability: the share right when each choice's
+        # log-probability is divided by its length in characters (the
+        # harness's acc_norm; the score above is its acc).
+        "score_norm": (
+            sum(bool(r["correct_norm"]) for r in first) / items
+            if all("correct_norm" in r for r in first)
+            else None
+        ),
     }
 
 
@@ -408,6 +423,43 @@ def compare(baseline: dict, run: dict) -> dict[str, Any]:
         "logprob_rmse": _mean([d[0] for d in drift]) if drift else None,
         "top5_overlap": _mean([d[1] for d in drift]) if drift else None,
         "prompt_tokens_differ": sum(x != y for x, y in counted) if counted else None,
+        **choice_drift(base, other),
+    }
+
+
+def _choice_logprobs(record: dict) -> list[float] | None:
+    choices = record.get("choices")
+    if not isinstance(choices, list) or not choices:
+        return None
+    if not all(isinstance(c, dict) and "logprob" in c for c in choices):
+        return None
+    return [c["logprob"] for c in choices]
+
+
+def choice_drift(base: list[dict], other: list[dict]) -> dict[str, Any]:
+    """Multiple choice by probability, two runs on the same items: how far
+    each choice's log-probability moved (root mean square, over every
+    choice of every item), the largest move, and how often acc_norm's pick
+    differs. None when either run did not score choices."""
+    pairs = [
+        (_choice_logprobs(x), _choice_logprobs(y))
+        for x, y in zip(base, other, strict=True)
+    ]
+    if not pairs or any(a is None or b is None or len(a) != len(b) for a, b in pairs):
+        return {
+            "choice_logprob_rmse": None,
+            "choice_logprob_max": None,
+            "picks_differ_norm": None,
+        }
+    moves = [x - y for a, b in pairs for x, y in zip(a, b, strict=True)]
+    return {
+        "choice_logprob_rmse": math.sqrt(sum(m * m for m in moves) / len(moves)),
+        "choice_logprob_max": max(abs(m) for m in moves),
+        "picks_differ_norm": sum(
+            x.get("predicted_norm") != y.get("predicted_norm")
+            for x, y in zip(base, other, strict=True)
+        )
+        / len(base),
     }
 
 

@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from hermeval import engines, manifest, scoring, template
+from hermeval import task as tasks
 from hermeval.spec import (
     canonical_json,
     load_spec,
@@ -51,12 +52,25 @@ def load_items(path: Path, limit: int | None) -> list[dict[str, Any]]:
     return items[:limit] if limit else items
 
 
-def render_messages(prompt: dict[str, Any], question: str) -> list[dict[str, str]]:
-    """The chat messages for one item. The engine applies the chat template."""
+def render_messages(
+    prompt: dict[str, Any],
+    question: str,
+    choices: list[str] | None = None,
+    labels: list[str] | None = None,
+) -> list[dict[str, str]]:
+    """The chat messages for one item. `{question}` in the template is
+    replaced by the question and, for multiple choice, `{choices}` by the
+    choices, one per line after their labels (`A. ...`). Without a template
+    the question is sent as it is."""
     messages = []
     if prompt.get("system"):
         messages.append({"role": "system", "content": prompt["system"]})
-    content = prompt["template"].replace("{question}", question)
+    content = prompt.get("template", "{question}").replace("{question}", question)
+    if choices is not None:
+        content = content.replace(
+            "{choices}",
+            scoring.format_choices(choices, labels or list(scoring.LETTERS)),
+        )
     messages.append({"role": "user", "content": content})
     return messages
 
@@ -231,6 +245,7 @@ def prepare(spec_path: str | Path, checked: dict | None = None) -> dict[str, Any
     record["prompts"] = _prompts_summary(spec, rendered["prompts"])
     record["prompts"]["render"] = spec["prompt"].get("render", "engine")
     record["prompts"]["template"] = rendered["template"]
+    record["task"] = tasks.from_spec(spec, spec_path).describe()
     return {
         "spec": spec,
         "endpoint": endpoint,
@@ -251,39 +266,62 @@ def render_all(
     """
     if not items:
         raise ValueError("the dataset has no questions")
-    fields = spec.get("scoring", {})
-    for field in (
-        fields.get("question_field", "question"),
-        fields.get("answer_field", "answer"),
-    ):
+    task = tasks.from_spec(spec, spec_path)
+    for field in task.fields():
         missing = next((i for i, item in enumerate(items) if field not in item), None)
         if missing is not None:
             raise ValueError(
                 f"question {missing + 1} of the dataset has no field '{field}' "
-                "(set question_field and answer_field in [scoring] if it is named otherwise)"
+                "(set question_field and answer_field in [scoring] if it is named "
+                "otherwise)"
             )
     mode = spec["prompt"].get("render", "engine")
-    if mode not in ("engine", "hermeval"):
+    if mode not in ("engine", "hermeval", "plain"):
         raise ValueError(
-            f'prompt.render is "{mode}"; it must be "engine" or "hermeval"'
+            f'prompt.render is "{mode}"; it must be "engine", "hermeval" or "plain"'
         )
-    question_field = spec.get("scoring", {}).get("question_field", "question")
     engine = spec["engine"]["name"]
-    messages = [render_messages(spec["prompt"], item[question_field]) for item in items]
+    messages = [
+        render_messages(
+            spec["prompt"], task.question(item), task.choices(item), task.labels
+        )
+        for item in items
+    ]
+    if task.kind == "loglikelihood" and mode == "engine":
+        raise ValueError(
+            "multiple choice by probability scores text, so it needs "
+            'prompt.render = "plain" or "hermeval"'
+        )
+    model = spec["model"].get("served_name", spec["model"]["name"])
+    if mode == "plain":
+        texts = [m[-1]["content"] for m in messages]
+        return _text_requests(spec, task, endpoint, engine, model, texts, None)
     if mode == "engine":
         bodies = [request_body(spec, m) for m in messages]
         prompts = [engines.rendered_prompt(endpoint, engine, body) for body in bodies]
         return {"route": "chat", "bodies": bodies, "prompts": prompts, "template": None}
     found = template.find(spec, spec_path)
     texts = [template.render(found, m) for m in messages]
-    model = spec["model"].get("served_name", spec["model"]["name"])
+    used = {"source": found["source"], "sha256": found["sha256"]}
+    return _text_requests(spec, task, endpoint, engine, model, texts, used)
+
+
+def _text_requests(spec, task, endpoint, engine, model, texts, used) -> dict:
+    """Requests that send finished text: to generate from it, or, for
+    multiple choice by probability, the text each choice is scored after."""
+    prompts = [engines.text_prompt(endpoint, engine, model, text) for text in texts]
+    if task.kind == "loglikelihood":
+        return {
+            "route": "loglikelihood",
+            "bodies": [{"model": model, "prompt": text} for text in texts],
+            "prompts": prompts,
+            "template": used,
+        }
     return {
         "route": engines.raw_route(engine),
         "bodies": [engines.raw_body(spec, text) for text in texts],
-        "prompts": [
-            engines.text_prompt(endpoint, engine, model, text) for text in texts
-        ],
-        "template": {"source": found["source"], "sha256": found["sha256"]},
+        "prompts": prompts,
+        "template": used,
     }
 
 
@@ -419,10 +457,7 @@ def run(
     }
     spec, endpoint, items = prepared["spec"], prepared["endpoint"], prepared["items"]
 
-    scoring_table = spec.get("scoring", {})
-    score = scoring.METHODS[scoring_table.get("method", "last_number")]
-    answer_field = scoring_table.get("answer_field", "answer")
-    question_field = scoring_table.get("question_field", "question")
+    task = tasks.from_spec(spec, Path(spec_path).resolve())
     engine = spec["engine"]["name"]
     served_name = spec["model"].get("served_name", spec["model"]["name"])
 
@@ -468,6 +503,8 @@ def run(
         if cold_start:
             engines.unload(endpoint, engine, served_name)
         body = prepared["bodies"][index]
+        if task.kind == "loglikelihood":
+            return choose(seed, repeat, index, body)
         if seed is not None:
             if "options" in body:  # Ollama's native API
                 body = {**body, "options": {**body["options"], "seed": seed}}
@@ -486,11 +523,16 @@ def run(
             # The item itself, so the answer can be matched to its question
             # without relying on the dataset's order.
             "item_sha256": sha256_text(canonical_json(items[index])),
-            "question": str(items[index][question_field]),
+            "question": task.question(items[index]),
             "request_sha256": sha256_text(canonical_json(body)),
             "prompt": prepared["prompts"][index],
             "text": text,
-            **score(text, str(items[index][answer_field])),
+            **task.score(text, items[index]),
+            **(
+                {"choices": task.choices(items[index])}
+                if task.method == "multiple_choice"
+                else {}
+            ),
             "finish_reason": choice.get("finish_reason"),
             # What the engine counted, which shows a token it added itself.
             "prompt_tokens": usage.get("prompt_tokens"),
@@ -506,6 +548,69 @@ def run(
             "provider_reported": raw.get("provider"),
             "request": body,
             "raw": raw,
+        }
+
+    def choose(seed, repeat: int, index: int, body: dict) -> dict[str, Any]:
+        """Multiple choice by probability: each choice's log-probability
+        after the prompt, as the engine computes it. Nothing is generated."""
+        item = items[index]
+        started = time.monotonic()
+        scored, requests, replies = engines.score_choices(
+            endpoint, engine, body["model"], body["prompt"],
+            task.continuations(item), timeout,
+        )  # fmt: skip
+        seconds = time.monotonic() - started
+        texts = task.scored_choices(item)
+        verdict = scoring.judge_choices(
+            [
+                {"logprob": s["logprob"], "characters": len(t)}
+                for s, t in zip(scored, texts, strict=True)
+            ],
+            task.answer_index(item),
+        )
+        choices = task.choices(item) or []
+        return {
+            "seed": seed,
+            "repeat": repeat,
+            "item": index,
+            "item_sha256": sha256_text(canonical_json(item)),
+            "question": task.question(item),
+            "request_sha256": sha256_text(canonical_json(requests)),
+            "prompt": prepared["prompts"][index],
+            # The choice the model finds most probable.
+            "text": choices[verdict["predicted"]],
+            **verdict,
+            # Each choice: its log-probability (summed over its tokens), per
+            # character, whether every token was the most probable one, and
+            # each token with its own log-probability.
+            "choices": [
+                {
+                    "text": choice,
+                    "continuation": s["continuation"],
+                    "logprob": s["logprob"],
+                    "logprob_per_character": s["logprob"] / max(len(t), 1),
+                    "greedy": s["greedy"],
+                    "context_tokens": s["context_tokens"],
+                    "tokens": s["tokens"],
+                }
+                for choice, s, t in zip(choices, scored, texts, strict=True)
+            ],
+            "finish_reason": None,
+            "prompt_tokens": None,
+            "completion_tokens": None,
+            "seconds": round(seconds, 4),
+            "system_fingerprint": None,
+            "model_reported": next(
+                (
+                    r.get("model")
+                    for r in replies
+                    if isinstance(r, dict) and r.get("model")
+                ),
+                None,
+            ),
+            "provider_reported": None,
+            "request": {"requests": requests},
+            "raw": {"replies": replies},
         }
 
     if on_start:

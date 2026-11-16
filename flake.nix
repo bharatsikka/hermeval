@@ -48,7 +48,7 @@
               echo 'REVISION = "${revision}"' > src/hermeval/_build.py
             '';
             build-system = [ python.pkgs.hatchling ];
-            dependencies = [ python.pkgs.numpy python.pkgs.scipy python.pkgs.jinja2 ];
+            dependencies = [ python.pkgs.numpy python.pkgs.scipy python.pkgs.jinja2 python.pkgs.pyyaml ];
             nativeCheckInputs = [ python.pkgs.pytestCheckHook ];
             pythonImportsCheck = [ "hermeval" ];
             meta = {
@@ -181,7 +181,7 @@
             # For working on hermeval: the package from source, pytest, ruff.
             dev = pkgs.mkShell {
               packages = [
-                (python.withPackages (ps: [ ps.numpy ps.scipy ps.jinja2 ps.pytest ps.shiny ]))
+                (python.withPackages (ps: [ ps.numpy ps.scipy ps.jinja2 ps.pyyaml ps.pytest ps.shiny ]))
                 pkgs.ruff
               ];
               shellHook = ''

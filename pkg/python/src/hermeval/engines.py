@@ -433,3 +433,163 @@ def unload(endpoint: str, engine: str, served_name: str, wait: float = 60.0) -> 
             return
         time.sleep(0.2)
     raise TimeoutError(f"Ollama did not unload {served_name} within {wait} seconds")
+
+
+# ---- Multiple choice by probability: log-probabilities of prompt tokens
+
+# Why an engine cannot score a choice by its probability. Engines not listed
+# here (vLLM, SGLang) can, and the checklist confirms it on the first item.
+NO_PROMPT_LOGPROBS = {
+    "llama.cpp": "llama.cpp's server reports token probabilities only for the "
+    "tokens it generates (n_probs), not for the tokens of the prompt, so it "
+    "cannot score a choice by its probability",
+    "ollama": "Ollama reports token probabilities only for the tokens it "
+    "generates, not for the tokens of the prompt, so it cannot score a choice "
+    "by its probability",
+    "hosted": "hosted services seldom report the log-probabilities of prompt "
+    "tokens, and hermeval cannot tokenize for them; multiple choice by "
+    "probability is not supported for them yet",
+}
+
+
+def split_context(context: str, continuation: str) -> tuple[str, str]:
+    """Spaces at the end of the context belong to the continuation, as
+    lm-evaluation-harness moves them, so that a choice is tokenized with the
+    space before it, as it would be written."""
+    kept = context.rstrip()
+    return kept, context[len(kept) :] + continuation
+
+
+def tokenize(endpoint: str, engine: str, model: str, text: str, special: bool) -> list:
+    """The engine's tokens for `text`, with or without the special tokens
+    (a BOS) it adds at the start of a prompt."""
+    reply = call(
+        f"{_base(endpoint)}/tokenize",
+        {"model": model, "prompt": text, "add_special_tokens": special},
+    )
+    return list(reply["tokens"])
+
+
+def _prompt_logprobs(
+    endpoint: str, engine: str, model: str, ids: list, timeout: float
+) -> tuple[dict, dict, list[dict]]:
+    """Log-probabilities of every token of a prompt given as token ids:
+    (request, reply, one {id, token, logprob, greedy} per token; the first
+    token has no log-probability)."""
+    if engine == "vllm":
+        # echo with max_tokens 0: the prompt's own tokens, nothing generated.
+        body = {
+            "model": model,
+            "prompt": ids,
+            "max_tokens": 0,
+            "echo": True,
+            "logprobs": 1,
+            "temperature": 0.0,
+        }
+        reply = call(f"{endpoint}/completions", body, timeout)
+        found = ((reply.get("choices") or [{}])[0]).get("logprobs") or {}
+        chosen = found.get("token_logprobs") or []
+        names = found.get("tokens") or []
+        tops = found.get("top_logprobs") or []
+        tokens = []
+        for index, token_id in enumerate(ids):
+            logprob = chosen[index] if index < len(chosen) else None
+            top = tops[index] if index < len(tops) else None
+            best = max(top.values()) if top else None
+            tokens.append(
+                {
+                    "id": token_id,
+                    "token": names[index] if index < len(names) else None,
+                    "logprob": logprob,
+                    "greedy": None
+                    if logprob is None or best is None
+                    else logprob >= best - 1e-6,
+                }
+            )
+        return body, reply, tokens
+    if engine == "sglang":
+        body = {
+            "input_ids": ids,
+            "sampling_params": {"max_new_tokens": 0, "temperature": 0.0},
+            "return_logprob": True,
+            "logprob_start_len": 0,
+            "top_logprobs_num": 1,
+            "return_text_in_logprobs": True,
+        }
+        reply = call(f"{_base(endpoint)}/generate", body, timeout)
+        if isinstance(reply, list):
+            reply = reply[0]
+        meta = reply.get("meta_info") or {}
+        entries = meta.get("input_token_logprobs") or []
+        tops = meta.get("input_top_logprobs") or []
+        tokens = []
+        for index, token_id in enumerate(ids):
+            entry = entries[index] if index < len(entries) else None
+            logprob = entry[0] if entry else None
+            top = tops[index] if index < len(tops) else None
+            best = (
+                max((t[0] for t in top if t and t[0] is not None), default=None)
+                if top
+                else None
+            )
+            tokens.append(
+                {
+                    "id": token_id,
+                    "token": entry[2] if entry and len(entry) > 2 else None,
+                    "logprob": logprob,
+                    "greedy": None
+                    if logprob is None or best is None
+                    else logprob >= best - 1e-6,
+                }
+            )
+        return body, reply, tokens
+    raise ValueError(NO_PROMPT_LOGPROBS.get(engine, f"{engine} cannot score choices"))
+
+
+def score_choices(
+    endpoint: str,
+    engine: str,
+    model: str,
+    context: str,
+    continuations: list[str],
+    timeout: float = 600.0,
+) -> tuple[list[dict], list[dict], list[dict]]:
+    """Each continuation's log-probability after the context, as
+    lm-evaluation-harness computes it: the context and the continuation are
+    tokenized apart (the context with the engine's special tokens), joined,
+    and the log-probabilities of the continuation's tokens are summed.
+
+    Returns (one result per continuation, the requests, the replies). Raises
+    ValueError when the engine cannot report what is needed, never guessing.
+    """
+    if engine in NO_PROMPT_LOGPROBS:
+        raise ValueError(NO_PROMPT_LOGPROBS[engine])
+    results, requests, replies = [], [], []
+    for continuation in continuations:
+        before, after = split_context(context, continuation)
+        context_ids = tokenize(endpoint, engine, model, before, True)
+        continuation_ids = tokenize(endpoint, engine, model, after, False)
+        if not continuation_ids:
+            raise ValueError(f"the choice {continuation!r} has no tokens")
+        ids = context_ids + continuation_ids
+        body, reply, tokens = _prompt_logprobs(endpoint, engine, model, ids, timeout)
+        scored = tokens[len(context_ids) :]
+        if len(tokens) != len(ids) or any(t["logprob"] is None for t in scored):
+            raise ValueError(
+                f"{engine} did not report a log-probability for every token of the "
+                "choice, so it cannot be scored"
+            )
+        results.append(
+            {
+                "continuation": after,
+                "context_tokens": len(context_ids),
+                "tokens": scored,
+                "logprob": sum(t["logprob"] for t in scored),
+                "greedy": all(t["greedy"] for t in scored)
+                if all(t["greedy"] is not None for t in scored)
+                else None,
+            }
+        )
+        requests.append(body)
+        replies.append(reply)
+    return results, requests, replies

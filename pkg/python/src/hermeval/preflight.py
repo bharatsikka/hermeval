@@ -116,7 +116,9 @@ def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
         )
         return checks
 
-    _dataset(spec, spec_path, add)
+    task = _task(spec, spec_path, add)
+    _dataset(spec, spec_path, add, task)
+    _licence(spec, add)
     reachable = _engine(spec, add)
     configuration = None
     if reachable:
@@ -127,16 +129,180 @@ def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
         _context_length(spec, add, configuration)
         _engine_flags(spec, add, configuration)
         _weights(spec, add)
-        _prompts(spec, spec_path, add, keep)
-        _hidden_defaults(spec, add)
-    _repeatability(spec, add, configuration)
+        _prompts(spec, spec_path, add, keep, task)
+        _hidden_defaults(spec, add, task)
+    _repeatability(spec, add, configuration, task)
     _hosted(spec, add)
-    _token_detail(spec, add)
+    _token_detail(spec, add, task)
     _environment(add)
     return checks
 
 
-def _dataset(spec, spec_path, add) -> None:
+def _task(spec, spec_path, add):
+    """The task: what is asked and how answers are scored. For a task file
+    of lm-evaluation-harness, that hermeval can run all of it, and its pin.
+    Returns the task, or None when it cannot be run."""
+    from hermeval import task as tasks
+
+    try:
+        task = tasks.from_spec(spec, spec_path)
+    except tasks.TaskError as error:
+        add(
+            "task",
+            BLOCKED,
+            str(error),
+            "Correct the task, or see what is supported: "
+            "https://github.com/bharatsikka/hermeval/blob/main/docs/outputs.md#tasks",
+        )
+        return None
+    name = spec["engine"]["name"]
+    render = spec["prompt"].get("render", "engine")
+    if task.harness:
+        info = task.harness
+        declared = spec["task"].get("sha256")
+        what = (
+            f"lm-evaluation-harness task {info['name']} (version {info['version']}, "
+            f"{info['output_type']}, zero-shot)"
+        )
+        if not declared:
+            add(
+                "task",
+                WARNING,
+                f"{what}; the task file is not pinned",
+                f'Add to [task]: sha256 = "{info["sha256"]}"',
+                [("task", "sha256", info["sha256"])],
+            )
+        else:
+            add("task", OK, f"{what}; the task file matches the declared hash")
+        for key in ("name", "version"):
+            if not spec["task"].get(key) and info[key] is not None:
+                add(
+                    "task",
+                    WARNING,
+                    f"task.{key} is not declared; the task file says {info[key]}",
+                    f'Add to [task]: {key} = "{info[key]}"',
+                    [("task", key, str(info[key]))],
+                )
+        for note in task.notes:
+            add("task", WARNING, note, "The report covers that pipeline only.")
+        split = spec["dataset"].get("split")
+        wanted = info.get("test_split") or info.get("validation_split")
+        if split and wanted and split != wanted:
+            add(
+                "task",
+                WARNING,
+                f"[dataset] split is {split}, the harness evaluates {wanted}",
+                "Use the split the harness evaluates, or note why not.",
+            )
+        _generation(spec, add, info.get("generation"))
+    else:
+        add("task", OK, f"answers are scored by {task.method}")
+    if task.kind == "loglikelihood":
+        if name in engines.NO_PROMPT_LOGPROBS:
+            add(
+                "task",
+                BLOCKED,
+                engines.NO_PROMPT_LOGPROBS[name],
+                "Use vLLM or SGLang, which report the log-probabilities of "
+                "prompt tokens, or a task where the model writes its answer "
+                '(scoring.method = "multiple_choice").',
+            )
+        if render == "engine":
+            add(
+                "task",
+                BLOCKED,
+                "multiple choice by probability scores text, but prompt.render is "
+                '"engine"',
+                'Set [prompt] render = "plain" (the prompt as it is, as the harness '
+                'sends it to a base model) or "hermeval" (with the chat template).',
+                [("prompt", "render", "plain")],
+            )
+    return task
+
+
+def _generation(spec, add, generation) -> None:
+    """What a harness task asks of generation, against [settings]."""
+    if not generation:
+        return
+    settings = spec["settings"]
+    stop = settings.get("stop")
+    stop = [stop] if isinstance(stop, str) else stop
+    if stop != generation["until"]:
+        add(
+            "task",
+            WARNING,
+            f"the task stops answers at {generation['until']}, settings.stop is "
+            f"{stop if stop is not None else 'not set'}",
+            "Set settings.stop as the task does.",
+            [("settings", "stop", generation["until"])],
+        )
+    if settings.get("max_tokens") != generation["max_gen_toks"]:
+        add(
+            "task",
+            WARNING,
+            f"the task allows answers of {generation['max_gen_toks']} tokens, "
+            f"settings.max_tokens is {settings.get('max_tokens', 'not set')}",
+            "Set settings.max_tokens as the task does.",
+            [("settings", "max_tokens", generation["max_gen_toks"])],
+        )
+    if generation.get("do_sample"):
+        add(
+            "task",
+            WARNING,
+            "the task samples its answers (do_sample = true)",
+            "Check settings.temperature against the task's.",
+        )
+
+
+# Words in a licence that say it does not allow commercial use.
+_NON_COMMERCIAL = re.compile(
+    r"(?:^|[^a-z])nc(?:[^a-z]|$)|non-?commercial|research[- ]only|"
+    r"academic[- ]only|not for commercial",
+    re.IGNORECASE,
+)
+
+
+def commercial_use(licence: str | None) -> bool | None:
+    """Whether a licence allows commercial use: False when it says it does
+    not (a Creative Commons NC licence, "research only"), None when it is
+    not recorded or not known, True otherwise."""
+    if not licence or licence.strip().lower() in ("unknown", "other", "none"):
+        return None
+    return not _NON_COMMERCIAL.search(licence)
+
+
+def _licence(spec, add) -> None:
+    """The dataset's licence, recorded with every run."""
+    licence = spec["dataset"].get("licence")
+    allowed = commercial_use(licence)
+    if not licence:
+        add(
+            "dataset licence",
+            WARNING,
+            "the dataset's licence is not recorded",
+            'Add to [dataset]: licence = "..." (for example "MIT" or "CC-BY-SA-4.0", '
+            "from the dataset's card)",
+        )
+    elif allowed is None:
+        add(
+            "dataset licence",
+            WARNING,
+            f"the dataset's licence is {licence}: it is not known whether it "
+            "allows commercial use",
+            "Check the dataset's card, and record its licence.",
+        )
+    elif not allowed:
+        add(
+            "dataset licence",
+            WARNING,
+            f"the dataset's licence is {licence}, which does not allow commercial use",
+            "Use the results only where that licence allows.",
+        )
+    else:
+        add("dataset licence", OK, f"{licence}, recorded with the run")
+
+
+def _dataset(spec, spec_path, add, task=None) -> None:
     path = (spec_path.parent / spec["local"]["dataset_path"]).resolve()
     if not path.is_file():
         add("dataset", BLOCKED, f"{path} does not exist", "Correct local.dataset_path.")
@@ -161,11 +327,14 @@ def _dataset(spec, spec_path, add) -> None:
     else:
         add("dataset", OK, "the file matches the declared hash")
 
-    scoring = spec.get("scoring", {})
-    fields = [
-        scoring.get(k, d)
-        for k, d in (("question_field", "question"), ("answer_field", "answer"))
-    ]
+    if task is not None:
+        fields = task.fields()
+    else:
+        scoring = spec.get("scoring", {})
+        fields = [
+            scoring.get(k, d)
+            for k, d in (("question_field", "question"), ("answer_field", "answer"))
+        ]
     try:
         with open(path, encoding="utf-8") as file:
             first = json.loads(next(line for line in file if line.strip()))
@@ -186,10 +355,20 @@ def _dataset(spec, spec_path, add) -> None:
             "dataset format",
             BLOCKED,
             f"the first item has no field: {', '.join(absent)}",
-            "Rename the fields, or set question_field and answer_field in [scoring].",
+            "Rename the fields, or set question_field and answer_field (for "
+            "multiple choice, choices_field or choice_fields) in [scoring].",
         )
+    elif task is not None and (problem := _first_item(task, first)):
+        add("dataset format", BLOCKED, problem, "Correct the dataset or the task.")
+    elif task is not None and task.harness:
+        add("dataset format", OK, "the task file's templates render the first item")
     else:
-        add("dataset format", OK, f"items have the fields {' and '.join(fields)}")
+        listed = (
+            ", ".join(fields[:-1]) + " and " + fields[-1]
+            if len(fields) > 1
+            else fields[0]
+        )
+        add("dataset format", OK, f"items have the fields {listed}")
     with open(path, encoding="utf-8") as file:
         count = sum(1 for line in file if line.strip())
     wanted = spec["dataset"].get("items")
@@ -204,6 +383,32 @@ def _dataset(spec, spec_path, add) -> None:
     else:
         used = f"the first {wanted}" if wanted else "all of them"
         add("dataset size", OK, f"the file has {count} questions; the run uses {used}")
+
+
+def _first_item(task, item) -> str | None:
+    """What stops the task from reading the first item, or None."""
+    from hermeval.task import TaskError
+
+    try:
+        task.question(item)
+        if task.multiple_choice:
+            choices = task.choices(item)
+            if not choices:
+                return "the first item has no choices"
+            if len(choices) > len(task.labels):
+                return (
+                    f"the first item has {len(choices)} choices, more than the labels"
+                )
+            if task.answer_index(item) is None:
+                return (
+                    f"the first item's reference ({task.reference(item)!r}) names "
+                    "none of its choices"
+                )
+        else:
+            task.reference(item)
+    except (TaskError, KeyError, TypeError) as error:
+        return f"the task cannot read the first item: {error}"
+    return None
 
 
 def _engine(spec, add) -> bool:
@@ -487,7 +692,7 @@ def _engine_flags(spec, add, configuration) -> None:
         )
 
 
-def _hidden_defaults(spec, add) -> None:
+def _hidden_defaults(spec, add, task=None) -> None:
     """Settings the engine applies on its own when the spec is silent.
 
     Published work traces the largest differences between engines to such
@@ -495,7 +700,8 @@ def _hidden_defaults(spec, add) -> None:
     the length of an answer.
     """
     settings = spec["settings"]
-    if "max_tokens" not in settings:
+    generates = task is None or task.kind == "generate"
+    if "max_tokens" not in settings and generates:
         add(
             "hidden defaults",
             WARNING,
@@ -568,7 +774,7 @@ def _weights(spec, add) -> None:
         )
 
 
-def _prompts(spec, spec_path, add, keep=None) -> None:
+def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
     # Imported here: runner imports this module's siblings at load time.
     from hermeval import runner
 
@@ -589,6 +795,8 @@ def _prompts(spec, spec_path, add, keep=None) -> None:
             spec=spec, dataset_sha256=dataset_sha256, items=items, rendered=found
         )
     rendered = found["prompts"]
+    if task is not None and task.kind == "loglikelihood":
+        _probe(spec, add, task, items[0], found["bodies"][0])
     if mode == "hermeval":
         template = found["template"]
         add(
@@ -626,6 +834,36 @@ def _prompts(spec, spec_path, add, keep=None) -> None:
     )
 
 
+def _probe(spec, add, task, item, body) -> None:
+    """Multiple choice by probability: score the first item's choices, to
+    see that the engine reports what is needed."""
+    name = spec["engine"]["name"]
+    if name in engines.NO_PROMPT_LOGPROBS:
+        return  # already refused by the task check
+    endpoint = spec["local"]["endpoint"].rstrip("/")
+    try:
+        scored, _, _ = engines.score_choices(
+            endpoint, name, body["model"], body["prompt"], task.continuations(item), 120
+        )
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+        add(
+            "prompt log-probabilities",
+            BLOCKED,
+            f"{name} did not report the log-probabilities of the first item's "
+            f"choices: {error}",
+            "Use an engine version that reports prompt log-probabilities "
+            "(vLLM: completions with echo; SGLang: /generate with return_logprob).",
+        )
+        return
+    tokens = sum(len(s["tokens"]) for s in scored)
+    add(
+        "prompt log-probabilities",
+        OK,
+        f"{name} reports them: the first item's {_count(len(scored), 'choice')} "
+        f"scored over {_count(tokens, 'token')}",
+    )
+
+
 def _count(number: int, noun: str) -> str:
     return f"{number} {noun}{'' if number == 1 else 's'}"
 
@@ -653,7 +891,7 @@ def _pin(spec, add, field, observed, what, why) -> None:
         add("prompt", OK, f"{what}, as declared ({field})")
 
 
-def _repeatability(spec, add, configuration=None) -> None:
+def _repeatability(spec, add, configuration=None, task=None) -> None:
     name = spec["engine"]["name"]
     settings = spec["settings"]
     determinism = spec.get("determinism", {})
@@ -678,7 +916,8 @@ def _repeatability(spec, add, configuration=None) -> None:
         return
 
     problems = []
-    if settings.get("temperature", 1.0) != 0:
+    generates = task is None or task.kind == "generate"
+    if generates and settings.get("temperature", 1.0) != 0:
         problems.append(
             (
                 "sampling is on (temperature above 0)",
@@ -783,9 +1022,16 @@ def _hosted(spec, add) -> None:
     )
 
 
-def _token_detail(spec, add) -> None:
+def _token_detail(spec, add, task=None) -> None:
     """Whether token probabilities are recorded, which the token-level
     comparisons (where two answers part, how far probabilities drift) need."""
+    if task is not None and task.kind == "loglikelihood":
+        add(
+            "token detail",
+            OK,
+            "each choice's tokens and their log-probabilities are recorded",
+        )
+        return
     if spec["settings"].get("logprobs"):
         add("token detail", OK, "token probabilities are recorded with each answer")
         name = spec["engine"]["name"]

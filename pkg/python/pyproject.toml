@@ -19,8 +19,10 @@ classifiers = [
 ]
 
 requires-python = ">=3.12"
-# jinja2 (BSD-3): renders a model's chat template, for render = "hermeval".
-dependencies = ["numpy", "scipy", "jinja2"]
+# jinja2 (BSD-3): renders a model's chat template, for render = "hermeval",
+# and the templates of lm-evaluation-harness task files.
+# PyYAML (MIT): reads lm-evaluation-harness task files.
+dependencies = ["numpy", "scipy", "jinja2", "pyyaml"]
 
 [project.urls]
 Homepage = "https://github.com/bharatsikka/hermeval"

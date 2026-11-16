@@ -120,6 +120,15 @@ def table(directories: list[str | Path]) -> str:
             for r in runs
         ],
     )
+    if any(r["graded_mean"] is not None or r["score_norm"] is not None for r in runs):
+        lines += ["", "Task measures (first pass):", ""]
+        lines += _table(
+            ["Run", "Mean graded score", "Score by probability per character"],
+            [
+                [r["name"], _points(r["graded_mean"]), _points(r["score_norm"], "%")]
+                for r in runs
+            ],
+        )
     lines += ["", "Timing (first token and between tokens: streamed runs only):", ""]
     lines += _table(
         [
@@ -244,6 +253,25 @@ def table(directories: list[str | Path]) -> str:
                 for c in compared
             ],
         )
+        if any(c["choice_logprob_rmse"] is not None for c in compared):
+            lines += ["", f"Choices by probability, against {base}:", ""]
+            lines += _table(
+                [
+                    "Run",
+                    "Choice log-probability error",
+                    "Largest choice log-probability change",
+                    "Per-character picks differ",
+                ],  # fmt: skip
+                [
+                    [
+                        c["name"],
+                        _number(c["choice_logprob_rmse"], 4),
+                        _number(c["choice_logprob_max"], 4),
+                        _points(c["picks_differ_norm"], "%"),
+                    ]
+                    for c in compared
+                ],
+            )
         lines += [
             "",
             f"Largest gap between any two runs: {_points(found['score_range'])} points.",

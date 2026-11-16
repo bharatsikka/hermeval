@@ -182,4 +182,15 @@ COLUMNS = {
     "Prompt tokens differ": "Questions where the two engines counted different prompt "
     "lengths for the same prompt.",
     "Score spread": "Standard deviation of the score across the runs.",
+    "Mean graded score": "Token F1, ROUGE-L or BLEU: the average of each answer's "
+    "number from 0 to 1. The score counts the answers at or above the threshold.",
+    "Score by probability per character": "Multiple choice by probability: the share "
+    "right when each choice's log-probability is divided by its length in "
+    "characters (lm-evaluation-harness's acc_norm). The score is its acc.",
+    "Choice log-probability error": "On the same questions, how far each choice's "
+    "log-probability moved from the baseline's (root mean square).",
+    "Largest choice log-probability change": "The largest move of one choice's "
+    "log-probability from the baseline's.",
+    "Per-character picks differ": "Questions where the choice picked by "
+    "log-probability per character differs from the baseline's.",
 }
