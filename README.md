@@ -39,7 +39,8 @@ controls those studies recommend.
 - **Preflight checklist.** `hermeval check` reports every problem with its
   fix: an engine not running, a hash mismatch, a hidden engine default
   (such as Ollama's repetition penalty), settings that make answers
-  unrepeatable.
+  unrepeatable (including vLLM's prefix cache), and declared engine options
+  that contradict what the engine reports about how it was started.
 - **Prompt control.** The rendered prompt is hashed as tokens, or with
   `render = "hermeval"` the model's own chat template is applied by hermeval
   and finished text is sent, so no engine can wrap it differently.
@@ -180,10 +181,10 @@ and the report's repeats say ([more](docs/outputs.md#hermetic)).
 | Command | Does | Options |
 |---|---|---|
 | `hermeval check SPEC` | checks everything the run depends on, without sending a question | `--json` |
-| `hermeval run SPEC` | runs the spec after the same checks as `check`; resumes if interrupted; prints the score and the results directory | `--out DIR` (default `results`), `--timeout SECONDS` per answer |
+| `hermeval run SPEC` | runs the spec after the same checks as `check`; resumes if interrupted, with the same hermeval revision and environment; prints the score and the results directory | `--out DIR` (default `results`), `--timeout SECONDS` per answer, `--resume-anyway` (continue a run another hermeval revision or environment started; recorded in its manifest) |
 | `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv` |
 | `hermeval ui [SPEC]` | edits, checks and runs a spec (default `run.toml`), and compares runs, in the browser | `--port` (default 8765), `--no-browser` |
-| `hermeval weights FILE` | prints a model file's hash, and for GGUF its order-independent weights hash | |
+| `hermeval weights PATH` | prints a model file's hash, and for GGUF its order-independent weights hash; for a model directory (vLLM, SGLang), the directory's hash | |
 | `hermeval hash SPEC` | prints the spec's hash and what it leaves unpinned | |
 | `hermeval --version` | prints the version | |
 
@@ -270,7 +271,8 @@ an annotated example is
 | Weights verified | file it loaded | blob it serves | model directory | model directory | no |
 | Rendered tokens reported | yes | no | yes | no | no |
 | Finished text (`render = "hermeval"`) | `/v1/completions` | native API, raw mode | `/v1/completions` | `/v1/completions` | `/v1/completions` |
-| Repeatable answers | `cache_prompt = false` | `cold_start = true` | `VLLM_BATCH_INVARIANT=1` | `--enable-deterministic-inference` | not from outside |
+| Repeatable answers | `cache_prompt = false` | `cold_start = true` | `--no-enable-prefix-caching`; `VLLM_BATCH_INVARIANT=1` when batching | `--enable-deterministic-inference` | not from outside |
+| Startup options checked against `engine.flags` | context, slots (`/props`) | no | context, KV cache incl. prefix caching (`/v1/models`, `/metrics`) | every option it reports (`/server_info`) | no |
 | Tested | live | live | fake engine | fake engine | fake service |
 
 On a Linux machine with an NVIDIA GPU, `nix develop .#gpu` gives llama.cpp
@@ -323,7 +325,7 @@ demonstrate the tool rather than establish general results. See
 | Same weights across engines | The weights the engine loaded are hashed, in a way that holds across engines' file layouts |
 | Publish per-sample outputs for paired tests | Every raw response is stored; the report gives paired comparisons |
 | Separate repeat variance from differences between setups | Repeats per spec; answers changed across repeats are reported |
-| Control caching and batching | `cache_prompt`, `cold_start` and `batching.concurrency` are spec inputs |
+| Control caching and batching | `cache_prompt`, `cold_start` and `batching.concurrency` are spec inputs; vLLM's prefix cache is read from the engine and warned about |
 | Align hidden engine defaults (repetition penalty, added start token) | The engine's own defaults are recorded; unexplained prompt tokens are reported; a check warns about Ollama's repetition penalty |
 | Report disagreement, length and token-level divergence, not only the score | The report gives all of them when token probabilities are recorded |
 | Report throughput, time to first token and inter-token latency [1] | Every answer is timed; streamed runs add the first-token and between-token times |

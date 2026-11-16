@@ -10,7 +10,9 @@
 
 import json
 import os
+import re
 import time
+import urllib.error
 import urllib.request
 from typing import Any
 
@@ -286,6 +288,120 @@ def observed(endpoint: str, engine: str, served_name: str) -> dict[str, Any]:
             found["version"] = call(f"{base}/version").get("version")
     except (OSError, ValueError, KeyError) as error:
         found["error"] = str(error)
+    return found
+
+
+def _text(url: str, timeout: float = 20.0) -> str:
+    """GET `url`; the reply as text."""
+    request = urllib.request.Request(url, headers=auth(url))
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return response.read().decode("utf-8", errors="replace")
+
+
+_LABEL = re.compile(r'(\w+)="((?:[^"\\]|\\.)*)"')
+
+
+def _prometheus(text: str, name: str) -> list[tuple[dict[str, str], float]]:
+    """The samples of metric `name` in Prometheus text: (labels, value)."""
+    found = []
+    for line in text.splitlines():
+        if not line.startswith(name) or line[len(name) : len(name) + 1] not in "{ ":
+            continue
+        labels_text, _, value = line.rpartition(" ")
+        try:
+            found.append((dict(_LABEL.findall(labels_text)), float(value)))
+        except ValueError:
+            continue
+    return found
+
+
+def configuration(endpoint: str, engine: str) -> dict[str, Any]:
+    """How the engine says it was started, where it can say.
+
+    - `context_length`: the most tokens one request may have (prompt and
+      answer together).
+    - `prefix_caching`: whether the engine keeps the work done on one
+      request's prompt to reuse for a later prompt that starts the same way.
+    - `reported`: what the engine reported, as it reported it.
+
+    - llama.cpp: `/props` gives the context of each slot (`n_ctx`) and the
+      number of slots (`-np`). Its prompt cache is a per-request setting,
+      `cache_prompt`, so `prefix_caching` is None.
+    - vLLM: `/v1/models` gives `max_model_len`; `/metrics` gives the KV
+      cache configuration (`vllm:cache_config_info`, which includes
+      `enable_prefix_caching`) and how many prompt tokens the prefix cache
+      was asked for and found so far. (Its `/server_info` exists only with
+      VLLM_SERVER_DEV_MODE=1, so it is not used.)
+    - SGLang: `/server_info` gives every startup argument as resolved, and
+      the command line it was started with; its radix cache is its prefix
+      cache.
+    - Ollama and hosted services: nothing, so every field is None.
+    """
+    base = _base(endpoint)
+    found: dict[str, Any] = {
+        "source": None,
+        "context_length": None,
+        "prefix_caching": None,
+        "reported": None,
+    }
+    errors = []
+    if engine == "llama.cpp":
+        found["source"] = "llama.cpp /props"
+        try:
+            props = call(f"{base}/props")
+            slot = props.get("default_generation_settings") or {}
+            reported = {
+                "n_ctx": slot.get("n_ctx"),
+                "total_slots": props.get("total_slots"),
+            }
+            found["reported"] = reported
+            found["context_length"] = reported["n_ctx"]
+        except (OSError, ValueError, AttributeError) as error:
+            errors.append(f"/props: {error}")
+    elif engine == "vllm":
+        found["source"] = "vllm /v1/models and /metrics"
+        reported: dict[str, Any] = {}
+        try:
+            card = (call(f"{endpoint}/models").get("data") or [{}])[0]
+            reported["max_model_len"] = card.get("max_model_len")
+            found["context_length"] = card.get("max_model_len")
+        except (OSError, ValueError, AttributeError) as error:
+            errors.append(f"/v1/models: {error}")
+        try:
+            text = _text(f"{base}/metrics")
+            cache = _prometheus(text, "vllm:cache_config_info")
+            if cache:
+                labels = {k: v for k, v in cache[0][0].items() if k != "engine"}
+                reported["cache_config"] = labels
+                if "enable_prefix_caching" in labels:
+                    found["prefix_caching"] = labels["enable_prefix_caching"] == "True"
+            for key in ("prefix_cache_queries", "prefix_cache_hits"):
+                samples = _prometheus(text, f"vllm:{key}_total")
+                if samples:
+                    reported[key] = sum(value for _, value in samples)
+        except (OSError, ValueError) as error:
+            errors.append(f"/metrics: {error}")
+        found["reported"] = reported or None
+    elif engine == "sglang":
+        found["source"] = "sglang /server_info"
+        try:
+            try:
+                info = call(f"{base}/server_info")
+            except urllib.error.HTTPError:
+                info = call(f"{base}/get_server_info")  # before /server_info
+            reported = {
+                key: value
+                for key, value in info.items()
+                if not isinstance(value, list | dict) or key == "launch_command"
+            }
+            found["reported"] = reported
+            found["context_length"] = reported.get("context_length")
+            if isinstance(reported.get("disable_radix_cache"), bool):
+                found["prefix_caching"] = not reported["disable_radix_cache"]
+        except (OSError, ValueError, AttributeError) as error:
+            errors.append(f"/server_info: {error}")
+    if errors:
+        found["error"] = "; ".join(errors)
     return found
 
 

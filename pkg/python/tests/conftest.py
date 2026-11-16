@@ -41,6 +41,16 @@ class FakeEngine:
         # in /get_model_info, and gives only the served name as `root`.
         self.root = None
         self.sglang_model_path = None
+        # How the engine says it was started: llama.cpp's slot settings and
+        # other /props fields, vLLM's model card fields and /metrics text,
+        # SGLang's /server_info. None: the engine has no such endpoint.
+        self.slot = {}
+        self.props_extra = {}
+        self.card_extra = {}
+        self.metrics = None
+        self.server_info = None
+        # Requests to /tokenize, to count how often prompts are rendered.
+        self.tokenized = 0
         self.loaded = False
         self.unloads = 0
         # To see how many requests are in flight at once.
@@ -167,10 +177,31 @@ class FakeEngine:
                             "chat_template": "<{role}>{content}</{role}>",
                             "bos_token": "<s>",
                             "default_generation_settings": {
-                                "params": {"repeat_penalty": 1.0, "top_k": 40}
+                                "params": {"repeat_penalty": 1.0, "top_k": 40},
+                                **engine.slot,
                             },
+                            **engine.props_extra,
                         }
                     )
+                elif self.path in ("/metrics", "/server_info"):
+                    found = (
+                        engine.metrics
+                        if self.path == "/metrics"
+                        else engine.server_info
+                    )
+                    if found is None:
+                        self.send_response(404)
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                    elif isinstance(found, str):
+                        data = found.encode()
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/plain")
+                        self.send_header("Content-Length", str(len(data)))
+                        self.end_headers()
+                        self.wfile.write(data)
+                    else:
+                        self._send(found)
                 elif self.path in ("/api/version", "/version"):
                     self._send({"version": engine.version})
                 elif self.path == "/get_model_info":
@@ -179,7 +210,7 @@ class FakeEngine:
                     loaded = [{"name": "fake-model:latest"}] if engine.loaded else []
                     self._send({"models": loaded})
                 else:
-                    model = {"id": "fake-model"}
+                    model = {"id": "fake-model", **engine.card_extra}
                     if engine.root:
                         model["root"] = engine.root
                     self._send({"data": [model]})
@@ -207,6 +238,7 @@ class FakeEngine:
                     self._send({"prompt": text + "<assistant>"})
                     return
                 if self.path == "/tokenize":
+                    engine.tokenized += 1
                     # A tokenizer: one token per character. llama.cpp sends
                     # the rendered text, vLLM the chat messages.
                     text = (

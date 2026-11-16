@@ -181,8 +181,14 @@ def seeds_of(spec: dict[str, Any]) -> list[int | None]:
     return [spec["settings"].get("seed")]
 
 
-def prepare(spec_path: str | Path) -> dict[str, Any]:
-    """Load the spec, check the declared hashes and build the manifest."""
+def prepare(spec_path: str | Path, checked: dict | None = None) -> dict[str, Any]:
+    """Load the spec, check the declared hashes and build the manifest.
+
+    `checked` holds what `preflight` rendered (see its `keep`). Its prompts
+    are used only when the spec and the dataset are still exactly those
+    they were rendered from; otherwise every prompt is rendered again.
+    Either way the prompts' hashes are checked against the spec below.
+    """
     spec_path = Path(spec_path).resolve()
     spec = load_spec(spec_path)
     local = spec.get("local", {})
@@ -210,8 +216,16 @@ def prepare(spec_path: str | Path) -> dict[str, Any]:
                 f"the spec declares {declared}"
             )
 
-    items = load_items(dataset_path, spec["dataset"].get("items"))
-    rendered = render_all(spec, spec_path, endpoint, items)
+    checked = checked or {}
+    if (
+        checked.get("rendered")
+        and checked.get("spec") == spec
+        and checked.get("dataset_sha256") == dataset_sha256
+    ):
+        items, rendered = checked["items"], checked["rendered"]
+    else:
+        items = load_items(dataset_path, spec["dataset"].get("items"))
+        rendered = render_all(spec, spec_path, endpoint, items)
 
     record = manifest.build(spec, spec_path, endpoint, dataset_sha256, model_sha256)
     record["prompts"] = _prompts_summary(spec, rendered["prompts"])
@@ -306,6 +320,48 @@ def _prompts_summary(spec: dict[str, Any], prompts: list) -> dict[str, Any]:
     return found
 
 
+def _same_build(path: Path, now: dict[str, Any], anyway: bool) -> None:
+    """Refuse to add answers to a run that another build of hermeval started.
+
+    The stored manifest describes the run, so every answer in it must come
+    from the hermeval revision and the environment it records. When they
+    differ, the run continues only with `anyway`, and the manifest then
+    lists, under `resumed_anyway`, each revision and environment that
+    added answers after the first.
+    """
+    record = json.loads(path.read_text())
+    before = (record.get("hermeval_revision"), record.get("environment"))
+    after = (now.get("hermeval_revision"), now.get("environment"))
+    if before == after:
+        return
+    if not anyway:
+        what = "hermeval revision" if before[0] != after[0] else "environment"
+        old, new = (
+            (before[0], after[0])
+            if before[0] != after[0]
+            else (
+                (before[1] or {}).get("nix_revision"),
+                (after[1] or {}).get("nix_revision"),
+            )
+        )
+        raise ValueError(
+            f"{path.parent} was started by {what} {old or 'unknown'}, this is "
+            f"{new or 'unknown'}; to add answers to it anyway, use --resume-anyway "
+            "(in the UI: Continue a run another hermeval build started), or "
+            "another results folder"
+        )
+    from datetime import UTC, datetime
+
+    record.setdefault("resumed_anyway", []).append(
+        {
+            "hermeval_revision": after[0],
+            "environment": after[1],
+            "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        }
+    )
+    path.write_text(json.dumps(record, indent=2) + "\n")
+
+
 class Stopped(RuntimeError):
     """The run was asked to stop. The answers stored so far are kept."""
 
@@ -321,6 +377,7 @@ def run(
     progress: Callable[[int, int, dict[str, Any]], None] | None = None,
     cancel: threading.Event | None = None,
     on_start: Callable[[Path, int, int], None] | None = None,
+    resume_anyway: bool = False,
 ) -> Path:
     """Run the spec and return the directory the results are in.
 
@@ -330,12 +387,18 @@ def run(
     answers already stored (from an earlier, interrupted run) and the total.
     Setting `cancel` stops the run after the answers in flight; it raises
     `Stopped`, and starting the run again continues where it stopped.
+
+    A stopped run continues only with the hermeval revision and environment
+    that started it (see `_same_build`); `resume_anyway` continues with
+    another, and records that in the manifest.
     """
     # The same checklist as `hermeval check`: a run never starts with an
     # item to fix, so a stored result is never one the checks would refuse.
     from hermeval import preflight
 
-    checks = preflight.preflight(spec_path)
+    # The prompts the checklist rendered are reused, so each is rendered once.
+    checked: dict[str, Any] = {}
+    checks = preflight.preflight(spec_path, keep=checked)
     if preflight.blocked(checks):
         refused = [c for c in checks if c.status == preflight.BLOCKED]
         lines = [f"the checklist has {len(refused)} item(s) to fix before a run:"]
@@ -345,7 +408,7 @@ def run(
                 lines.append(f"    -> {check.fix}")
         lines.append(f"(hermeval check {spec_path} shows the whole checklist)")
         raise ValueError("\n".join(lines))
-    prepared = prepare(spec_path)
+    prepared = prepare(spec_path, checked)
     prepared["manifest"]["checklist"] = {
         "hermetic": preflight.hermetic(checks),
         "open": [
@@ -374,8 +437,15 @@ def run(
 
     name = spec.get("run", {}).get("name", "run")
     directory = Path(out) / f"{name}-{spec_hash(spec)[:12]}"
-    directory.mkdir(parents=True, exist_ok=True)
     manifest_path = directory / "manifest.json"
+    responses_path = directory / "responses.jsonl"
+    done = _done(responses_path)
+    stored = len(done)
+    seeds = seeds_of(spec)
+    total = len(seeds) * repeats * len(items)
+    if manifest_path.exists() and stored < total:
+        _same_build(manifest_path, prepared["manifest"], resume_anyway)
+    directory.mkdir(parents=True, exist_ok=True)
     if not manifest_path.exists():
         manifest_path.write_text(json.dumps(prepared["manifest"], indent=2) + "\n")
 
@@ -438,11 +508,6 @@ def run(
             "raw": raw,
         }
 
-    responses_path = directory / "responses.jsonl"
-    done = _done(responses_path)
-    stored = len(done)
-    seeds = seeds_of(spec)
-    total = len(seeds) * repeats * len(items)
     if on_start:
         on_start(directory, stored, total)
     with (

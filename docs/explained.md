@@ -81,7 +81,10 @@ sealed: nothing can get in or change without being noticed.
    says what.
 3. **It warns about hidden settings.** It reads the settings the program
    would apply on its own, such as Ollama's repetition penalty, and tells
-   you how to switch them off.
+   you how to switch them off. Where the program can say how it was
+   started, hermeval compares that with what you wrote down, and warns
+   about shortcuts that can change answers, such as reusing work from an
+   earlier question.
 4. **It can prepare the question itself.** Each model expects its
    questions wrapped in its own format. Normally the program does that
    wrapping, and different programs can do it differently. hermeval can do

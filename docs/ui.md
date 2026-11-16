@@ -105,8 +105,11 @@ options you started it with are recorded with every run, so that someone
 else can start it the same way.
 
 Below the form are the checks for this step: whether the engine answers,
-whether it serves the model you named, and whether you are in a pinned
-environment.
+whether it serves the model you named, whether the options you entered agree
+with what the engine reports about how it was started (llama.cpp, vLLM and
+SGLang report some or all of them; see
+[engine configuration](outputs.md#engine-configuration)), and whether you are
+in a pinned environment.
 
 ## 2. Model
 
@@ -165,12 +168,19 @@ rendering.
 How answers are generated and how many times the run is repeated. Repeats
 are what show whether the same inputs give the same answers. The two
 checkboxes are the settings that make llama.cpp and Ollama repeat their
-answers; the checks below tell you if the one for your engine is missing.
+answers; the checks below tell you if the one for your engine is missing
+(for vLLM, which has no such setting per request, they tell you to start it
+with `--no-enable-prefix-caching`). The context length is checked against the
+one llama.cpp, vLLM or SGLang reports: a smaller one than declared stops the
+run.
 
 **Record token probabilities** stores, with each answer, how probable each
 token was. That is what lets two runs be compared token by token; see
-[what the report measures](outputs.md). **Seeds** repeats the whole run
-once for each seed you list.
+[what the report measures](outputs.md). On llama.cpp and Ollama it makes
+generation far slower (about 19 times, measured on llama.cpp), and the
+checklist says so under *speed*: for a long run, record them on a few
+questions instead. **Seeds** repeats the whole run once for each seed you
+list.
 
 ## 6. Checklist
 
@@ -216,6 +226,13 @@ time taken and roughly how long is left, and the last answer.
 as it arrives, so nothing is lost: pressing **Run** again continues where
 it stopped, as `hermeval run` does on the command line. The results go to
 the **Results folder** (next to the spec unless you change it).
+
+A stopped run continues only with the hermeval revision and environment that
+started it, so that every answer in it comes from what its manifest records.
+If they differ, the run says which and does not start. Tick **Continue a run
+another hermeval build started** to continue anyway; the run's manifest then
+records it (`resumed_anyway`). Or choose another results folder to start
+afresh.
 
 When the run finishes, the tab shows its score, interval and timing, and
 **Compare this run** opens the Compare tab with it.

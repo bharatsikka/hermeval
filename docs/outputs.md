@@ -38,7 +38,7 @@ relative to the spec file.
 |---|---|---|
 | `name` | text | `llama.cpp`, `ollama`, `vllm`, `sglang` or `hosted` |
 | `version` | text | checked against what the engine reports; a mismatch stops the run |
-| `flags` | text | how the engine was started, recorded so others can start it the same way |
+| `flags` | text | how the engine was started, recorded so others can start it the same way; the options the engine reports are compared with what it reports (see [Engine configuration](#engine-configuration)) |
 | `chat_template` | text | a note on the engine's templating, recorded only |
 | `provider`, `router`, `fallbacks` | text, text, true/false | hosted services; see [below](#hosted-services-and-routers) |
 
@@ -49,8 +49,8 @@ relative to the spec file.
 | `name` | text | the model's name; also the name it is requested by, unless `served_name` is set |
 | `served_name` | text | the name the engine serves it under (llama.cpp's `--alias`, Ollama's model name), if different from `name` |
 | `format`, `quantisation`, `revision` | text | recorded with the run, for example `gguf`, `Q4_K_M`, a hub revision |
-| `weights_sha256` | text | pins a GGUF model: a hash of its contents that does not depend on their order, so it matches in every engine (`hermeval weights FILE`) |
-| `sha256` | text | pins any other model: the hash of the file, or of every file in a directory |
+| `weights_sha256` | text | pins a GGUF model: a hash of its contents that does not depend on their order or on how the model was once split into files, so it matches in every engine (`hermeval weights FILE`; see [The GGUF weights hash](#the-gguf-weights-hash)) |
+| `sha256` | text | pins any other model: the hash of the file, or of every file in a directory (`hermeval weights FILE` or `hermeval weights DIRECTORY`) |
 
 **`[dataset]`** (required)
 
@@ -82,9 +82,9 @@ relative to the spec file.
 | `top_p`, `top_k`, `min_p` | number | sampling limits; they matter only above temperature 0 |
 | `repeat_penalty`, `presence_penalty`, `frequency_penalty`, `stop` | number, or text for `stop` | passed to the engine as given |
 | `cache_prompt` | true/false | llama.cpp: `false` stops reuse of work between requests, which changes answers |
-| `logprobs`, `top_logprobs` | true/false, whole number | record token probabilities (and the 5 most likely alternatives) for token-level comparison |
+| `logprobs`, `top_logprobs` | true/false, whole number | record token probabilities (and the 5 most likely alternatives) for token-level comparison; much slower on llama.cpp and Ollama (see [Recording token probabilities](#responsesjsonl)) |
 | `stream` | true/false | receive answers token by token, to time them; see [Streaming](#streaming-for-timing) |
-| `context_length` | whole number | the context the engine was started with; recorded, not sent |
+| `context_length` | whole number | the context the engine was started with, per request (for llama.cpp, per slot); recorded, not sent, and checked where the engine reports it (see [Engine configuration](#engine-configuration)) |
 
 **`[scoring]`** (optional)
 
@@ -130,6 +130,22 @@ checklist's repeatability items, and repeats in the report, say that.
 `hermeval check` and the end of a run list what is still open beside the
 verdict, and every manifest records it under `checklist`.
 
+Hermetic depends on the hashes alone. The checklist also compares what the
+spec declares about the engine with what the engine reports, where it
+reports it (see [Engine configuration](#engine-configuration)): a context
+smaller than `settings.context_length` stops the run, and an option in
+`engine.flags` that the engine contradicts is a warning. These do not change
+the verdict, because `engine.flags` is a record, not a pin: options an
+engine does not report are taken as written. Among the repeatability items,
+vLLM's prefix cache (on unless vLLM is started with
+`--no-enable-prefix-caching`) is a warning like llama.cpp's `cache_prompt`;
+in one 1.5B run on vLLM 0.33, 17% of prompt tokens came from that cache, and
+answers changed between repeats.
+
+Every answer in a run comes from the hermeval revision and environment its
+manifest records: a stopped run continues only with those (see
+[Stopping and continuing a run](#stopping-and-continuing-a-run)).
+
 ## The files of a run
 
 A run is a directory named after the run and the first twelve characters of
@@ -148,20 +164,22 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 | `spec`, `spec_hash` | the spec as run, and its hash; two runs with the same hash declared the same inputs |
 | `hermetic`, `unpinned` | whether the dataset and weights were pinned and the weights verified; what was left unpinned |
 | `checklist` | what `hermeval check` left open when the run started (its warnings), and its verdict |
-| `model` | the hashes of the weights the engine loaded, and whether they match the spec |
+| `model` | the hashes of the weights the engine loaded (`served`; for GGUF both `weights_sha256` and `weights_sha256_legacy`), whether they match the spec (`verified`), and which hash matched (`matched`: `weights_sha256`, `weights_sha256_legacy` or `sha256`) |
 | `dataset` | the dataset file's hash |
 | `prompts` | who applied the chat template (`render`), the template's source and hash, and the hashes and number of tokens of all rendered prompts |
 | `engine_observed.version` | the version the engine reports about itself |
 | `engine_observed.generation_defaults` | the settings the engine applies when a request does not give them |
 | `engine_observed.chat_template`, `chat_template_sha256` | the template the engine wraps messages in |
 | `engine_observed.bos_token` | the token the engine may put at the start of a prompt |
+| `engine_configuration` | how the engine says it was started, where it can say: `context_length`, `prefix_caching` (true, false, or null when the engine does not say), and `reported`, what it reported as it reported it (see [Engine configuration](#engine-configuration)) |
 | `engine_lock` | for vLLM and SGLang, the lock file they were installed from, with its hash |
 | `hosted` | for a hosted service: the provider and router declared, and the date of the evaluation |
 | `host` | operating system, processor, Python version |
 | `gpus`, `gpu_count`, `cuda` | each GPU's name, driver and memory; how many; the CUDA version |
 | `gpu_memory_used_mib` | memory in use on each GPU when the run started (and, in `summary.json`, when it ended) |
 | `repository`, `environment` | the commit and `flake.lock` hash of the repository the spec is in; the commit of hermeval's Nix environment |
-| `started_at`, `hermeval_version` | when the run started, and with which hermeval |
+| `started_at`, `hermeval_version`, `hermeval_revision` | when the run started, and with which hermeval: its version and the commit it was built from |
+| `resumed_anyway` | only when a stopped run was continued with `--resume-anyway` by another hermeval revision or environment: each one's `hermeval_revision`, `environment` and time (`at`) |
 
 `generation_defaults` matters more than it looks. The largest differences
 between engines in [1] came from settings no one had declared: Ollama's
@@ -199,6 +217,80 @@ top_logprobs = 5
 Without them, runs can be compared by their text and verdicts but not token
 by token. llama.cpp, Ollama, vLLM and SGLang accept these two settings;
 hosted services mostly do.
+
+They are not free on llama.cpp: build 9190 generated 8.5 tokens per second
+with them and 164 without, on an RTX 4090. Ollama runs models with
+llama.cpp's library and is expected to slow down the same way (not measured
+separately). The checklist warns about it (*speed*) on both engines. For a
+long run, leave them off and record them in a separate run on a few
+questions, for the token-level comparisons.
+
+## Engine configuration
+
+`engine.flags` records how the engine was started. Where the engine reports
+its configuration, `hermeval check` compares the two, and every run records
+what the engine reported (`engine_configuration` in the manifest):
+
+| Engine | Read from | Compared with `engine.flags` | Context | Prefix cache |
+|---|---|---|---|---|
+| llama.cpp | `/props` | `-c`/`--ctx-size` (the context of each slot, or of all slots together), `-np`/`--parallel` | `n_ctx`, per slot | a per-request setting, `cache_prompt` |
+| vLLM | `/v1/models`, `/metrics` | `--max-model-len`, `--enable-prefix-caching`/`--no-enable-prefix-caching`, `--block-size`, `--gpu-memory-utilization`, `--kv-cache-dtype`, `--prefix-caching-hash-algo` | `max_model_len` | `enable_prefix_caching` in `vllm:cache_config_info` |
+| SGLang | `/server_info` (or the older `/get_server_info`) | every option it reports, by name, except paths | `context_length` | `disable_radix_cache` |
+| Ollama, hosted | nothing | nothing | | |
+
+For vLLM, `reported` also holds the prefix cache's counters when the run
+started (`prefix_cache_queries`, `prefix_cache_hits`: prompt tokens looked
+up, and found, since vLLM started). vLLM's fuller `/server_info` exists only
+when vLLM runs with `VLLM_SERVER_DEV_MODE=1`, so hermeval does not use it.
+When `/metrics` cannot be read, the prefix cache is taken to be on, vLLM's
+default, unless `engine.flags` has `--no-enable-prefix-caching`. For SGLang,
+`reported` includes `launch_command`, the command line it was started with.
+
+The comparison is deliberately narrow: an option is compared only when the
+engine reports it under a known name and the values can be compared plainly
+(numbers as numbers, a flag without a value as true). Paths are skipped,
+since a relative path and the absolute one the engine reports name the same
+directory. A contradiction is a warning: one of the two is wrong, and the
+record should be corrected. The context length is the exception: when the
+engine reports less room per request than `settings.context_length`
+declares, the spec cannot run as declared, and the run stops; more room than
+declared is a warning, with the engine's value offered as the fix.
+
+## The GGUF weights hash
+
+`weights_sha256` hashes each metadata entry and each tensor of a GGUF file
+on its own, and combines them sorted by name, so the order of the file does
+not matter (Ollama reorders the file it imports) and any change to a value
+or a weight does. Three metadata keys are left out: `split.no`,
+`split.count` and `split.tensors.count`. They only record how a model was
+once split into several files. `llama-gguf-split --merge` keeps them in the
+merged file and Ollama drops them from its copy, so with them the merged
+file and Ollama's copy of it hashed differently although all 339 tensors and
+all other metadata were the same.
+
+hermeval 0.1.2 and earlier included those keys. That hash is still computed,
+as `weights_sha256_legacy`, and a declared `weights_sha256` verifies when it
+matches either: a spec pinned before still verifies, and the checklist says
+when it is the legacy hash that matched. For a file without split keys, which
+is most files, the two hashes are the same. `hermeval weights` prints the
+legacy hash only when it differs, and the manifest records which one matched
+(`model.matched`). New pins should use `weights_sha256`, which `hermeval
+check` and `hermeval weights` suggest.
+
+## Stopping and continuing a run
+
+A run that stops part-way (stopped, interrupted, or an engine that failed)
+continues where it stopped when started again with the same spec and
+results folder: the answers stored are kept, and only the rest are asked.
+It continues only when the hermeval revision (`hermeval_revision`) and the
+environment (`environment`, the commit of hermeval's Nix shell) are the ones
+in the run's manifest; otherwise `hermeval run` refuses, naming both, so a
+manifest never describes answers that another build of hermeval produced.
+`--resume-anyway` (in the UI, **Continue a run another hermeval build
+started**) continues regardless and records each such continuation in the
+manifest under `resumed_anyway`. A run that has every answer asks nothing,
+so it is not refused. A revision ending in `-dirty` (uncommitted changes)
+cannot tell two sets of uncommitted changes apart.
 
 ## Who applies the chat template
 

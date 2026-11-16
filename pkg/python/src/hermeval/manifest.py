@@ -157,7 +157,7 @@ def _get_json(url: str, body: dict | None = None) -> Any:
 def _hashes_of(path: str, signature: tuple) -> dict[str, Any]:
     hashes = {"path": path, "sha256": sha256_path(path), "weights_sha256": None}
     if Path(path).is_file() and gguf.is_gguf(path):
-        hashes["weights_sha256"] = gguf.weights_hash(path)
+        hashes.update(gguf.weights_hashes(path))
     return hashes
 
 
@@ -220,16 +220,28 @@ def served_model(endpoint: str, engine: str, served_name: str) -> dict[str, Any]
         return {**unknown, "error": str(error)}
 
 
-def model_verified(model: dict[str, Any], served: dict[str, Any]) -> bool:
-    """Do the served weights match the declared hash?
+def weights_match(model: dict[str, Any], served: dict[str, Any]) -> str | None:
+    """Which of the served model's hashes matches the declared one, if any:
+    "weights_sha256", "weights_sha256_legacy" or "sha256".
 
     `weights_sha256` is compared when declared (it holds across engines);
-    otherwise the file hash is.
+    otherwise the file hash is. A declared `weights_sha256` also matches the
+    legacy weights hash (hermeval 0.1.2 and earlier, which covered the split
+    bookkeeping keys), so that specs pinned before still verify.
     """
-    for field in ("weights_sha256", "sha256"):
-        if model.get(field):
-            return served.get(field) == model[field]
-    return False
+    if model.get("weights_sha256"):
+        for field in ("weights_sha256", "weights_sha256_legacy"):
+            if served.get(field) and served[field] == model["weights_sha256"]:
+                return field
+        return None
+    if model.get("sha256") and served.get("sha256") == model["sha256"]:
+        return "sha256"
+    return None
+
+
+def model_verified(model: dict[str, Any], served: dict[str, Any]) -> bool:
+    """Do the served weights match the declared hash? (See `weights_match`.)"""
+    return weights_match(model, served) is not None
 
 
 def _engine_observed(endpoint: str, spec: dict[str, Any]) -> dict[str, Any]:
@@ -245,6 +257,12 @@ def _engine_observed(endpoint: str, spec: dict[str, Any]) -> dict[str, Any]:
     template = found.get("chat_template")
     found["chat_template_sha256"] = sha256_text(template) if template else None
     return found
+
+
+def _engine_configuration(endpoint: str, spec: dict[str, Any]) -> dict[str, Any]:
+    from hermeval import engines
+
+    return engines.configuration(endpoint, spec["engine"]["name"])
 
 
 def build(
@@ -273,6 +291,8 @@ def build(
             "served": served,
             "file_sha256": model_file_sha256,
             "verified": verified,
+            # The served hash that matched the declared one.
+            "matched": weights_match(model, served),
         },
         "dataset": {"sha256_observed": dataset_sha256},
         # For a hosted service: who provides it, and that the result belongs
@@ -288,6 +308,9 @@ def build(
         ),
         "engine_reported": engine_reported(endpoint),
         "engine_observed": _engine_observed(endpoint, spec),
+        # How the engine says it was started (context, prefix caching, and
+        # for SGLang every startup argument), where it can say.
+        "engine_configuration": _engine_configuration(endpoint, spec),
         "engine_lock": engine_lock(spec["engine"]["name"], spec_path.parent),
         "host": host(),
         "gpus": gpus(),
