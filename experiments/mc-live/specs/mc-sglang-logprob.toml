@@ -1,0 +1,56 @@
+# Multiple choice by answer probability on SGLang: each choice's label scored
+# by its log-probability after the prompt, as lm-evaluation-harness scores
+# MMLU. Run fetch-dataset.sh first. Same engine and model as
+# experiments/feasibility/specs/gpu/09-sglang-bf16.toml.
+# Run inside `nix develop .#sglang`, which has NVIDIA's compiler for SGLang's kernels.
+
+[run]
+name = "mc-sglang-logprob"
+
+[local]
+endpoint = "http://127.0.0.1:30000/v1"
+dataset_path = "../data/mmlu-50.jsonl"
+model_path = "../../feasibility/models/Qwen2.5-1.5B-Instruct"
+
+[engine]
+name = "sglang"
+version = "0.5.23"
+flags = "--context-length 4096 --random-seed 0 --attention-backend triton --sampling-backend pytorch"
+
+[model]
+name = "Qwen2.5-1.5B-Instruct"
+served_name = "qwen2.5-1.5b-instruct"
+format = "safetensors"
+quantisation = "bf16"
+revision = "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
+sha256 = "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e"
+
+[dataset]
+name = "cais/mmlu, 50 questions (fetch-dataset.sh)"
+split = "test"
+licence = "MIT"
+sha256 = "7e425bd30e0a239edee22e8e45f60ac4cdb866983f123adf9c05ba254d3e86e0"
+
+[prompt]
+# As lm-evaluation-harness writes MMLU zero-shot (without its line naming
+# the subject): the choices after their letters, then "Answer:", and each
+# letter scored after it (" A", " B", ...). No chat template, as the
+# harness sends it.
+template = "{question}\n{choices}\nAnswer:"
+render = "plain"
+
+[settings]
+temperature = 0.0
+seed = 0
+context_length = 4096
+
+[scoring]
+method = "choice_logprob"
+choices_field = "choices"
+choice_continuation = "label"
+
+[determinism]
+repeats = 2
+
+[batching]
+concurrency = 1
