@@ -68,8 +68,13 @@ ssh -L 8765:127.0.0.1:8765 user@machine
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-1-start-dark.png">
-  <img alt="The UI when it first opens" src="images/ui-1-start.png">
+  <img alt="The UI when it first opens: the Start here tab" src="images/ui-1-start.png">
 </picture>
+
+A new spec opens on **Start here**: the steps, what *hermetic* means and
+does not mean, why a run repeats its questions, and how to read a
+comparison (the same text as `hermeval guide` on the command line). An
+existing spec opens on its Engine tab.
 
 - **On the left** is the spec file's path, a status box, and two buttons.
   **Save and check** writes the file and runs every check. **Check again**
@@ -77,7 +82,8 @@ ssh -L 8765:127.0.0.1:8765 user@machine
   started the engine.
 - **Steps** lists each part of the spec with its state: *ok*, *to review*
   or *to fix*.
-- **The tabs** are the parts of the spec, in the order to fill them in.
+- **The tabs** are the parts of the spec, in the order to fill them in,
+  after Start here.
 
 Every field has an **(i)** beside its label: rest the pointer on it (or
 move to it with the keyboard) for what the field means and why it matters.
@@ -145,6 +151,11 @@ see at once whether the question and answer fields are the right ones
 **Hash the file** pins the dataset.
 
 ## 4. Task
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-14-task-dark.png">
+  <img alt="The Task tab" src="images/ui-14-task.png">
+</picture>
 
 How each answer is scored. **Scoring method** chooses between reading a
 number (the default), comparing text (exact match, a pattern, or graded by

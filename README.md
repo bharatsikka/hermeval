@@ -369,6 +369,7 @@ every field and every measure in the report.
 | Ollama's default repetition penalty changed a third of its answers and a fifth of its verdicts against llama.cpp on the same weights; set to 1.0 and reloaded per question, Ollama gave llama.cpp's answers byte for byte | ours, GPU |
 | Across engines and precisions, scores stayed within the confidence interval (none different beyond chance) while 2–21% of verdicts differed | ours, GPU |
 | The same chat template, applied by hermeval, gave the same 46,328 prompt tokens on all four engines | ours, GPU |
+| Run again on a second RTX 4090 (another data center, driver and CPU) from the 0.3.0 tag, five of six setups gave byte-identical answers (13,500 answers); batching without a deterministic mode reproduced its disagreement rate (91%), not its answers | ours, GPU |
 
 Our findings come from 30 runs on one RTX 4090: Qwen2.5 1.5B and 7B, 500
 GSM8K questions, llama.cpp, Ollama, vLLM and SGLang. They show the tool
