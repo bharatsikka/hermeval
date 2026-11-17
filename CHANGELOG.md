@@ -23,6 +23,25 @@ that produced it.
   release.
 - UI screenshots in the README and `docs/ui.md` retaken from 0.3.3, with the
   Start here and Task tabs.
+- `CONTRIBUTING.md` and `CODE_OF_CONDUCT.md`.
+- README: a table of what is verified against the engine, what is only
+  declared or recorded, and what is not covered; a comparison with what
+  lm-evaluation-harness, Inspect, HELM, lighteval and OpenCompass record.
+
+### Changed
+
+- The documentation's claims, corrected after a review against the papers
+  hermeval builds on: one meaning of *hermetic* in the README,
+  `docs/explained.md` and `docs/outputs.md`; the weights check described as
+  hashing the file the engine reports; findings from the papers attributed
+  to the right paper and section, with their scope (the 16.6-point gap
+  mostly from Ollama's defaults; the 39% as a ratio of variances in small
+  models; the 9% in bf16); our GPU findings with their scope (one GPU type,
+  one model family, bf16 against fp16 on the faster engines), the
+  repetition penalty's 3 points as not significant on 500 questions, score
+  differences as not distinguishable rather than equal, and the
+  deterministic modes as giving identical repeats, with speed and batch
+  invariance not measured.
 
 ## [0.3.3] - 2026-11-17
 

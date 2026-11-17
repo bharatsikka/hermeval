@@ -160,10 +160,23 @@ fields, so the task's templates read it as the harness does. See
 
 ### Hermetic
 
-A run is *hermetic* when the dataset and the weights are pinned by hash and
-the engine was seen to load those weights, with nothing in the checklist to
-fix. It says the inputs are known; it does not say the answers repeat. The
-checklist's repeatability items, and repeats in the report, say that.
+A run is *hermetic* when the dataset and the weights are pinned by hash,
+the engine reported loading the file with those weights (see
+[Weights](#the-gguf-weights-hash)), and nothing in the checklist blocks the
+run. This is the only meaning of *hermetic* in hermeval, here, in the
+README, in `hermeval guide` and in the UI. It says these inputs are known
+and checked; it does not say the answers repeat. The checklist's
+repeatability items, and repeats in the report, say that.
+
+It is narrower than the word suggests. The rendered prompt may be left
+unpinned (it is then listed as open). The hardware, the engine's build,
+and settings the engine does not report (vLLM's batch-invariant mode, the
+compute precision, attention kernels) are recorded or declared but not
+checked; the README's table [What is verified and what is only
+declared](../README.md#what-is-verified-and-what-is-only-declared) lists
+each input. Weights are verified by hashing the file the engine names, on
+the machine hermeval runs on: what the engine does to them while loading
+(converting the precision, quantising) is not seen.
 `hermeval check` and the end of a run list what is still open beside the
 verdict, and every manifest records it under `checklist`.
 
@@ -337,9 +350,9 @@ cannot tell two sets of uncommitted changes apart.
 
 A model expects its prompt wrapped in its own chat template (markers for
 the system message, the user's message and where its answer starts). By
-default the engine applies it: hermeval sends the messages. The studies
-hermeval builds on apply it themselves and give the engine finished text,
-so that no engine can wrap it differently [1, 2]. To do that:
+default the engine applies it: hermeval sends the messages. Pape et al.
+[1] apply it themselves and give the engine finished text, so that no
+engine can wrap it differently. To do that:
 
 ```toml
 [prompt]
@@ -383,7 +396,7 @@ prompt lengths for the same text.
 ## Streaming, for timing
 
 To measure how long the first token takes and the time between tokens, as
-[1] does, add to `[settings]`:
+[1] measures them (its Appendix B), add to `[settings]`:
 
 ```toml
 stream = true
