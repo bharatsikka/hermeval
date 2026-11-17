@@ -173,8 +173,8 @@ clone, `nix run .#ui`).
 
 Check it, run it, and compare runs. The example spec asks 20 questions
 once, without token probabilities; on a laptop's CPU each answer takes
-about a minute (50 to 90 seconds on an 8-core Intel Mac), so the run takes
-15 to 30 minutes, and much less on Apple silicon or a GPU:
+under a minute, so the run takes about 5 to 10 minutes on a laptop CPU (6
+minutes on a 2019 Intel Mac), and less on Apple silicon or a GPU:
 
 ```sh
 hermeval check run.toml
@@ -355,7 +355,7 @@ an annotated example is
 | Rendered tokens reported | yes | no | yes | no | yes | no |
 | Finished text (`render = "hermeval"`) | `/v1/completions` | native API, raw mode | `/v1/completions` | `/v1/completions` | `/v1/completions` | `/v1/completions` |
 | Multiple choice by probability | no: probabilities of generated tokens only | no: likewise | yes (`echo`), tested live | yes (`/generate`), tested live | yes (`echo`) | no |
-| Repeatable answers | `cache_prompt = false` | `cold_start = true` | `--no-enable-prefix-caching`; `VLLM_BATCH_INVARIANT=1` when batching | `--enable-deterministic-inference` | always: one request at a time, greedy, nothing reused | not from outside |
+| Repeatable answers | `cache_prompt = false` | `cold_start = true` | `--no-enable-prefix-caching`; `VLLM_BATCH_INVARIANT=1` when batching | `--enable-deterministic-inference` | designed to: one request at a time, greedy, nothing reused, PyTorch's deterministic algorithms; not yet run on a GPU | not from outside |
 | Startup options checked against `engine.flags` | context, slots (`/props`) | no | context, KV cache incl. prefix caching (`/v1/models`, `/metrics`) | every option it reports (`/server_info`) | precision and device (`/reference/info`) | no |
 | Tested live | CPU and GPU (build 9190) | CPU and GPU (0.32.3) | GPU (0.33.0) | GPU (0.5.23) | not yet: against a fake model only | not yet: against a fake service only |
 
@@ -364,7 +364,12 @@ serves a model directory with Hugging Face transformers, one request at a
 time, greedily, in fp32 by default (`--dtype`), the plainest way to run a
 model and the reference the published studies compare engines with [1, 3].
 Specs use `engine.name = "transformers"`. It is slow, and an fp32 7B model
-needs about 30 GB of GPU memory.
+needs about 30 GB of GPU memory. It is designed to repeat its answers (one
+request at a time, PyTorch's deterministic algorithms, which stop it with an
+error where an operation has no deterministic version), but it has run only
+against a fake model: its first run on a GPU, and the lock file that pins
+its PyTorch and transformers (`engines/transformers/uv.lock`), are part of
+the [next GPU session](experiments/review-gpu/README.md).
 
 "Live" means real runs on the engine: a Mac CPU for the first experiment,
 and an NVIDIA RTX 4090 for the [GPU results](experiments/feasibility/GPU-RESULTS.md).
@@ -408,7 +413,7 @@ every field and every measure in the report.
 | With 32 questions in flight, vLLM and SGLang changed 78–91% of answers and 6–20% of verdicts between repeats of the same run; their deterministic modes made ten repeats byte-identical (run-to-run determinism; we did not test whether they give the same answers at other batch sizes) | ours, GPU |
 | With one question at a time, only reused work (llama.cpp's prompt cache, vLLM's prefix cache at 1.5B, an Ollama model kept loaded) made answers change between repeats; turning it off made every answer repeat | ours, GPU |
 | Ollama's default repetition penalty changed a third of its answers and a fifth of its verdicts against llama.cpp on the same weights (score −3.0 points, not significant on 500 questions; [1] found 11.7 on a reasoning model); set to 1.0 and reloaded per question, Ollama gave llama.cpp's answers byte for byte | ours, GPU |
-| Across engines and precisions, no score difference was distinguishable on 500 questions after correction for several comparisons (paired 95% intervals up to −6.6 to +1.4 points; a difference needed about 4 points to be significant here, and about 6 to be found reliably), while 2–21% of verdicts differed. Before correction, batch-invariant vLLM was 4.8 points below llama.cpp at 1.5B (interval −8.8 to −0.8, p = 0.025; 0.150 adjusted) The vLLM and SGLang runs used bf16 weights and the llama.cpp runs fp16, so engine and precision are not separated | ours, GPU |
+| Across engines and precisions, no score difference was distinguishable on 500 questions after correction for several comparisons (paired 95% intervals up to −6.6 to +1.4 points; a difference needed about 4 points to be significant here, and about 6 to be found reliably), while 2–21% of verdicts differed. Before correction, batch-invariant vLLM was 4.8 points below llama.cpp at 1.5B (interval −8.8 to −0.8, p = 0.025; 0.150 adjusted). The vLLM and SGLang runs used bf16 weights and the llama.cpp runs fp16, so engine and precision are not separated | ours, GPU |
 | The same chat template, applied by hermeval, gave the same 46,328 prompt tokens on all four engines | ours, GPU |
 | Run again on a second RTX 4090 (another data center, driver and CPU) from the 0.3.0 tag, five of six setups gave byte-identical answers (13,500 answers); batching without a deterministic mode reproduced its disagreement rate (91%), not its answers | ours, GPU |
 

@@ -6,10 +6,14 @@ deterministic modes. [GPU-PLAN.md](GPU-PLAN.md) is the plan and runbook,
 including what had to be found out on the machine to get each engine
 running. This page is what came out.
 
-Every run passed hermeval's checklist and is recorded as hermetic, in the
-narrow sense hermeval uses ([Hermetic](../../docs/outputs.md#hermetic)):
-the weights file each engine reported loading, the dataset and the
-engine's version were checked against the spec before the first question,
+Every run passed hermeval's checklist and was recorded as hermetic in the
+sense of hermeval 0.2 and 0.3: the dataset and the weights verified. That
+is not the *hermetic* level of 0.4.0
+([levels](../../docs/outputs.md#hermetic)); the report shows these runs as
+*inputs verified (0.3)*. By 0.4.0's levels they would be *declared*: none
+pinned its prompt, which *verified* needs. In detail: the weights file each
+engine reported loading, the dataset and the engine's version were checked
+against the spec before the first question,
 and the settings were sent with every request. The rendered prompts were
 hashed and recorded but not pinned in these specs (each checklist lists
 the prompt as open); their hashes were compared afterwards and matched on
@@ -79,7 +83,11 @@ verdicts (right or wrong) that differed between repeats of the same spec.
 
 The full reports, with timing, answer length, paired tests and token-level
 measures, are in [reports/](reports/), one per comparison; they are made by
-[make-gpu-reports.sh](make-gpu-reports.sh) from the stored results. Each
+[make-gpu-reports.sh](make-gpu-reports.sh) from the stored results. They
+were made with hermeval 0.3, so they show its columns (among them
+*Larger than the baseline interval's width*, since replaced by *Interval
+excludes 0*) and its *Hermetic: yes*; they are to be made again with 0.4.0
+after its release, from the answers attached to the v0.2.0 release. Each
 run's manifest and summary are in `results/rtx4090/` (1.5B) and
 `results/rtx4090-7b/` (7B).
 
@@ -254,7 +262,8 @@ Six of the 1.5B runs were made again on 17 November 2026, from the v0.3.0
 tag, on a fresh pod: another RTX 4090 in another data center (US-CA-2),
 with a different driver (595.112.07 instead of 595.91.07) and CPU (AMD
 EPYC 9254 instead of 7C13). The specs were the same files, unchanged, so
-each run has the same spec hash as its original. Every run was hermetic.
+each run has the same spec hash as its original. Every run was hermetic in
+0.3's sense (dataset and weights verified).
 In hermeval 0.4.0's words this is a reproduction *on another machine*: the
 recorded driver and processor differ. Its manifests predate the
 installation id, so `hermeval report` does not award the level itself.

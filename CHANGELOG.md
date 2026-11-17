@@ -103,6 +103,16 @@ These changes alter report columns and JSON fields, so the next release is
 
 ### Changed
 
+- The reference engine uses PyTorch's deterministic algorithms without
+  exceptions (an operation that has none stops it with an error) and sets
+  `CUBLAS_WORKSPACE_CONFIG`; the README says it is designed to repeat and
+  has not yet run on a GPU, instead of "always", and that its lock file
+  is made at the first GPU session.
+- GPU-RESULTS says its runs were hermetic in 0.3's sense (dataset and
+  weights verified), shown as *inputs verified (0.3)*, and would be
+  *declared* by 0.4.0's levels since no prompt was pinned; its reports
+  were made with 0.3 and are to be remade with 0.4.0.
+- The Quick start's time: about 5 to 10 minutes on a laptop CPU.
 - `docs/licences.md` no longer lists HellaSwag as MIT: neither its card
   nor its repository states a licence. The GPU plan lists the SHA-256
   Mistral publishes for each weights file, to check before conversion,

@@ -21,14 +21,16 @@ shares a batch. Decoding is greedy only: a request with a temperature above
 0 is refused.
 
 It needs PyTorch and transformers, which hermeval does not install:
-`pip install "hermeval[reference]"`, or the environment in
-`engines/transformers`.
+`pip install "hermeval[reference]"`. A lock file that pins them
+(`engines/transformers/uv.lock`) is to be made at the first GPU session; it
+has not been run on a GPU yet.
 
 The server only routes and formats; the model sits behind `Backend`, so
 the routes are tested with a small fake backend.
 """
 
 import json
+import os
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -71,7 +73,12 @@ class TransformersBackend:
         if dtype not in DTYPES:
             raise ValueError(f"dtype must be one of {', '.join(DTYPES)}, not {dtype}")
         self.torch = torch
-        torch.use_deterministic_algorithms(True, warn_only=True)
+        # Deterministic algorithms only: an operation without one raises an
+        # error rather than giving answers that may not repeat. cuBLAS needs
+        # this workspace setting to be deterministic (PyTorch's
+        # reproducibility notes); it must be set before CUDA starts.
+        os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+        torch.use_deterministic_algorithms(True)
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.path = path
         self.dtype = dtype
