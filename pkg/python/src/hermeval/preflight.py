@@ -25,7 +25,7 @@ OK, WARNING, BLOCKED = "ok", "warning", "blocked"
 
 # How each engine is started, shown when it cannot be reached.
 START = {
-    "llama.cpp": "llama-server -m <model.gguf> --port <port> -c 4096 -np 1",
+    "llama.cpp": 'llama-server -m "$PWD/<model.gguf>" --port <port> -c 4096 -np 1',
     "hosted": "check the address and that the service is up",
     "ollama": "ollama serve",
     "vllm": "vllm serve <model directory> --port <port>",
@@ -907,14 +907,27 @@ def _weights(spec, add) -> None:
     field = "weights_sha256" if served.get("weights_sha256") else "sha256"
     observed = served.get(field)
     declared = model.get("weights_sha256") or model.get("sha256")
-    if observed is None:
-        why = served.get("error") or f"{name} cannot say which weights it loaded"
-        fix = (
-            "Start the server from the directory hermeval runs in, or give it "
-            "an absolute path to the model."
-            if "not found" in why
-            else "Load the model from a local file or directory."
+    if served.get("mismatch"):
+        add(
+            "weights",
+            BLOCKED,
+            f"the file at {served.get('path')} is not the model the engine serves: "
+            + "; ".join(served["mismatch"]),
+            "Start the engine with an absolute path to the declared model, and "
+            "check which model it loaded.",
         )
+    elif observed is None:
+        why = served.get("error") or f"{name} cannot say which weights it loaded"
+        if served.get("relative"):
+            fix = "Start the engine with an absolute path to the model."
+        elif "another machine" in why:
+            fix = (
+                "Run hermeval on the machine the engine runs on to verify its weights."
+            )
+        elif "not found" in why:
+            fix = "Start the engine with an absolute path to a file on this machine."
+        else:
+            fix = "Load the model from a local file or directory."
         add("weights", WARNING, f"not verified: {why}", fix)
     elif not declared:
         add(

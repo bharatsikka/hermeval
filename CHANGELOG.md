@@ -130,6 +130,14 @@ These changes alter report columns and JSON fields, so the next release is
 
 ### Fixed
 
+- The weights check could verify the wrong model: when the engine reported
+  a relative path (`-m model.gguf`, as the Quick start had it), hermeval
+  hashed a file of that name in its own folder, and with a remote engine a
+  local file at the same path. Now a relative path or a remote engine
+  leaves the weights unverified, with the fix, and what llama.cpp and
+  Ollama say of the model they serve (parameters, vocabulary, width,
+  trained context) must agree with the file hashed, or the run is
+  refused. The Quick start starts llama.cpp with an absolute path.
 - UI: the Compare tab's introduction showed `hermeval report` with its
   backticks; text in backticks in a tab's introduction or hint is now shown
   as code.
