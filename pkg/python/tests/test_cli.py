@@ -74,7 +74,11 @@ def test_report_formats(write_spec, engine, tmp_path, capsys):
     assert any(line.startswith("name,baseline,difference,") for line in lines)
 
     main(["report", *runs])
-    assert "Token level, against" in capsys.readouterr().out
+    markdown = capsys.readouterr().out
+    assert "Token level, against" in markdown
+    # The legend comes after the tables, in Markdown only.
+    assert markdown.rstrip().splitlines()[-1].endswith("explains more.")
+    assert "How to read this" in markdown
 
 
 def test_version(capsys):
@@ -90,7 +94,8 @@ def test_help_has_examples_and_every_command_explains_itself(capsys):
         main(["--help"])
     output = capsys.readouterr().out
     assert "examples:" in output and "hermeval COMMAND --help" in output
-    for command in ["run", "check", "ui", "weights", "report", "hash"]:
+    assert "hermeval guide" in output
+    for command in ["guide", "run", "check", "ui", "weights", "report", "hash"]:
         with pytest.raises(SystemExit) as stopped:
             main([command, "--help"])
         assert stopped.value.code == 0
@@ -108,3 +113,24 @@ def test_ui_edits_run_toml_by_default(monkeypatch, tmp_path, capsys):
     main(["ui", "--no-browser", "--port", "8799"])
     assert "hermeval UI for run.toml" in capsys.readouterr().out
     assert started == {"port": 8799, "launch_browser": False}
+
+
+def test_guide_starts_here(capsys):
+    main(["guide"])
+    output = capsys.readouterr().out
+    for title in [
+        "The steps",
+        "What hermetic means",
+        "Why a run repeats its questions",
+        "Reading a comparison",
+    ]:
+        assert title in output
+    assert "does not mean the answers repeat" in output
+    assert max(len(line) for line in output.splitlines()) <= 120
+
+
+def test_no_command_prints_the_help_with_the_guide(capsys):
+    with pytest.raises(SystemExit) as stopped:
+        main([])
+    assert stopped.value.code == 2
+    assert "hermeval guide" in capsys.readouterr().out

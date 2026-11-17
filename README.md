@@ -167,6 +167,10 @@ hermeval run run.toml --out results
 hermeval report results/<baseline> results/<other>
 ```
 
+New to hermeval? `hermeval guide` (or the UI's **Start here** tab) explains
+the steps, what *hermetic* means and how to read a comparison, in a few
+minutes.
+
 `hermeval check` prints a checklist and exits with status 1 when something
 blocks the run; `hermeval run` goes through the same checklist first and
 will not start until nothing is blocked. Each warning comes with the line
@@ -192,6 +196,7 @@ and the report's repeats say ([more](docs/outputs.md#hermetic)).
 
 | Command | Does | Options |
 |---|---|---|
+| `hermeval guide` | start here: the steps, what *hermetic* means and does not mean, why a run repeats its questions, and how to read a comparison | |
 | `hermeval check SPEC` | checks everything the run depends on, without sending a question | `--json` |
 | `hermeval run SPEC` | runs the spec after the same checks as `check`; resumes if interrupted, with the same hermeval revision and environment; prints the score and the results directory | `--out DIR` (default `results`), `--timeout SECONDS` per answer, `--resume-anyway` (continue a run another hermeval revision or environment started; recorded in its manifest) |
 | `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv` |
@@ -200,7 +205,8 @@ and the report's repeats say ([more](docs/outputs.md#hermetic)).
 | `hermeval hash SPEC` | prints the spec's hash and what it leaves unpinned | |
 | `hermeval --version` | prints the version | |
 
-`hermeval --help` lists the commands with examples, and `hermeval COMMAND
+`hermeval --help` lists the commands with examples (and `hermeval` alone
+shows the same, pointing new users to `hermeval guide`), and `hermeval COMMAND
 --help` gives one command's options; with Nix and nothing installed,
 `nix run github:bharatsikka/hermeval -- --help`. The UI is not in the default
 package, to keep it small: start it with `nix run
