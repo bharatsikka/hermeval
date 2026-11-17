@@ -49,10 +49,12 @@ open("plain.bin", "wb").write(b"plain")
 PY
 hermeval weights tiny.gguf | grep -q '^weights_sha256 ' || fail "weights of a GGUF file"
 if hermeval weights plain.bin | grep -q weights_sha256; then fail "weights of a plain file"; fi
-# A model directory, as vLLM and SGLang load: one hash over all its files.
+# A model directory, as vLLM and SGLang load: one hash over its model files,
+# and the hash of every file that versions before 0.4.0 pinned.
 mkdir -p model-dir/sub && echo '{}' > model-dir/config.json && cp plain.bin model-dir/sub/
 hermeval weights model-dir > dir.txt || fail "weights of a directory"
-grep -Eq '^sha256 +[0-9a-f]{64}$' dir.txt && [ "$(wc -l < dir.txt)" -eq 1 ] || fail "weights of a directory"
+grep -Eq '^sha256 +[0-9a-f]{64}$' dir.txt && grep -Eq '^all files +[0-9a-f]{64} ' dir.txt \
+  && [ "$(wc -l < dir.txt)" -eq 2 ] || fail "weights of a directory"
 
 # A stopped run from another hermeval build is refused unless asked for.
 hermeval run --help | grep -q -- '--resume-anyway' || fail "run --resume-anyway"

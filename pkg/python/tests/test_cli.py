@@ -135,5 +135,5 @@ def test_guide_starts_here(capsys):
 def test_no_command_prints_the_help_with_the_guide(capsys):
     with pytest.raises(SystemExit) as stopped:
         main([])
-    assert stopped.value.code == 2
+    assert stopped.value.code == 0
     assert "hermeval guide" in capsys.readouterr().out

@@ -73,6 +73,7 @@ relative to the spec file.
 | `chat_template_path`, `chat_template_sha256` | text | with `render = "hermeval"`: a template file to use instead of the model's own, and the template's hash |
 | `tokens_sha256` | text | pins the rendered prompts as tokens, where the engine reports them (llama.cpp, vLLM) |
 | `text_sha256` | text | pins the finished prompt text, with `render = "hermeval"` |
+| `date` | text, YYYY-MM-DD | the date a chat template sees when it prints one (Llama 3's and others' do); without it, today's, so the prompt changes from day to day, and the checklist says so. The manifest records the date used (`prompts.template.date`) |
 | `fewshot` | whole number, 0 or more | how many worked examples come before each question: the first N of `local.fewshot_path` |
 | `fewshot_sha256` | text | pins the examples file; a different file stops the run |
 
@@ -399,14 +400,35 @@ merged file and Ollama drops them from its copy, so with them the merged
 file and Ollama's copy of it hashed differently although all 339 tensors and
 all other metadata were the same.
 
-hermeval 0.1.2 and earlier included those keys. That hash is still computed,
-as `weights_sha256_legacy`, and a declared `weights_sha256` verifies when it
-matches either: a spec pinned before still verifies, and the checklist says
-when it is the legacy hash that matched. For a file without split keys, which
-is most files, the two hashes are the same. `hermeval weights` prints the
-legacy hash only when it differs, and the manifest records which one matched
-(`model.matched`). New pins should use `weights_sha256`, which `hermeval
-check` and `hermeval weights` suggest.
+Each tensor's bytes are exactly its size, computed from its type and shape
+(for the common types; others run to the next tensor), so the alignment
+padding between tensors and any bytes after the last one do not count: two
+files with the same weights hash the same however they are laid out.
+
+Two older hashes are still computed, and a declared `weights_sha256`
+verifies when it matches any of the three, so a spec pinned before still
+verifies; the checklist says when an older one matched, and the manifest
+records which (`model.matched`):
+
+| Hash | hermeval | Differs from `weights_sha256` |
+|---|---|---|
+| `weights_sha256_padded` | 0.1.3 to 0.3 | it counted each tensor's alignment padding and trailing bytes |
+| `weights_sha256_legacy` | 0.1.2 and earlier | the same, and it also covered the split keys |
+
+They are often the same. `hermeval weights` prints an older hash only when
+it differs. New pins should use `weights_sha256`, which `hermeval check`
+and `hermeval weights` suggest.
+
+## A model directory's hash
+
+A model directory (vLLM, SGLang, the reference engine) is hashed over the
+files that decide what the model computes: its weights (`*.safetensors`,
+`*.bin`, `*.pt`, `*.pth`, `*.gguf`), its configuration and tokenizer
+(`*.json`, `*.model`, `*.tiktoken`, `*.jinja`, `merges.txt`, `vocab.txt`),
+outside hidden folders. Caches, READMEs and a `.git` folder are left out,
+so the same model in two download folders has the same hash. Before 0.4.0
+the hash covered every file; that hash is still computed
+(`sha256_all_files`) and still verifies.
 
 ## Stopping and continuing a run
 
@@ -637,7 +659,7 @@ says which, and refuses what hermeval cannot run as declared.
 
 | Method | The model | Scored by |
 |---|---|---|
-| `last_number` (default) | writes an answer | the last number in it, against the number after `####` in the reference |
+| `last_number` (default; for GSM8K the checklist suggests `gsm8k`) | writes an answer | the last number in it, against the number after `####` in the reference |
 | `gsm8k` | writes an answer | as [1]'s code does: a number after `####`, then in `\boxed{}`, then after "The answer is", and only then the last number |
 | `exact_match` | writes an answer | the answer (or what `pattern` reads from it), normalised, equals the reference, or one of several |
 | `regex` | writes an answer | the same, with `pattern` required: what the pattern reads is the answer |

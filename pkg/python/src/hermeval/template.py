@@ -17,7 +17,7 @@ Jinja's sandbox, which cannot reach files, the network or Python objects.
 """
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -107,8 +107,22 @@ def _from_model(path: Path) -> dict[str, Any]:
     raise ValueError(f"{path}: not a GGUF file or a model directory")
 
 
-def render(found: dict[str, Any], messages: list[dict[str, str]]) -> str:
-    """The prompt as the model should receive it, ready to generate."""
+def prompt_date(spec: dict[str, Any]) -> str:
+    """The date a chat template sees (`strftime_now`): `prompt.date`, or
+    today's (UTC). Templates such as Llama 3's print it into the prompt, so
+    without a pinned date the prompt changes from one day to the next."""
+    return spec["prompt"].get("date") or datetime.now(UTC).date().isoformat()
+
+
+def prints_date(found: dict[str, Any]) -> bool:
+    return "strftime_now" in (found.get("template") or "")
+
+
+def render(
+    found: dict[str, Any], messages: list[dict[str, str]], date: str | None = None
+) -> str:
+    """The prompt as the model should receive it, ready to generate. `date`
+    (YYYY-MM-DD) is the date the template sees; today's when None."""
     from jinja2.exceptions import TemplateError
     from jinja2.sandbox import ImmutableSandboxedEnvironment
 
@@ -118,7 +132,8 @@ def render(found: dict[str, Any], messages: list[dict[str, str]]) -> str:
         raise TemplateError(message)
 
     environment.globals["raise_exception"] = raise_exception
-    environment.globals["strftime_now"] = lambda form: datetime.now().strftime(form)
+    moment = datetime.fromisoformat(date) if date else datetime.now(UTC)
+    environment.globals["strftime_now"] = lambda form: moment.strftime(form)
     try:
         return environment.from_string(found["template"]).render(
             messages=messages,

@@ -18,6 +18,11 @@ These changes alter report columns and JSON fields, so the next release is
 
 ### Added
 
+- `prompt.date`: the date a chat template sees when it prints one into
+  the prompt (Llama 3's does). Without it the date was the day of the
+  run, so the prompt, and a pinned `text_sha256`, changed every day; the
+  checklist now says so and offers today's date to pin, and the manifest
+  records the date used.
 - A reproduction of six 1.5B GPU runs on a second RTX 4090 from the 0.3.0
   tag, in `experiments/feasibility/GPU-RESULTS.md`: five setups gave
   byte-identical answers, and batching without a deterministic mode the
@@ -117,6 +122,21 @@ These changes alter report columns and JSON fields, so the next release is
   correction) is reported, with the family each adjusted p is over. The
   two deliberate mismatches' outputs, from the pod's log, are in
   `experiments/feasibility/mismatches/`.
+- The GGUF weights hash counts each tensor's exact bytes, from its type
+  and shape, so padding between tensors and bytes after the last one do
+  not change it. The previous hash (`weights_sha256_padded`) and the
+  legacy one still verify.
+- A model directory's hash covers its weights, configuration and
+  tokenizer files only, not caches, READMEs or `.git`; the previous
+  all-files hash (`sha256_all_files`) still verifies.
+- The precision item names a GGUF file by its file type (Q4_K_M, not the
+  commonest tensor type), with each tensor type's share of the bytes.
+- For a dataset named GSM8K whose spec names no scoring method, the
+  checklist suggests `gsm8k`. The default stays `last_number`, so a spec
+  written before keeps its meaning under the same hash.
+- The *speed* warning no longer quotes RTX 4090 figures as if they held
+  everywhere.
+- `hermeval` with no command prints the help and exits with status 0.
 - The documentation's claims, corrected after a review against the papers
   hermeval builds on: one meaning of *hermetic* in the README,
   `docs/explained.md` and `docs/outputs.md`; the weights check described as
@@ -159,6 +179,8 @@ These changes alter report columns and JSON fields, so the next release is
   compares the engine's version and configuration, the weights served,
   the GPUs and driver, and CUDA with the run's manifest, and refuses on
   any difference unless `--resume-anyway`, which records the differences.
+- UI: the Compare tab said "No runs found" while its menus already listed
+  runs; it now asks for a baseline.
 - The report measured an unfinished run as if it were complete (a run
   stopped at 14 of 20 questions showed "Items 14"). It now takes the
   questions and passes the spec asks for from the manifest: a run with no

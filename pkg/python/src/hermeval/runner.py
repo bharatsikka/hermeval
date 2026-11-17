@@ -370,10 +370,13 @@ def render_all(
         prompts = [engines.rendered_prompt(endpoint, engine, body) for body in bodies]
         return {"route": "chat", "bodies": bodies, "prompts": prompts, "template": None}
     found = template.find(spec, spec_path)
-    texts = [template.render(found, m) for m in messages]
+    date = template.prompt_date(spec)
+    texts = [template.render(found, m, date) for m in messages]
     used = {
         "source": manifest.portable_source(found["source"], Path(spec_path).parent),
         "sha256": found["sha256"],
+        # The date the template saw, when it prints one into the prompt.
+        "date": date if template.prints_date(found) else None,
     }
     return _text_requests(spec, task, endpoint, engine, model, texts, used)
 
