@@ -85,6 +85,9 @@ def missing_for(checks: list[Check], target: str) -> list[str]:
     """The checklist items that keep a run below `target` ("verified" or
     "hermetic"), by name."""
     names = list(VERIFIED_NEEDS)
+    # Few-shot examples, when used, are pinned like the dataset.
+    if any(check.name == "few-shot" for check in checks):
+        names.append("few-shot")
     if target == "hermetic":
         for name in HERMETIC_NEEDS + HERMETIC_CLEAN:
             if name not in names:
@@ -92,7 +95,7 @@ def missing_for(checks: list[Check], target: str) -> list[str]:
     missing = []
     for name in names:
         present = [check for check in checks if check.name == name]
-        if name in VERIFIED_NEEDS or name in HERMETIC_NEEDS:
+        if name in VERIFIED_NEEDS or name in HERMETIC_NEEDS or name == "few-shot":
             if not _ok(checks, name):
                 missing.append(name)
         elif any(check.status != OK for check in present):
@@ -199,6 +202,7 @@ def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
 
     task = _task(spec, spec_path, add)
     _dataset(spec, spec_path, add, task)
+    _fewshot(spec, spec_path, add, task)
     _licence(spec, add)
     reachable = _engine(spec, add)
     configuration = None
@@ -369,6 +373,65 @@ def commercial_use(licence: str | None) -> bool | None:
     if not licence or licence.strip().lower() in ("unknown", "other", "none"):
         return None
     return not _NON_COMMERCIAL.search(licence)
+
+
+def _fewshot(spec, spec_path, add, task) -> None:
+    """The worked examples before each question: the file pinned by hash,
+    and none of them among the questions asked."""
+    count = spec["prompt"].get("fewshot", 0)
+    if not count or task is None:
+        return
+    from hermeval import runner
+
+    try:
+        shots = runner.load_fewshot(spec, spec_path, task)
+    except (OSError, ValueError, KeyError) as error:
+        add(
+            "few-shot",
+            BLOCKED,
+            str(error),
+            "Correct [prompt] fewshot or local.fewshot_path.",
+        )
+        return
+    path = (Path(spec_path).parent / spec["local"]["fewshot_path"]).resolve()
+    observed = sha256_file(path)
+    declared = spec["prompt"].get("fewshot_sha256")
+    if not declared:
+        add(
+            "few-shot",
+            WARNING,
+            f"{_count(count, 'example')} from {spec['local']['fewshot_path']}; not pinned",
+            f'Add to [prompt]: fewshot_sha256 = "{observed}"',
+            [("prompt", "fewshot_sha256", observed)],
+        )
+    elif declared != observed:
+        add(
+            "few-shot",
+            BLOCKED,
+            f"the examples file hashes to {observed}, the spec declares {declared}",
+            "Restore the examples file, or if the change is intended, set "
+            f'[prompt] fewshot_sha256 = "{observed}"',
+        )
+        return
+    else:
+        add(
+            "few-shot", OK, f"{_count(count, 'example')}, as declared", basis="verified"
+        )
+    try:
+        dataset = (Path(spec_path).parent / spec["local"]["dataset_path"]).resolve()
+        items = runner.load_items(dataset, spec["dataset"].get("items"))
+        asked = {task.question(item) for item in items}
+    except (OSError, ValueError, KeyError):
+        return
+    overlap = sum(question in asked for question, _ in shots)
+    if overlap:
+        add(
+            "few-shot",
+            WARNING,
+            f"{_count(overlap, 'example')} also among the questions asked: the "
+            "model sees their answers",
+            "Take the examples from another split (for GSM8K, the train split).",
+        )
 
 
 def _licence(spec, add) -> None:

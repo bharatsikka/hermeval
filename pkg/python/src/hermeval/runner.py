@@ -52,20 +52,62 @@ def load_items(path: Path, limit: int | None) -> list[dict[str, Any]]:
     return items[:limit] if limit else items
 
 
+def load_fewshot(spec: dict[str, Any], spec_path: Path, task) -> list[tuple[str, str]]:
+    """The worked examples put before every question: the first
+    `prompt.fewshot` items of `local.fewshot_path`, each as its question and
+    its whole reference answer (for GSM8K, the worked solution). The same
+    examples, in the same order, for every question. Empty without
+    `prompt.fewshot`."""
+    count = spec["prompt"].get("fewshot", 0)
+    if not count:
+        return []
+    if task.harness:
+        raise ValueError(
+            "prompt.fewshot is for tasks defined in [scoring]; a harness task "
+            "runs zero-shot (task.num_fewshot = 0)"
+        )
+    if task.multiple_choice:
+        raise ValueError(
+            "prompt.fewshot supports tasks where the model writes an answer, "
+            "not multiple choice"
+        )
+    path = spec["local"].get("fewshot_path")
+    if not path:
+        raise ValueError("prompt.fewshot needs local.fewshot_path, the examples file")
+    examples = load_items((Path(spec_path).parent / path).resolve(), None)
+    if len(examples) < count:
+        raise ValueError(
+            f"local.fewshot_path has {len(examples)} examples; prompt.fewshot "
+            f"asks for {count}"
+        )
+    return [
+        (task.question(example), str(task.reference(example)))
+        for example in examples[:count]
+    ]
+
+
 def render_messages(
     prompt: dict[str, Any],
     question: str,
     choices: list[str] | None = None,
     labels: list[str] | None = None,
+    shots: list[tuple[str, str]] | None = None,
 ) -> list[dict[str, str]]:
     """The chat messages for one item. `{question}` in the template is
     replaced by the question and, for multiple choice, `{choices}` by the
     choices, one per line after their labels (`A. ...`). Without a template
-    the question is sent as it is."""
+    the question is sent as it is. Each worked example in `shots` comes
+    first, as a question in the same template and its answer."""
     messages = []
     if prompt.get("system"):
         messages.append({"role": "system", "content": prompt["system"]})
-    content = prompt.get("template", "{question}").replace("{question}", question)
+    template_text = prompt.get("template", "{question}")
+    for example, answer in shots or []:
+        messages.append(
+            {"role": "user", "content": template_text.replace("{question}", example)}
+        )
+        messages.append({"role": "assistant", "content": answer})
+    content = template_text.replace("{question}", question)
     if choices is not None:
         content = content.replace(
             "{choices}",
@@ -195,6 +237,21 @@ def seeds_of(spec: dict[str, Any]) -> list[int | None]:
     return [spec["settings"].get("seed")]
 
 
+def request_order(spec: dict[str, Any], count: int) -> list[int]:
+    """The order the questions are asked in, by their position in the
+    dataset: the file's order, or shuffled with `determinism.order_seed`.
+    Every pass uses the same order. What an engine reuses between requests
+    (a prefix cache) depends on what came before, so the order is an input,
+    recorded in the manifest."""
+    import random
+
+    determinism = spec.get("determinism", {})
+    order = list(range(count))
+    if determinism.get("order", "file") == "shuffled":
+        random.Random(determinism.get("order_seed", 0)).shuffle(order)
+    return order
+
+
 def prepare(spec_path: str | Path, checked: dict | None = None) -> dict[str, Any]:
     """Load the spec, check the declared hashes and build the manifest.
 
@@ -281,9 +338,10 @@ def render_all(
             f'prompt.render is "{mode}"; it must be "engine", "hermeval" or "plain"'
         )
     engine = spec["engine"]["name"]
+    shots = load_fewshot(spec, spec_path, task)
     messages = [
         render_messages(
-            spec["prompt"], task.question(item), task.choices(item), task.labels
+            spec["prompt"], task.question(item), task.choices(item), task.labels, shots
         )
         for item in items
     ]
@@ -294,7 +352,17 @@ def render_all(
         )
     model = spec["model"].get("served_name", spec["model"]["name"])
     if mode == "plain":
-        texts = [m[-1]["content"] for m in messages]
+        # Without a chat template, the examples are written out in turn,
+        # each followed by its answer, separated by blank lines.
+        texts = [
+            "\n\n".join(
+                f"{m['content']} {n['content']}"
+                for m, n in zip(ms[:-1:2], ms[1:-1:2], strict=True)
+            )
+            + ("\n\n" if len(ms) > 1 else "")
+            + ms[-1]["content"]
+            for ms in ([m for m in one if m["role"] != "system"] for one in messages)
+        ]
         return _text_requests(spec, task, endpoint, engine, model, texts, None)
     if mode == "engine":
         bodies = [request_body(spec, m) for m in messages]
@@ -302,7 +370,10 @@ def render_all(
         return {"route": "chat", "bodies": bodies, "prompts": prompts, "template": None}
     found = template.find(spec, spec_path)
     texts = [template.render(found, m) for m in messages]
-    used = {"source": found["source"], "sha256": found["sha256"]}
+    used = {
+        "source": manifest.portable_source(found["source"], Path(spec_path).parent),
+        "sha256": found["sha256"],
+    }
     return _text_requests(spec, task, endpoint, engine, model, texts, used)
 
 
@@ -482,6 +553,19 @@ def run(
     if cold_start and concurrency != 1:
         raise ValueError("cold_start needs batching.concurrency = 1")
 
+    order = request_order(spec, len(items))
+    prepared["manifest"]["order"] = {
+        "mode": determinism.get("order", "file"),
+        "seed": determinism.get("order_seed", 0)
+        if determinism.get("order") == "shuffled"
+        else None,
+        # The hash of the positions in the order asked, and how many were
+        # in flight at once: together, what each request could follow.
+        "sha256": sha256_text(",".join(map(str, order))),
+        "concurrency": concurrency,
+    }
+    position = {item: index for index, item in enumerate(order)}
+
     name = spec.get("run", {}).get("name", "run")
     directory = Path(out) / f"{name}-{spec_hash(spec)[:12]}"
     manifest_path = directory / "manifest.json"
@@ -638,7 +722,10 @@ def run(
     ):
         for seed in seeds:
             for repeat in range(repeats):
-                todo = [i for i in range(len(items)) if (seed, repeat, i) not in done]
+                todo = sorted(
+                    (i for i in range(len(items)) if (seed, repeat, i) not in done),
+                    key=position.__getitem__,
+                )
                 # Each answer is stored as soon as it arrives, so with several
                 # requests in flight the file's order is the order of arrival.
                 futures = [pool.submit(ask, seed, repeat, i) for i in todo]
@@ -654,5 +741,17 @@ def run(
     from hermeval import metrics
 
     summary = metrics.summarise(directory)
+    # vLLM counts the prompt tokens its prefix cache was asked for and found
+    # since it started: with the counts at the start (in the manifest), how
+    # much of this run's prompts came from the cache.
+    if engine == "vllm":
+        try:
+            reported = engines.configuration(endpoint, engine).get("reported") or {}
+            summary["prefix_cache_at_end"] = {
+                key: reported.get(key)
+                for key in ("prefix_cache_queries", "prefix_cache_hits")
+            }
+        except (OSError, ValueError):
+            summary["prefix_cache_at_end"] = None
     (directory / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     return directory
