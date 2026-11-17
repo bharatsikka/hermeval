@@ -133,6 +133,18 @@ task instead of `[scoring]`; see [Tasks](#tasks). Needs `local.task_path`.
 |---|---|---|
 | `concurrency` | whole number, at least 1 | requests in flight at once; above 1, an answer can depend on what else is in the batch |
 
+**`[hardware]`** (optional): the hardware the run must have. It is compared
+with the machine, and a different machine stops the run. Part of the
+spec's hash; needed for *hermetic*. `hermeval check` offers the values it
+sees.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `gpu` | text | part of every GPU's name as `nvidia-smi` gives it (`"RTX 4090"`) |
+| `gpu_count` | whole number, 0 or more | how many GPUs; 0 for a machine without an NVIDIA GPU |
+| `driver` | text | the NVIDIA driver version, exactly |
+| `cpu` | text | part of the processor's name |
+
 ### The dataset
 
 A JSON Lines file: one JSON object per line, each with a question and its
@@ -160,37 +172,68 @@ fields, so the task's templates read it as the harness does. See
 
 ### Hermetic
 
-A run is *hermetic* when the dataset and the weights are pinned by hash,
-the engine reported loading the file with those weights (see
-[Weights](#the-gguf-weights-hash)), and nothing in the checklist blocks the
-run. This is the only meaning of *hermetic* in hermeval, here, in the
-README, in `hermeval guide` and in the UI. It says these inputs are known
-and checked; it does not say the answers repeat. The checklist's
-repeatability items, and repeats in the report, say that.
+hermeval grades a run in four levels, borrowing the build-system idea of
+hermeticity: a hermetic build has every input declared and pinned, and
+cannot be changed by anything undeclared on the machine. An evaluation
+gets closer to that one level at a time. `hermeval check` ends with the
+level a run would reach and what it needs for the next one; the UI's
+status box says the same; every manifest records `level`.
 
-It is narrower than the word suggests. The rendered prompt may be left
-unpinned (it is then listed as open). The hardware, the engine's build,
-and settings the engine does not report (vLLM's batch-invariant mode, the
-compute precision, attention kernels) are recorded or declared but not
-checked; the README's table [What is verified and what is only
-declared](../README.md#what-is-verified-and-what-is-only-declared) lists
-each input. Weights are verified by hashing the file the engine names, on
-the machine hermeval runs on: what the engine does to them while loading
-(converting the precision, quantising) is not seen.
-`hermeval check` and the end of a run list what is still open beside the
-verdict, and every manifest records it under `checklist`.
+| Level | Needs |
+|---|---|
+| **declared** | the spec is complete and nothing in the checklist blocks the run |
+| **verified** | also: the dataset, the weights the engine reports it loaded, and the prompt as rendered (`prompt.text_sha256` or `prompt.tokens_sha256`) are pinned by hash and match |
+| **hermetic** | also: the hardware is pinned (`[hardware]`) and matches; the engine's build is identified (it runs from the Nix store, or from the environment installed from hermeval's lock file); hermeval's own environment is pinned (its Nix shell); nothing in the settings makes answers unrepeatable; a deterministic mode needed for batching is seen running, not only declared in `engine.flags`; and, once the run is finished, its repeats gave identical answers |
+| **reproduced** | awarded by `hermeval report`: two hermetic runs of the same spec, on different machines, gave byte-identical answers in every pass |
 
-Hermetic depends on the hashes alone. The checklist also compares what the
-spec declares about the engine with what the engine reports, where it
-reports it (see [Engine configuration](#engine-configuration)): a context
-smaller than `settings.context_length` stops the run, and an option in
-`engine.flags` that the engine contradicts is a warning. These do not change
-the verdict, because `engine.flags` is a record, not a pin: options an
-engine does not report are taken as written. Among the repeatability items,
-vLLM's prefix cache (on unless vLLM is started with
-`--no-enable-prefix-caching`) is a warning like llama.cpp's `cache_prompt`;
-in one 1.5B run on vLLM 0.33, 17% of prompt tokens came from that cache, and
-answers changed between repeats.
+A finished run's level is in `summary.json` (`level`, and `level_reason`
+when it is lower than its checklist's: no seed was repeated, or the
+answers changed between repeats). The manifest's `hermetic` is true when
+the level is *hermetic*.
+
+**Before 0.4.0**, *hermetic* meant what is now nearly *verified*: the
+dataset and weights pinned and the weights verified, without the prompt.
+Manifests from those versions have no `level`; the report shows them as
+"inputs verified (0.3)" or "– (0.3)".
+
+**Verified and declared.** Some inputs can be checked against what the
+engine, its process or a file reports; others only against the spec. Each
+item the checklist finds ok says which (`basis`: `verified` or
+`declared`), and the checklist's last lines list what is only declared. A
+deterministic mode that is only declared keeps a run below *hermetic*:
+
+| Input | Verified from | Otherwise |
+|---|---|---|
+| SGLang's deterministic mode | `enable_deterministic_inference` in `/server_info` | `engine.flags` |
+| vLLM's batch-invariant mode | `VLLM_BATCH_INVARIANT=1` in the engine process's environment (Linux, the same user, the engine on this machine) | `engine.flags` |
+| The weights' precision | the model file (GGUF tensor types, safetensors dtypes), when `local.model_path` is given | – |
+| The compute precision | SGLang's `dtype` in `/server_info` | `--dtype` in `engine.flags` (vLLM) |
+| Attention kernels, CUDA graphs | SGLang's `/server_info`; `VLLM_ATTENTION_BACKEND` in vLLM's process environment | not recorded |
+| The engine's build | the executable of the process listening on the endpoint's port (found with `lsof`): a Nix store path, or the `.venv` beside `engines/<engine>/uv.lock` | not pinned |
+| The hardware | `[hardware]` against `nvidia-smi` and the processor's name | recorded in the manifest only |
+
+Only a short list of environment variables is read from the engine's
+process (those that change how it computes: `VLLM_BATCH_INVARIANT`,
+`VLLM_ATTENTION_BACKEND`, `CUDA_VISIBLE_DEVICES` and a few others), never
+the rest of its environment, which can hold keys.
+
+What no level covers: what the engine does to the weights while loading
+(converting the precision, quantising), which is not seen; an engine on
+another machine, whose process and files cannot be read; and whether the
+score is right. Weights are verified by hashing the file the engine names,
+on the machine hermeval runs on. The README's table [What is verified and
+what is only declared](../README.md#what-is-verified-and-what-is-only-declared)
+lists each input.
+
+The checklist also compares what the spec declares about the engine with
+what the engine reports, where it reports it (see [Engine
+configuration](#engine-configuration)): a context smaller than
+`settings.context_length` stops the run, and an option in `engine.flags`
+that the engine contradicts is a warning, which keeps the run below
+*hermetic*. Among the repeatability items, vLLM's prefix cache (on unless
+vLLM is started with `--no-enable-prefix-caching`) is a warning like
+llama.cpp's `cache_prompt`; in one 1.5B run on vLLM 0.33, 17% of prompt
+tokens came from that cache, and answers changed between repeats.
 
 Every answer in a run comes from the hermeval revision and environment its
 manifest records: a stopped run continues only with those (see
@@ -212,8 +255,9 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 | Field | Meaning |
 |---|---|
 | `spec`, `spec_hash` | the spec as run, and its hash; two runs with the same hash declared the same inputs |
-| `hermetic`, `unpinned` | whether the dataset and weights were pinned and the weights verified; what was left unpinned |
-| `checklist` | what `hermeval check` left open when the run started (its warnings), and its verdict |
+| `level`, `hermetic` | the level the checklist reached when the run started (see [Hermetic](#hermetic)), and whether that is *hermetic*; `summary.json` gives the level the finished run keeps. Before 0.4.0, `hermetic` meant the dataset and weights were verified |
+| `unpinned` | what was left without a content hash |
+| `checklist` | what `hermeval check` left open when the run started (its warnings), its level, and the items only declared (`declared`) |
 | `model` | the hashes of the weights the engine loaded (`served`; for GGUF both `weights_sha256` and `weights_sha256_legacy`), whether they match the spec (`verified`), and which hash matched (`matched`: `weights_sha256`, `weights_sha256_legacy` or `sha256`) |
 | `dataset` | the dataset file's hash |
 | `prompts` | who applied the chat template (`render`), the template's source and hash, and the hashes and number of tokens of all rendered prompts |
@@ -225,7 +269,10 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 | `engine_configuration` | how the engine says it was started, where it can say: `context_length`, `prefix_caching` (true, false, or null when the engine does not say), and `reported`, what it reported as it reported it (see [Engine configuration](#engine-configuration)) |
 | `engine_lock` | for vLLM and SGLang, the lock file they were installed from, with its hash |
 | `hosted` | for a hosted service: the provider and router declared, and the date of the evaluation |
-| `host` | operating system, processor, Python version |
+| `host` | operating system, processor, Python version, the machine's memory (`memory_mib`), and the filesystem the model is read from (`model_storage`: its type, device and, on Linux, whether the disk spins) |
+| `machine` | a hash of the host name and the machine's id, which tells two machines apart without naming either (for *reproduced*) |
+| `engine_process` | the engine's process on this machine, where found: its `executable`, whether it is in the Nix store, the Python module it runs, and the values of the few environment variables that change answers |
+| `weights_precision` | the weights' number formats and their shares, read from `local.model_path` |
 | `gpus`, `gpu_count`, `cuda` | each GPU's name, driver and memory; how many; the CUDA version |
 | `gpu_memory_used_mib` | memory in use on each GPU when the run started (and, in `summary.json`, when it ended) |
 | `repository`, `environment` | the commit and `flake.lock` hash of the repository the spec is in, and `dirty`: whether tracked files differ from that commit (untracked files, such as a run's own results, do not count); the commit of hermeval's Nix environment |

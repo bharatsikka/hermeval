@@ -193,16 +193,25 @@ ok       weights: the engine loaded the declared weights
 warning  prompt: 20 prompts render to 1867 tokens; not pinned
          -> Add to [prompt]: tokens_sha256 = "6970bd67..."
 ok       repeatability: the settings ask for repeatable answers
+ok       engine build: the engine runs from the Nix store (/nix/store/...)
+warning  hardware: not pinned (this machine: no NVIDIA GPU; ...)
+         -> Add to [hardware]: gpu_count = 0, cpu = "..."
 
-hermetic: yes (1 open: prompt)
+level: declared (for verified: prompt)
 ```
 
-*Hermetic*, in this version, means one thing only: the dataset and the
-weights are pinned by hash, the engine reported loading those weights, and
-nothing in the checklist blocks the run. It does not cover the hardware,
-the engine's build, or settings the engine does not report, and it does not
-say the answers repeat: the repeatability items and the report's repeats
-say that ([more](docs/outputs.md#hermetic)).
+The last line is the run's **level**, and what it needs for the next one:
+
+| Level | Means |
+|---|---|
+| declared | the spec is complete and nothing blocks the run |
+| verified | the dataset, the weights the engine reports it loaded, and the rendered prompt are pinned by hash and match |
+| hermetic | also the hardware is pinned, the engine's build identified, hermeval's environment pinned, the settings ask for repeatable answers, a deterministic mode needed for batching is seen running, and the run's repeats gave identical answers |
+| reproduced | `hermeval report` found the same spec, run hermetically on another machine, with byte-identical answers |
+
+An item the checklist accepts on the spec's word, because the engine does
+not report it, is marked *declared, not verified*. No level says the score
+is right ([more](docs/outputs.md#hermetic)).
 
 ## Command-line interface
 
@@ -287,6 +296,9 @@ cold_start = false             # Ollama: unload the model before each request
 
 [batching]                     # optional
 concurrency = 1                # requests in flight at once
+
+[hardware]                     # optional: needed for the hermetic level
+gpu_count = 0                  # or gpu = "RTX 4090" and gpu_count = 1
 ```
 
 **Other kinds of task.** Multiple choice where the model writes a letter,
@@ -352,7 +364,8 @@ vLLM and SGLang need such a machine too: from a clone, in that shell,
 run inside `nix develop .#sglang`, which adds NVIDIA's compiler for the
 kernels SGLang compiles when it starts). Hosted services take `engine.provider` and `local.api_key_env`
 (the name of the environment variable holding the key, which is never
-written to disk); their runs are never marked hermetic.
+written to disk); their runs never reach *verified*, since the weights
+behind a hosted model cannot be seen.
 
 ## Outputs
 
@@ -361,7 +374,7 @@ spec hash:
 
 | File | Contents |
 |---|---|
-| `manifest.json` | the spec and its hash; observed hashes; what the engine reports about itself (version, default settings, chat template); hardware; environment commit |
+| `manifest.json` | the spec and its hash; the level; observed hashes; what the engine reports about itself (version, default settings, chat template, how it was started) and what its process shows; hardware, memory and storage; environment commit |
 | `responses.jsonl` | one line per answer: the request, the full reply with token probabilities, the extracted value and verdict, token counts, timing, who answered |
 | `summary.json` | scores, pass@k, lengths, timing, written when the run completes |
 
@@ -413,13 +426,17 @@ to compare with. *Not covered* means neither.
 | Chat template | verified | read from the model file and hashed; `prompt.chat_template_sha256` |
 | Rendered prompt | verified | as tokens where the engine reports them (llama.cpp, vLLM); as finished text with `render = "hermeval"` on every engine; prompt token counts compared between runs |
 | Engine version | verified | against the version the engine reports about itself |
-| Engine build | recorded | the Nix commit of hermeval's shell (llama.cpp, Ollama from it), the uv lock file and its hash (vLLM, SGLang); the running binary is not checked |
+| Engine build | verified when the engine runs on this machine | the executable of the process on the endpoint's port: a Nix store path (llama.cpp, Ollama), or the environment installed from hermeval's uv lock file (vLLM, SGLang) |
 | Sampling settings | sent | sent with every request, so the engine cannot use its own |
 | Engine defaults | recorded | what the engine would apply; Ollama's repetition penalty is checked |
 | Context length, slots, prefix cache | verified where reported | llama.cpp `/props`, vLLM `/v1/models` and `/metrics`, SGLang `/server_info` |
-| vLLM's batch-invariant mode, SGLang's deterministic mode | declared | looked for in `engine.flags` (vLLM's is an environment variable no endpoint reports) |
-| Compute precision, attention kernels, CUDA graphs | not covered (SGLang: verified when declared) | SGLang reports its options and they are compared with `engine.flags`; the other engines do not report them |
-| Hardware: GPU, driver, CUDA | recorded | in the manifest; not part of the spec hash, not compared |
+| SGLang's deterministic mode | verified | `enable_deterministic_inference` in its `/server_info` |
+| vLLM's batch-invariant mode | verified on Linux, else declared | `VLLM_BATCH_INVARIANT` in the engine process's environment when hermeval can read it (same machine and user); otherwise `engine.flags` |
+| Weights' precision | verified | read from the model file (`local.model_path`): GGUF tensor types, safetensors dtypes |
+| Compute precision | verified for SGLang, else declared | SGLang's `dtype`; vLLM's `--dtype` in `engine.flags`; llama.cpp and Ollama compute in the weights' types |
+| Attention kernels, CUDA graphs | verified where reported, else not covered | SGLang's `/server_info`; `VLLM_ATTENTION_BACKEND` in vLLM's process environment |
+| Hardware: GPU, driver, processor | verified with `[hardware]`, else recorded | `[hardware]` against `nvidia-smi` and the processor's name; a different machine stops the run |
+| Memory, the model's storage | recorded | they change timing (an Ollama reload took 17.2 s on one machine and 3.0 s on another), not answers |
 | Order of the questions, questions in flight | declared | file order and `batching.concurrency` |
 | hermeval and its environment | recorded | version, commit, Nix environment, repository state |
 
