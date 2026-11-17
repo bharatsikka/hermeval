@@ -245,7 +245,10 @@ def test_a_run_can_be_stopped_and_continued(engine, write_spec, tmp_path):
         if stored == 2:
             cancel.set()
 
-    engine.answer = lambda question, count: "5"
+    import time
+
+    # Slow enough that the stop comes before the last question is sent.
+    engine.answer = lambda question, count: time.sleep(0.2) or "5"
     spec = write_spec()
     with pytest.raises(Stopped):
         run(

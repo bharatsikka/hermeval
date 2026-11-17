@@ -75,7 +75,7 @@ def rendered_prompt(endpoint: str, engine: str, body: dict) -> dict[str, Any] | 
             f"{base}/tokenize",
             {"content": text, "add_special": True, "parse_special": True},
         )["tokens"]
-    elif engine == "vllm":
+    elif engine in ("vllm", "transformers"):
         text = None
         tokens = call(
             f"{base}/tokenize",
@@ -234,7 +234,7 @@ def text_prompt(endpoint: str, engine: str, model: str, text: str) -> dict[str, 
             f"{base}/tokenize",
             {"content": text, "add_special": True, "parse_special": True},
         )["tokens"]
-    elif engine == "vllm":
+    elif engine in ("vllm", "transformers"):
         tokens = call(f"{base}/tokenize", {"model": model, "prompt": text})["tokens"]
     if tokens is not None:
         found["token_count"] = len(tokens)
@@ -284,7 +284,7 @@ def observed(endpoint: str, engine: str, served_name: str) -> dict[str, Any]:
                 if len(parts := line.split(None, 1)) == 2
             }
             found["chat_template"] = shown.get("template")
-        elif engine == "vllm":
+        elif engine in ("vllm", "transformers"):
             found["version"] = call(f"{base}/version").get("version")
     except (OSError, ValueError, KeyError) as error:
         found["error"] = str(error)
@@ -382,6 +382,21 @@ def configuration(endpoint: str, engine: str) -> dict[str, Any]:
         except (OSError, ValueError) as error:
             errors.append(f"/metrics: {error}")
         found["reported"] = reported or None
+    elif engine == "transformers":
+        # hermeval's reference server says how it runs: precision, device,
+        # library versions; one request at a time, nothing reused.
+        found["source"] = "hermeval reference-server /reference/info"
+        try:
+            info = call(f"{base}/reference/info")
+            found["reported"] = {
+                key: value
+                for key, value in info.items()
+                if not isinstance(value, list | dict)
+            }
+            found["context_length"] = info.get("context_length")
+            found["prefix_caching"] = bool(info.get("prefix_caching"))
+        except (OSError, ValueError, AttributeError) as error:
+            errors.append(f"/reference/info: {error}")
     elif engine == "sglang":
         found["source"] = "sglang /server_info"
         try:
@@ -476,7 +491,7 @@ def _prompt_logprobs(
     """Log-probabilities of every token of a prompt given as token ids:
     (request, reply, one {id, token, logprob, greedy} per token; the first
     token has no log-probability)."""
-    if engine == "vllm":
+    if engine in ("vllm", "transformers"):
         # echo with max_tokens 0: the prompt's own tokens, nothing generated.
         body = {
             "model": model,

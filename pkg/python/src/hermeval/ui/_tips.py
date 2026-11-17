@@ -189,6 +189,9 @@ COLUMNS = {
     "Mean over passes": "The score averaged over every pass.",
     "Verdicts differ in any run": "Questions whose verdict is not the same in every "
     "run. Grows with the number of runs.",
+    "Variance between runs": "Of the verdicts' variation on each question, the share "
+    "that comes from differences between the runs rather than from each run's own "
+    "repeats.",
     "Verdicts differ, per pair": "For each pair of runs, the share of verdicts that "
     "differ, averaged.",
     "Throughput (tokens/s)": "Answer tokens per second of wall-clock time, counting "

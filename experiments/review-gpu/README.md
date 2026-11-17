@@ -1,0 +1,202 @@
+# The experiments the review asked for: plan and costs
+
+A review of hermeval against the literature found that the first GPU runs
+([GPU results](../feasibility/GPU-RESULTS.md)) could not support general
+claims. Every engine comparison also changed the number format. There was
+no reference engine. Only one model family, whose template has no start
+token, was tested. Batch invariance and request order were never varied.
+Only one GPU architecture was used.
+
+This page plans the runs that answer those points. It states what each run
+should show **before** it is made, and what it costs. Nothing has been run
+or rented: the owner approves the spending separately.
+
+The specs are in [specs/](specs/), one folder per experiment, written by
+[make-specs.py](make-specs.py). Hashes left empty are filled in on the
+machine, as for the first runs.
+
+## What is asked
+
+| | Question | Review point | Where |
+|---|---|---|---|
+| E1 | Is the 15–21% of verdicts that differ between llama.cpp and vLLM/SGLang the engine, or bf16 against fp16? | W1 | RTX 4090 |
+| E2 | Which engine is closest to plain transformers in fp32, the reference of references 1 and 3? | W2 | RTX 4090 (1.5B), A100 (7B) |
+| E3 | Do the findings hold for a model whose template has a start token (Llama 3.1 8B), and for a reasoning model with long answers (DeepSeek-R1-Distill-Qwen-7B)? Does *unexplained prompt tokens* catch a doubled start token? | W3 | RTX 4090 |
+| E4 | Are the deterministic modes batch-invariant: the same answers at 1, 8 and 32 requests in flight? | W5, C11 | RTX 4090 |
+| E5 | Does the order of the questions change the answers when work is reused, and only then? | W6, C10 | RTX 4090 |
+| E6 | Do the setups give the same answers on another GPU architecture (Ampere instead of Ada)? | §5.5, W3 | A100 SXM 80 GB |
+| E7 | Does hermeval catch realistic misconfigurations that other frameworks run through? | §7 (workshop) | CPU, then RTX 4090 for the GPU-only cases |
+| E8 | How large are engine effects next to prompt-format effects? | §5.10 | CPU |
+| E9 | Does hermeval's multiple choice by probability agree with lm-evaluation-harness question by question? | §5.7 | RTX 4090 |
+
+## Hypotheses and decision rules
+
+These are written down before any run. They follow the review's statistics:
+paired intervals, the detectable difference, and an equivalence test with a
+5-point margin. With 500 questions and about 20% of verdicts differing, a
+paired test detects about 6 points, so a tighter margin could not be met.
+Benjamini-Hochberg corrections are made within each experiment.
+
+- **E1.** If precision explains most of the difference between engines:
+  - vLLM fp16 (`p1`) and SGLang fp16 (`p2`) against llama.cpp fp16 (`p0`)
+    differ on at most half as many verdicts as vLLM bf16 (`p4`) does, at
+    1.5B;
+  - and llama.cpp bf16 (`p3`) against `p0` differs about as much as `p4`
+    does.
+
+  Otherwise the engine matters beyond precision. Each comparison is read
+  against the runs' own variation between repeats (*within-run verdict
+  changes*), which should be 0 for these settings.
+- **E2.** Every engine in fp16 or bf16 is equivalent in score to the fp32
+  reference within ±5 points. The verdicts that differ are reported, not
+  tested, since no threshold for them is established. If an engine is not
+  equivalent, its difference is a finding about that engine.
+- **E3, start token.** For Llama 3.1, which writes `<|begin_of_text|>` in
+  its own template, an engine that adds its own start token shows one
+  unexplained prompt token per question, and hermeval reports it.
+  Reference 1 found Ollama does this even in raw mode, so Ollama is
+  expected to (`l2`). llama.cpp may as well, depending on how it tokenizes
+  finished text. Either outcome is recorded.
+- **E3, reasoning model.** Ollama's default repetition penalty (`d3`)
+  lowers DeepSeek-R1-Distill-Qwen-7B's GSM8K score by 5 points or more
+  against the penalty set to 1.0 (`d2`), significant after correction.
+  Reference 1 measured 11.7 points; 300 questions detect about 9.
+- **E4.** If the modes are batch-invariant, each engine's answers are
+  byte-identical at 1, 8 and 32 in flight. Any difference means the mode
+  gives run-to-run determinism but not batch invariance, on this GPU and
+  version.
+- **E5.**
+  - With reuse on (vLLM's prefix cache, llama.cpp's prompt cache), a
+    shuffled order changes the first pass's answers on more than 1% of
+    questions against the file order.
+  - With reuse off, it changes none.
+  - Each shuffled order repeats itself exactly.
+- **E6.**
+  - llama.cpp and the reference engine are expected to give different
+    answers on the A100 than on the RTX 4090 (other kernels, other
+    rounding).
+  - The rate is reported, and the scores are tested for equivalence within
+    ±5 points.
+  - The deterministic modes repeat themselves on the A100 too.
+  - *Reproduced* is not expected across architectures. Each spec pins its
+    hardware, so a run on the other architecture is a different spec by
+    design.
+- **E7.** hermeval stops or warns on every injected misconfiguration that
+  an engine exposes. The other frameworks are expected to run through
+  them, since they record their own setup but do not query the engine.
+  This is checked by running them, not assumed. What is reported: the
+  detection matrix (misconfiguration × tool), and for each the score
+  change it caused.
+- **E8.** Four prompt formats (system message or none; "step by step" or
+  not) on one engine against the four engines on one format. Verdict
+  disagreement and score range are reported side by side. There is no
+  hypothesis about which is larger.
+- **E9.** On ARC-Easy, hermeval and lm-evaluation-harness against the same
+  vLLM server pick the same choice on at least 99% of questions. A lower
+  rate is a finding to explain (see [parity](../../docs/parity.md)).
+
+## The runs
+
+| Experiment | Specs | Machine | Hours (estimate) |
+|---|---|---|---|
+| E1 precision, 1.5B and 7B | 10: `p0`–`p4` at each size, 3 repeats | RTX 4090 | 6 |
+| E2 reference, 1.5B | 3: fp32 (2 repeats), bf16, fp16 | RTX 4090 | 4 |
+| E2 reference, 7B fp32 | 1 (2 repeats) | A100 | 3 |
+| E3 Llama 3.1 8B | 4 (llama.cpp ×3, Ollama, vLLM ×3, reference bf16) | RTX 4090 | 3 |
+| E3 DeepSeek-R1-Distill-Qwen-7B | 4 (300 questions, up to 8,192 tokens) | RTX 4090 | 6 |
+| E4 batch invariance | 6: two modes × 3 concurrencies, 2 repeats | RTX 4090 | 4 |
+| E5 order | 6 | RTX 4090 | 3 |
+| E6 architecture | 7, 1.5B | A100 | 4 |
+| E7 errors caught, GPU cases | vLLM prefix cache, a doubled start token | RTX 4090 | 0.5 |
+| E9 parity | ARC-Easy through hermeval and the harness | RTX 4090 | 1 |
+| Setup | Nix, engines, downloads, conversions, on each machine | both | 3 + 2 |
+
+The estimates come from the first runs' timings (`reports/`): about 1.7
+seconds per answer for llama.cpp at 1.5B, 4.8 for vLLM one at a time, 21
+for Ollama reloaded before each question. Two figures are assumptions, not
+measurements: transformers at about a third of vLLM's single-stream speed,
+and about 1,000 tokens per answer for the reasoning model.
+
+E7's CPU cases and E8 run on a laptop with Qwen2.5-0.5B, as the first CPU
+runs did.
+
+## Cost
+
+Runpod's prices, read on 17 November 2026 (on-demand, per GPU-hour):
+
+| GPU | Community | Secure | Stock then |
+|---|---|---|---|
+| RTX 4090 (24 GB, Ada) | $0.34 | $0.89 | none in either cloud at that moment |
+| A100 SXM (80 GB, Ampere) | $1.39 | $2.19 | low, secure cloud |
+| L40S (48 GB, Ada) | $0.79 | $1.09 | low, secure cloud |
+| H100 SXM (80 GB, Hopper) | $2.69 | $4.39 | low, secure cloud |
+
+| Machine | Hours | Secure | Community |
+|---|---|---|---|
+| RTX 4090 | about 30.5 | $27 | $10 |
+| A100 SXM | about 9 | $20 | $13 |
+| **Total** | | **about $47** | **about $23** |
+
+A margin of a third for engines that will not start, as in the first runs,
+brings the secure total to **about $62**. The first runs cost $39, and the
+reproduction $3.87.
+
+Notes on the choice of machines:
+- The A100 is the second architecture because it is Ampere, the
+  architecture furthest from the RTX 4090's Ada with stock at hand, and it
+  holds the 7B model in fp32.
+- An H100 (Hopper, where SGLang tested its deterministic mode) would cost
+  twice as much per hour. It can replace the A100 if the owner prefers.
+- An L40S is Ada like the RTX 4090, so it would not be a second
+  architecture.
+
+## Before the runs
+
+- **The dataset**: the specs read `data/gsm8k-test.jsonl` in this folder,
+  the same file as the first runs (made by
+  [../feasibility/fetch-dataset.sh](../feasibility/fetch-dataset.sh),
+  pinned by the same hash). Models go in `models/` here.
+- **Llama 3.1 8B is gated.** The owner accepts Meta's Llama 3.1 Community
+  License on Hugging Face before downloading. Its licence is recorded with
+  the results.
+- **DeepSeek-R1-Distill-Qwen-7B** is MIT-licensed.
+- **GGUF files for both are converted on the machine** from the
+  safetensors, with llama.cpp's `convert_hf_to_gguf.py` at build 9190,
+  and their hashes are pinned there. The bf16 GGUF files for E1 are made
+  the same way.
+- **Ollama models** are made with Modelfiles like those in
+  [../feasibility/ollama](../feasibility/ollama): `repeat_penalty 1.0`,
+  and a default-penalty variant for `d3`.
+- **The reference engine** needs `pip install "hermeval[reference]"` in a
+  pinned environment. A lock file for it (`engines/transformers/uv.lock`)
+  is created at the start of the session and committed, so the *engine
+  build* check can identify it.
+- **To verify on the first pod, before any experiment.** The checks added
+  in 0.4.0 that read the engine's process have run only against fakes.
+  With each engine started, `hermeval check` must show:
+  - *engine build* finding the process on the endpoint's port with `lsof`
+    (installed on the pod if missing), and naming its Nix store path
+    (llama.cpp, Ollama) or the `.venv` beside the uv lock (vLLM, SGLang,
+    the reference engine);
+  - *deterministic mode* verified for vLLM from `VLLM_BATCH_INVARIANT=1`
+    in `/proc/<pid>/environ` (engine started by the same user), and for
+    SGLang from `/server_info`;
+  - *precision* read from the model files and, for SGLang and the
+    reference engine, from the engine;
+  - an installation id in the manifest (`machine`), the same for every
+    run on the pod.
+
+  Each is recorded in the results page as worked or not, with the
+  checklist output. If one fails, it is fixed before the runs that depend
+  on it.
+
+## Reporting
+
+As for the first runs:
+- a results page with every comparison's report (`hermeval report` with
+  `--margin 5`);
+- manifests and summaries in git, and answers attached to a release;
+- the hypotheses above marked held, not held, or not testable, with the
+  numbers.
+
+Any change to this plan after a run, and why, goes in that page.

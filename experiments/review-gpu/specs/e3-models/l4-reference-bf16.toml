@@ -1,0 +1,58 @@
+# Written by make-specs.py; change that file, not this one.
+# bf16, since fp32 8B does not fit 24 GB.
+
+[run]
+name = "l4-reference-bf16"
+
+[local]
+endpoint = "http://127.0.0.1:8100/v1"
+dataset_path = "../../data/gsm8k-test.jsonl"
+model_path = "../../models/Llama-3.1-8B-Instruct"
+
+[engine]
+name = "transformers"
+version = "hermeval-reference-0.4.0"
+flags = "hermeval reference-server --dtype bfloat16"
+
+[model]
+name = "Llama-3.1-8B-Instruct"
+served_name = "llama-3.1-8b-instruct"
+format = "safetensors"
+quantisation = "bf16"
+sha256 = ""   # fill in: the model directory's hash, from `check`
+
+[dataset]
+name = "gsm8k"
+split = "test"
+items = 500
+sha256 = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+licence = "MIT"
+
+[prompt]
+system = "Solve the problem step by step. End with the final number alone on the last line."
+template = "{question}"
+render = "hermeval"
+text_sha256 = ""   # fill in from `hermeval check`; the same on every engine
+
+[settings]
+temperature = 0.0
+seed = 0
+top_p = 1.0
+max_tokens = 512
+context_length = 4096
+stream = true
+logprobs = true
+top_logprobs = 5
+
+[scoring]
+method = "last_number"
+
+[determinism]
+repeats = 1
+
+[batching]
+concurrency = 1
+
+[hardware]
+gpu = "RTX 4090"
+gpu_count = 1

@@ -23,6 +23,35 @@ from hermeval import gguf, machine
 from hermeval.spec import sha256_file, sha256_path, spec_hash, unpinned
 
 
+def portable_path(path: str | Path | None, base: str | Path) -> str | None:
+    """A path as a manifest records it: relative to `base` (the spec's
+    folder) when it is inside it, with `~` for the home folder otherwise, so
+    a manifest does not carry the name of the user's home folder."""
+    if path is None:
+        return None
+    text = str(path)
+    if not Path(text).is_absolute():
+        return text
+    resolved, root = Path(text), Path(base).resolve()
+    try:
+        return resolved.relative_to(root).as_posix() or "."
+    except ValueError:
+        pass
+    try:
+        return "~/" + resolved.relative_to(Path.home()).as_posix()
+    except (ValueError, RuntimeError):
+        return text
+
+
+def portable_source(source: str | None, base: str | Path) -> str | None:
+    """A template's source ("gguf /path", "file /path") with its path made
+    portable."""
+    if not source:
+        return source
+    kind, _, path = source.partition(" ")
+    return f"{kind} {portable_path(path, base)}" if path else source
+
+
 def _command(*arguments: str, cwd: Path | None = None) -> str | None:
     """A command's output, or None when it is missing or fails."""
     try:
@@ -81,7 +110,7 @@ def cuda_version() -> str | None:
 def engine_lock(engine: str, start: Path) -> dict[str, Any] | None:
     """The lock file an engine was installed from (`engines/<engine>/uv.lock`
     in this repository or the current directory), with its hash."""
-    names = {"vllm": "vllm", "sglang": "sglang"}
+    names = {"vllm": "vllm", "sglang": "sglang", "transformers": "transformers"}
     if engine not in names:
         return None
     root = _command("git", "rev-parse", "--show-toplevel", cwd=start)
@@ -196,9 +225,19 @@ def served_model(endpoint: str, engine: str, served_name: str) -> dict[str, Any]
       `/v1/models` gives only the served name as `root`).
     - other engines, or a model named only by its hub id: not known, so the
       hashes are None.
+
+    The path the engine names is hashed only when it can only mean one file:
+    the engine runs on this machine (its endpoint is local) and the path is
+    absolute. A relative path is relative to where the engine was started,
+    which hermeval cannot know, so hashing a file of the same name here could
+    verify the wrong model. Then what the engine says about the model it
+    serves (its parameter count, vocabulary, width, trained context) is
+    compared with the file: `mismatch` lists every difference, and the
+    checklist stops the run on any.
     """
     base = endpoint.removesuffix("/v1")
     unknown = {"source": engine, "sha256": None, "weights_sha256": None}
+    shown: dict[str, Any] = {}
     try:
         if engine == "llama.cpp":
             source = "llama.cpp /props"
@@ -210,20 +249,119 @@ def served_model(endpoint: str, engine: str, served_name: str) -> dict[str, Any]
                 r"^FROM (\S*sha256-[0-9a-f]{64})$", shown["modelfile"], re.M
             )
             path = match.group(1) if match else None
-        elif engine == "vllm":
-            source = "vllm /v1/models"
+        elif engine in ("vllm", "transformers"):
+            source = f"{engine} /v1/models"
             path = _get_json(f"{endpoint}/models")["data"][0].get("root")
         elif engine == "sglang":
             source = "sglang /get_model_info"
             path = _get_json(f"{base}/get_model_info").get("model_path")
         else:
             return unknown
-        if path and Path(path).exists():
-            return {"source": source, **_hashes(path)}
-        # A relative path is relative to where the server was started.
-        return {**unknown, "source": source, "error": f"file not found: {path}"}
+        if not path:
+            return {
+                **unknown,
+                "source": source,
+                "error": "the engine did not name what it loaded",
+            }
+        if not Path(path).is_absolute():
+            return {
+                **unknown,
+                "source": source,
+                "path": path,
+                "relative": True,
+                "error": f"the engine reported a relative path ({path}), which is "
+                "relative to where the engine was started, not to hermeval",
+            }
+        if not machine.is_local(endpoint):
+            return {
+                **unknown,
+                "source": source,
+                "path": path,
+                "error": "the engine runs on another machine, so the file it "
+                "names cannot be read here",
+            }
+        if not Path(path).exists():
+            return {
+                **unknown,
+                "source": source,
+                "path": path,
+                "error": f"file not found: {path}",
+            }
+        found = {"source": source, **_hashes(path)}
+        reported = engine_model_facts(endpoint, engine, shown)
+        if reported:
+            in_file = file_model_facts(path)
+            found["engine_reports"] = reported
+            found["file_has"] = in_file
+            found["mismatch"] = [
+                f"{key}: the engine reports {value}, the file has {in_file[key]}"
+                for key, value in reported.items()
+                if key in in_file and in_file[key] is not None and value != in_file[key]
+            ]
+        return found
     except (OSError, ValueError, KeyError) as error:
         return {**unknown, "error": str(error)}
+
+
+def engine_model_facts(endpoint: str, engine: str, shown: dict) -> dict[str, Any]:
+    """What the engine says about the model it serves, beyond its path:
+    llama.cpp's `/v1/models` `meta` and Ollama's `/api/show` `model_info`.
+    Empty when the engine says nothing of the kind."""
+    found: dict[str, Any] = {}
+    try:
+        if engine == "llama.cpp":
+            meta = (_get_json(f"{endpoint}/models").get("data") or [{}])[0].get(
+                "meta"
+            ) or {}
+            for key in ("n_params", "n_vocab", "n_embd", "n_ctx_train"):
+                if isinstance(meta.get(key), int):
+                    found[key] = meta[key]
+        elif engine == "ollama":
+            info = shown.get("model_info") or {}
+            architecture = info.get("general.architecture")
+            pairs = {
+                "n_params": info.get("general.parameter_count"),
+                "n_embd": info.get(f"{architecture}.embedding_length"),
+                "n_ctx_train": info.get(f"{architecture}.context_length"),
+            }
+            found = {k: v for k, v in pairs.items() if isinstance(v, int)}
+    except (OSError, ValueError, KeyError, IndexError, AttributeError):
+        return {}
+    return found
+
+
+def file_model_facts(path: str) -> dict[str, Any]:
+    """The same facts, read from a GGUF file: the number of parameters (the
+    tensors' elements), the vocabulary, the width and the trained context.
+    Empty for anything that is not a GGUF file."""
+    try:
+        if not (Path(path).is_file() and gguf.is_gguf(path)):
+            return {}
+        tensors = gguf.tensor_infos(path)
+        architecture = gguf.metadata(path, {"general.architecture"}).get(
+            "general.architecture"
+        )
+        keys = {
+            "tokenizer.ggml.tokens",
+            f"{architecture}.embedding_length",
+            f"{architecture}.context_length",
+        }
+        values = gguf.metadata(path, keys)
+    except (OSError, ValueError):
+        return {}
+    count = 0
+    for tensor in tensors:
+        size = 1
+        for dimension in tensor["shape"]:
+            size *= dimension
+        count += size
+    tokens = values.get("tokenizer.ggml.tokens")
+    return {
+        "n_params": count,
+        "n_vocab": len(tokens) if isinstance(tokens, list) else None,
+        "n_embd": values.get(f"{architecture}.embedding_length"),
+        "n_ctx_train": values.get(f"{architecture}.context_length"),
+    }
 
 
 def weights_match(model: dict[str, Any], served: dict[str, Any]) -> str | None:
@@ -246,8 +384,9 @@ def weights_match(model: dict[str, Any], served: dict[str, Any]) -> str | None:
 
 
 def model_verified(model: dict[str, Any], served: dict[str, Any]) -> bool:
-    """Do the served weights match the declared hash? (See `weights_match`.)"""
-    return weights_match(model, served) is not None
+    """Do the served weights match the declared hash (see `weights_match`),
+    with nothing the engine says about its model contradicting the file?"""
+    return weights_match(model, served) is not None and not served.get("mismatch")
 
 
 def _engine_observed(endpoint: str, spec: dict[str, Any]) -> dict[str, Any]:
@@ -288,6 +427,20 @@ def build(
     verified = model_verified(model, served)
     model_path = spec.get("local", {}).get("model_path")
     model_location = (spec_path.parent / model_path).resolve() if model_path else None
+    base = spec_path.parent
+    if served.get("path"):
+        served = {**served, "path": portable_path(served["path"], base)}
+    lock = engine_lock(spec["engine"]["name"], spec_path.parent)
+    if lock:
+        lock = {**lock, "path": portable_path(lock["path"], base)}
+    process = (
+        machine.engine_process(endpoint) if spec["engine"]["name"] != "hosted" else None
+    )
+    if process and process.get("executable"):
+        process = {
+            **process,
+            "executable": portable_path(process["executable"], base),
+        }
     return {
         "spec": spec,
         "spec_hash": spec_hash(spec),
@@ -320,7 +473,7 @@ def build(
         # How the engine says it was started (context, prefix caching, and
         # for SGLang every startup argument), where it can say.
         "engine_configuration": _engine_configuration(endpoint, spec),
-        "engine_lock": engine_lock(spec["engine"]["name"], spec_path.parent),
+        "engine_lock": lock,
         "host": {
             **host(),
             "memory_mib": machine.memory_mib(),
@@ -334,11 +487,7 @@ def build(
         "machine": machine.fingerprint(),
         # The engine's process on this machine, where it can be found: its
         # executable, and the few environment variables that change answers.
-        "engine_process": (
-            machine.engine_process(endpoint)
-            if spec["engine"]["name"] != "hosted"
-            else None
-        ),
+        "engine_process": process,
         "weights_precision": machine.weights_precision(model_location),
         "gpus": gpus(),
         "gpu_count": len(found_gpus) if (found_gpus := gpus()) else 0,

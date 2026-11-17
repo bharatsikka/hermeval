@@ -69,6 +69,32 @@ These changes alter report columns and JSON fields, so the next release is
 - The engine-process checks (finding the engine with `lsof`, reading
   `VLLM_BATCH_INVARIANT` from `/proc`) are tested against fakes only so
   far; their first run on real engines is part of the next GPU session.
+- `[determinism] order`: the questions in the file's order (the default)
+  or shuffled with `order_seed`, the same in every pass; the manifest
+  records the order's hash and the requests in flight (`order`).
+- Few-shot examples for tasks defined in `[scoring]`: `prompt.fewshot`
+  examples from `local.fewshot_path`, pinned by `prompt.fewshot_sha256`,
+  as chat turns or written out in plain text; the checklist warns when an
+  example is also a question asked.
+- `hermeval parity RUN SAMPLES`: a run against lm-evaluation-harness's
+  `--log_samples` output for the same task, question by question (items
+  matched by their hash), and `docs/parity.md`, the procedure.
+- Report: *Variance between runs*, the share of the verdicts' variation
+  that differs between runs rather than within each run's repeats.
+- vLLM runs record the prefix cache's counters at the end as well as at
+  the start (`prefix_cache_at_end` in `summary.json`).
+- A reference engine: `hermeval reference-server MODEL` serves a model
+  directory with Hugging Face transformers, one request at a time,
+  greedily, in fp32 by default, on vLLM's routes, and says its precision
+  and device at `/reference/info`, which the checklist verifies. Specs use
+  `engine.name = "transformers"`; `pip install "hermeval[reference]"` adds
+  PyTorch and transformers. Tested against a fake model so far.
+- `experiments/review-gpu/`: the plan for the GPU runs a review of the
+  first ones asked for (precision, the reference engine, Llama 3.1 and a
+  reasoning model, batch invariance, request order, a second GPU
+  architecture, misconfigurations caught, parity with
+  lm-evaluation-harness), with hypotheses and decision rules written
+  before the runs, costs from Runpod's prices, and 41 specs. Not run yet.
 
 ### Changed
 
@@ -91,12 +117,32 @@ These changes alter report columns and JSON fields, so the next release is
   into a table about the score and one about answers and verdicts.
 - Report: pass@k is left out for runs whose passes give identical verdicts,
   and labelled as measuring nondeterminism at temperature 0.
+- Manifests record paths relative to the spec's folder, or with `~` for
+  the home folder, instead of absolute paths that name it (the weights
+  file the engine reports, the chat template's source, the engine's lock
+  file and executable).
 - *Hermetic* now means the hermetic level, which needs the prompt pinned,
   the hardware pinned, the engine's build identified and repeats that
   agree. What it meant before (the dataset and weights verified) is close
   to the new *verified*. Manifests from earlier versions keep their value
   and the report labels it "(0.3)". The checklist's last line is now
   `level: ...` instead of `hermetic: yes/no`.
+
+### Fixed
+
+- The weights check could verify the wrong model: when the engine reported
+  a relative path (`-m model.gguf`, as the Quick start had it), hermeval
+  hashed a file of that name in its own folder, and with a remote engine a
+  local file at the same path. Now a relative path or a remote engine
+  leaves the weights unverified, with the fix, and what llama.cpp and
+  Ollama say of the model they serve (parameters, vocabulary, width,
+  trained context) must agree with the file hashed, or the run is
+  refused. The Quick start starts llama.cpp with an absolute path.
+- UI: the Compare tab's introduction showed `hermeval report` with its
+  backticks; text in backticks in a tab's introduction or hint is now shown
+  as code.
+- A test of stopping a run depended on timing and could fail on a fast
+  machine.
 
 ## [0.3.3] - 2026-11-17
 

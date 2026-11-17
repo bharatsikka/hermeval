@@ -155,7 +155,7 @@ curl -L -o questions.jsonl https://raw.githubusercontent.com/openai/grade-school
 Start an engine with the model, here llama.cpp:
 
 ```sh
-llama-server -m model.gguf --port 8080 -c 4096 -np 1 --alias my-model
+llama-server -m "$PWD/model.gguf" --port 8080 -c 4096 -np 1 --alias my-model
 ```
 
 Write the spec in the browser (it creates `run.toml`, starts with the first
@@ -223,6 +223,8 @@ is right ([more](docs/outputs.md#hermetic)).
 | `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv` |
 | `hermeval ui [SPEC]` | edits, checks and runs a spec (default `run.toml`), and compares runs, in the browser | `--port` (default 8765), `--no-browser` |
 | `hermeval weights PATH` | prints a model file's hash, and for GGUF its order-independent weights hash; for a model directory (vLLM, SGLang), the directory's hash | |
+| `hermeval reference-server MODEL` | serves a model directory with Hugging Face transformers, one request at a time, as the reference engine (`engine.name = "transformers"`) | `--dtype` (default `float32`), `--device`, `--port` (default 8100), `--served-name` |
+| `hermeval parity RUN SAMPLES` | compares a run with lm-evaluation-harness's `--log_samples` output for the same task, question by question ([how](docs/parity.md)) | `--metric`, `--json` |
 | `hermeval hash SPEC` | prints the spec's hash and what it leaves unpinned | |
 | `hermeval --version` | prints the version | |
 
@@ -340,16 +342,23 @@ an annotated example is
 
 ## Supported engines
 
-| | llama.cpp | Ollama | vLLM | SGLang | Hosted |
-|---|---|---|---|---|---|
-| Installed by | Nix | Nix | uv lock file | uv lock file | the provider |
-| Weights verified | file it loaded | blob it serves | model directory | model directory | no |
-| Rendered tokens reported | yes | no | yes | no | no |
-| Finished text (`render = "hermeval"`) | `/v1/completions` | native API, raw mode | `/v1/completions` | `/v1/completions` | `/v1/completions` |
-| Multiple choice by probability | no: probabilities of generated tokens only | no: likewise | yes (`echo`), tested live | yes (`/generate`), tested live | no |
-| Repeatable answers | `cache_prompt = false` | `cold_start = true` | `--no-enable-prefix-caching`; `VLLM_BATCH_INVARIANT=1` when batching | `--enable-deterministic-inference` | not from outside |
-| Startup options checked against `engine.flags` | context, slots (`/props`) | no | context, KV cache incl. prefix caching (`/v1/models`, `/metrics`) | every option it reports (`/server_info`) | no |
-| Tested live | CPU and GPU (build 9190) | CPU and GPU (0.32.3) | GPU (0.33.0) | GPU (0.5.23) | not yet: against a fake service only |
+| | llama.cpp | Ollama | vLLM | SGLang | Reference (`transformers`) | Hosted |
+|---|---|---|---|---|---|---|
+| Installed by | Nix | Nix | uv lock file | uv lock file | `pip install "hermeval[reference]"` | the provider |
+| Weights verified | file it loaded | blob it serves | model directory | model directory | model directory | no |
+| Rendered tokens reported | yes | no | yes | no | yes | no |
+| Finished text (`render = "hermeval"`) | `/v1/completions` | native API, raw mode | `/v1/completions` | `/v1/completions` | `/v1/completions` | `/v1/completions` |
+| Multiple choice by probability | no: probabilities of generated tokens only | no: likewise | yes (`echo`), tested live | yes (`/generate`), tested live | yes (`echo`) | no |
+| Repeatable answers | `cache_prompt = false` | `cold_start = true` | `--no-enable-prefix-caching`; `VLLM_BATCH_INVARIANT=1` when batching | `--enable-deterministic-inference` | always: one request at a time, greedy, nothing reused | not from outside |
+| Startup options checked against `engine.flags` | context, slots (`/props`) | no | context, KV cache incl. prefix caching (`/v1/models`, `/metrics`) | every option it reports (`/server_info`) | precision and device (`/reference/info`) | no |
+| Tested live | CPU and GPU (build 9190) | CPU and GPU (0.32.3) | GPU (0.33.0) | GPU (0.5.23) | not yet: against a fake model only | not yet: against a fake service only |
+
+The reference engine is hermeval's own: `hermeval reference-server MODEL`
+serves a model directory with Hugging Face transformers, one request at a
+time, greedily, in fp32 by default (`--dtype`), the plainest way to run a
+model and the reference the published studies compare engines with [1, 3].
+Specs use `engine.name = "transformers"`. It is slow, and an fp32 7B model
+needs about 30 GB of GPU memory.
 
 "Live" means real runs on the engine: a Mac CPU for the first experiment,
 and an NVIDIA RTX 4090 for the [GPU results](experiments/feasibility/GPU-RESULTS.md).
@@ -418,11 +427,11 @@ to compare with. *Not covered* means neither.
 | Input | Status | How |
 |---|---|---|
 | Dataset | verified | the file's hash |
-| Weights, llama.cpp and Ollama | verified | the file (llama.cpp `/props`) or blob (Ollama `/api/show`) the engine reports, hashed on this machine; an order-independent GGUF hash, so llama.cpp and Ollama match on the same weights |
-| Weights, vLLM and SGLang | verified | the directory the engine reports (`/v1/models`, `/get_model_info`), hashed on this machine |
+| Weights, llama.cpp and Ollama | verified | the file (llama.cpp `/props`) or blob (Ollama `/api/show`) the engine reports, hashed on this machine when the path is absolute and the engine is local; an order-independent GGUF hash, so llama.cpp and Ollama match on the same weights; what the engine says of its model (parameters, vocabulary, width, trained context) must agree with the file, or the run is refused |
+| Weights, vLLM and SGLang | verified | the directory the engine reports (`/v1/models`, `/get_model_info`), hashed on this machine when the path is absolute and the engine is local |
 | Weights, hosted services | not covered | the service does not expose them |
 | What the engine does to the weights when loading (dtype conversion, quantisation on load, adapters, context overrides) | declared | `engine.flags`; SGLang's options are compared when it reports them |
-| Engine on another machine | not covered | the reported path must exist on the machine hermeval runs on |
+| Engine on another machine | not covered | its files cannot be read from here, so its weights are not verified (a warning) |
 | Chat template | verified | read from the model file and hashed; `prompt.chat_template_sha256` |
 | Rendered prompt | verified | as tokens where the engine reports them (llama.cpp, vLLM); as finished text with `render = "hermeval"` on every engine; prompt token counts compared between runs |
 | Engine version | verified | against the version the engine reports about itself |
@@ -437,7 +446,7 @@ to compare with. *Not covered* means neither.
 | Attention kernels, CUDA graphs | verified where reported, else not covered | SGLang's `/server_info`; `VLLM_ATTENTION_BACKEND` in vLLM's process environment |
 | Hardware: GPU, driver, processor | verified with `[hardware]`, else recorded | `[hardware]` against `nvidia-smi` and the processor's name; a different machine stops the run |
 | Memory, the model's storage | recorded | they change timing (an Ollama reload took 17.2 s on one machine and 3.0 s on another), not answers |
-| Order of the questions, questions in flight | declared | file order and `batching.concurrency` |
+| Order of the questions, questions in flight | declared and recorded | `determinism.order` (file order, or shuffled with a seed) and `batching.concurrency`; the manifest records the order's hash |
 | hermeval and its environment | recorded | version, commit, Nix environment, repository state |
 
 ### How hermeval maps to the recommendations
@@ -453,7 +462,7 @@ to compare with. *Not covered* means neither.
 | Report optimisation settings (caching, batching) | [1] §8.1 | `cache_prompt`, `cold_start` and `batching.concurrency` are spec inputs; vLLM's prefix cache is read from the engine and warned about |
 | Disclose the full generation configuration; align hidden defaults | [1] §6.1, [3] | The engine's own defaults are recorded; unexplained prompt tokens are reported; a check warns about Ollama's repetition penalty |
 | Use deterministic decoding for comparisons between engines | [3] | The checklist warns when temperature is above 0 |
-| Quantify backend sensitivity against a reference engine | [1] §8.1 | Not covered yet: hermeval has no reference engine (such as Hugging Face transformers) |
+| Quantify backend sensitivity against a reference engine | [1] §8.1 | `hermeval reference-server`: Hugging Face transformers, one request at a time, fp32 by default, as engine `transformers` (not yet run on a GPU) |
 | Engine developers: provide deterministic modes | [1] §8.1 | hermeval uses vLLM's and SGLang's and checks whether repeats are identical |
 | Hosted services: provider, exact model, date, API parameters, system fingerprints; routers: routing, provider per request, fallbacks | [1] §8.1 | Recorded for `hosted` runs; the report flags a fingerprint that changed |
 | With sampling, report mean accuracy, answer length and error bars over several runs; for a single greedy run, use fp32 | [2] | Several seeds and repeats per spec; spread of score and of length. Precision is declared, not controlled |
@@ -500,7 +509,9 @@ ROUGE-L or BLEU, and multiple choice by letter or by answer probability
 task, for the common subset of its features (multiple choice by
 probability; generate-until with exact match and regex filters), and
 refuses the rest with the reason: tasks that run the harness's Python,
-few-shot prompts, and other metrics. For the full catalogue, the harness
+few-shot prompts, and other metrics. Few-shot examples from a pinned file
+work for tasks defined in `[scoring]`, and `hermeval parity` compares a
+run with the harness's own, question by question. For the full catalogue, the harness
 itself remains the tool; hermeval brings its checks to the tasks you care
 most about. It does not run generated code, use a model as judge, or run
 agentic tasks. The studies it builds on [1, 2, 3] describe their own
@@ -513,11 +524,13 @@ experiments rather than a general tool.
 | [hermeval, explained simply](docs/explained.md) | an introduction for LLM users without technical background |
 | [The UI guide](docs/ui.md) | the browser UI, screen by screen |
 | [The spec and what a run records](docs/outputs.md) | every spec key, output field and report measure, with its source |
+| [Parity with lm-evaluation-harness](docs/parity.md) | running the same task through both tools and comparing them question by question |
 | [Licences](docs/licences.md) | the licences of all dependencies, tools, data and models |
 | [Changelog](CHANGELOG.md) and [releasing](docs/releasing.md) | what changed in each version, and how a release is made |
 | [Contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md) | how to report a problem or propose a change |
 | [The GPU results](experiments/feasibility/GPU-RESULTS.md) | 30 runs on an RTX 4090: four engines, two model sizes, batching, caches, hidden defaults |
 | [The first experiment](experiments/feasibility/README.md) | the CPU runs it began with, and the GPU plan |
+| [The next GPU experiments](experiments/review-gpu/README.md) | the runs a review asked for (precision, a reference engine, other models, batch invariance, order, a second architecture), with hypotheses and costs; not run yet |
 
 ## Development
 
