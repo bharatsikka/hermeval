@@ -65,12 +65,15 @@ relying on what the user declares.
 - **Repeatability.** Repeats and seeds, prompt-cache and cold-start
   controls, batching as an explicit input, and the engines' deterministic
   modes.
-- **Analysis.** Bootstrap confidence intervals, paired tests (McNemar,
-  Benjamini-Hochberg), Cohen's kappa, pass@k, disagreement rate,
+- **Analysis.** Bootstrap confidence intervals (over every pass,
+  resampling questions with their passes), paired tests (McNemar,
+  Benjamini-Hochberg), the smallest difference a test could detect,
+  equivalence tests within a margin, agreement and Cohen's kappa, each
+  run's own noise beside its differences, pass@k, disagreement rate,
   token-level divergence, log-probability drift, length error, and the
   measures across runs of [2]; Markdown, JSON or CSV.
 - **Timing.** Seconds per answer, time to first token and between tokens
-  (streaming), throughput.
+  (streaming), throughput over wall-clock time.
 - **Pinned environments.** A Nix flake fixes Python, llama.cpp, Ollama and
   uv; vLLM and SGLang install from hash-locked uv files. Every manifest
   records the environment's commit.

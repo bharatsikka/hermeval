@@ -538,6 +538,10 @@ def run(
             "prompt_tokens": usage.get("prompt_tokens"),
             "completion_tokens": usage.get("completion_tokens"),
             "seconds": round(seconds, 4),
+            # When the answer arrived (seconds since 1970, UTC): with
+            # `seconds`, when each request ran, so throughput can count
+            # answers produced in parallel.
+            "finished_at": round(time.time(), 3),
             # Streamed requests only: when the first token arrived, and the
             # gaps between the later ones.
             **(timing or {}),
@@ -599,6 +603,7 @@ def run(
             "prompt_tokens": None,
             "completion_tokens": None,
             "seconds": round(seconds, 4),
+            "finished_at": round(time.time(), 3),
             "system_fingerprint": None,
             "model_reported": next(
                 (

@@ -169,14 +169,28 @@ COLUMNS = {
     "Score": "Share of right answers in the first pass, in percent.",
     "95% interval": "Bootstrap interval: where the score would probably fall with "
     "other questions of the same kind.",
-    "Width": "Width of the interval, in points. A difference smaller than this may be "
-    "chance.",
+    "Width": "Width of the interval, in points.",
     "Score range": "Lowest and highest score over all passes.",
     "Spread": "Standard deviation of the score over the passes.",
     "Hermetic": "Whether the dataset and weights were pinned and the engine loaded "
     "those weights.",
-    "Answers changed": "Questions whose answer text differs between repeats of one seed.",
-    "Verdicts changed": "Questions that flip between right and wrong across repeats.",
+    "Answers changed": "Questions whose answer text differs in any of the repeats of "
+    "one seed. Grows with the number of repeats.",
+    "Verdicts changed": "Questions that flip between right and wrong in any of the "
+    "repeats. Grows with the number of repeats.",
+    "Repeats": "The most repeats of one seed in the run: the N of the two columns "
+    "after it.",
+    "Answers changed, per pair": "For each pair of repeats, the share of answers that "
+    "differ, averaged: does not grow with the number of repeats.",
+    "Verdicts changed, per pair": "For each pair of repeats, the share of verdicts "
+    "that differ, averaged.",
+    "Mean over passes": "The score averaged over every pass.",
+    "Verdicts differ in any run": "Questions whose verdict is not the same in every "
+    "run. Grows with the number of runs.",
+    "Verdicts differ, per pair": "For each pair of runs, the share of verdicts that "
+    "differ, averaged.",
+    "Throughput (tokens/s)": "Answer tokens per second of wall-clock time, counting "
+    "answers made in parallel (runs from hermeval 0.4.0).",
     "Parted at token": "Where two answers first differ, as a token position (averaged).",
     "Top-1 probability spread": "Before answers part, how much the chosen token's "
     "probability varies: numerical drift.",
@@ -202,8 +216,22 @@ COLUMNS = {
     "Difference": "Score minus the baseline's, in points, on the same questions.",
     "McNemar p": "Chance of a difference this large if the two runs were really the same.",
     "Adjusted p": "The p-value corrected for comparing several runs at once.",
-    "Larger than the baseline interval's width": "Whether the difference exceeds the "
-    "baseline's own uncertainty.",
+    "Interval excludes 0": "Whether the paired 95% interval of the difference leaves "
+    "out 0: a difference these questions can tell from chance.",
+    "Detectable difference": "The smallest difference, in points, a paired test on "
+    "these questions would find with 80% power. Smaller differences may be missed.",
+    "Difference over all passes": "The difference of the scores averaged over every "
+    "pass of each run.",
+    "Its 95% interval": "Bootstrap interval resampling questions, each with all its "
+    "passes.",
+    "Equivalent within the margin": "Whether the two scores are shown to be equal "
+    "within the margin given to hermeval report --margin (two one-sided tests).",
+    "90% interval": "The paired 90% interval of the difference: equivalence holds "
+    "when it lies within the margin.",
+    "Within-run verdict changes": "How often the baseline and this run change "
+    "verdicts between their own repeats, per pair of repeats: the share of verdicts "
+    "differing from noise alone.",
+    "Agreement": "Share of questions with the same verdict in both runs.",
     "Answers differ": "Questions where the two runs give a different answer value, "
     "right or wrong (the disagreement rate).",
     "Verdicts differ": "Questions where one run is right and the other wrong.",

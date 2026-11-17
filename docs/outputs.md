@@ -256,6 +256,7 @@ One line per answer:
 | `finish_reason` | why the engine stopped; `length` means the answer was cut off |
 | `prompt_tokens`, `completion_tokens` | the engine's own token counts |
 | `seconds` | how long the request took |
+| `finished_at` | when the answer arrived, in seconds since 1970 (UTC); with `seconds`, when each request ran, for throughput (from 0.4.0) |
 | `first_token_seconds`, `token_gaps` | streamed answers only: seconds until the first token, and the seconds between each later one |
 | `system_fingerprint`, `model_reported`, `provider_reported` | who answered, as the engine or service said; for a router, the provider it chose |
 | `request` | the exact request sent (its hash is `request_sha256`) |
@@ -428,17 +429,32 @@ hermeval report results/baseline results/other
 ```
 
 The first run is the baseline. `--format json` and `--format csv` give the
-same numbers for other programs.
+same numbers for other programs. `--margin POINTS` adds an equivalence test
+to each comparison (see below).
+
+How to read the statistics. A paired test that finds no significant
+difference does not show that two scores are equal: it may simply have too
+few questions. The report therefore gives, beside each p-value, the
+smallest difference the test could detect, and, with `--margin`, a test of
+equivalence. Shares that count a question if it changed in *any* of several
+repeats or runs grow with their number, so each is given beside its mean
+over pairs, which does not. The intervals are percentile bootstraps over
+questions (10,000 resamples, a fixed seed, so the report repeats itself);
+the reasoning follows Miller (2024), "Adding Error Bars to Evals"
+(arXiv:2411.00640).
 
 ### Each run
 
 | Column | Meaning |
 |---|---|
 | Score | share of right answers in the first pass |
-| 95% interval, Width | bootstrap interval for the score, and how wide it is |
+| 95% interval, Width | bootstrap interval for the score (first pass), and how wide it is |
+| Mean over passes, Its 95% interval | the score averaged over every pass, with a bootstrap interval that resamples questions and keeps each question's passes together (a clustered interval); for a run whose answers change between passes, the first pass is only one draw |
 | Score range, Spread | lowest and highest score over all passes, and their standard deviation ("Std@Acc" in [2]) |
-| Answers changed | share of questions whose answer text differs between repeats of one seed |
-| Verdicts changed | share whose right/wrong verdict differs between those repeats |
+| Repeats | the most repeats of one seed: the N of the next two columns |
+| Answers changed | share of questions whose answer text differs in any of the N repeats of one seed; it grows with N, and 1 minus it is TARr@N in Atil et al. (arXiv:2408.04667) |
+| Verdicts changed | share whose right/wrong verdict differs in any of those repeats (1 minus TARa@N) |
+| Answers changed, per pair; Verdicts changed, per pair | the same, for each pair of repeats, averaged: comparable between runs with different numbers of repeats |
 | Parted at token | for the answers that changed, the average position of the first differing token ("Div_Index" in [2]) |
 | Top-1 probability spread | before the answers part, how much the chosen token's probability varies across repeats ("Avg_Std@top1_prob" in [2]) |
 | Output tokens, Length spread | average answer length, and how much each answer's length varies across passes ("Avg_Std@Output_Length" in [2]) |
@@ -446,24 +462,42 @@ same numbers for other programs.
 | No answer found | share of answers with no value to score |
 | Mean graded score | `token_f1`, `rouge_l`, `bleu`: the mean of each answer's value from 0 to 1 (the score is the share at or above `threshold`) |
 | Score by probability per character | `choice_logprob`: the share right when each choice's log-probability is divided by its length in characters (the harness's acc_norm; the score is its acc) |
-| Seconds per answer, 95th percentile, Tokens per second | timing as seen from hermeval |
+| Seconds per answer, 95th percentile, Tokens per second | timing as seen from hermeval: the latency of each answer, and answer tokens per second of each answer |
+| Throughput (tokens/s) | answer tokens per second of wall-clock time over each pass (from the start of its first request to its last answer), averaged over passes: it counts answers produced in parallel, which seconds per answer does not. Needs each answer's arrival time (`finished_at`, recorded from 0.4.0); a pass that was stopped and continued counts the pause |
 | First token, 95th percentile | streamed runs: seconds until the first token arrived ("TTFT" in [1]); `--format json` also gives the median and the 99th percentile |
 | Between tokens | streamed runs: average time between tokens ("ITL" in [1]) |
 | After the first token | streamed runs: tokens per second once the first has arrived |
 | Unexplained prompt tokens | questions where the engine counted more or fewer prompt tokens than the rendered prompt has: a sign it added a token of its own |
 | System fingerprints, Models reported, Providers reported | every value seen during the run; more than one fingerprint means something behind the endpoint changed, and the report says so |
-| pass@k | with several passes: the chance that at least one of k answers to a question is right (pass@1 is the mean score over all passes) [2] |
+| pass@k | with several passes: the chance that at least one of k answers to a question is right (pass@1 is the mean score over all passes) [2]. Left out when every pass gives the same verdicts; at temperature 0 it measures how much answers change between passes, not ability, and the report says so |
 
 ### Each run against the baseline
 
+The first table is about the score:
+
 | Column | Meaning |
 |---|---|
-| Difference, 95% interval | score minus the baseline's, with a paired bootstrap interval |
-| McNemar p, Adjusted p | paired test of the verdicts; the second is corrected for making several comparisons at once (Benjamini-Hochberg, as in [3]) |
-| Larger than the baseline interval's width | whether the difference exceeds the baseline's own uncertainty |
+| Difference, 95% interval | score minus the baseline's (first pass of each), with a paired bootstrap interval |
+| Interval excludes 0 | whether that interval leaves out 0: a difference these questions can tell from chance |
+| McNemar p, Adjusted p | exact paired test of the verdicts; the second is corrected for making several comparisons at once (Benjamini-Hochberg, as in [3]). The family is every run in this report against the baseline, and the report says how many; a report over other runs gives other adjusted values |
+| Detectable difference | the smallest difference a paired test on these questions would detect with 80% power at the 5% level, given the share of verdicts that differ (normal approximation to McNemar's test). A non-significant difference smaller than this is not evidence that the scores are equal |
+| Equivalent within the margin, 90% interval | with `--margin POINTS`: whether the paired 90% interval of the difference lies inside plus and minus the margin, which is two one-sided tests at the 5% level (TOST). Only then are two scores shown to be equal within the margin |
+| Difference over all passes, Its 95% interval | the difference of the scores averaged over every pass, with an interval that resamples questions with their passes |
+
+The second, about answers and verdicts:
+
+| Column | Meaning |
+|---|---|
 | Answers differ | share of questions where the two runs give a different answer value, right or wrong (the "disagreement rate" of [1]) |
-| Verdicts differ, Severe | share where one is right and the other wrong; severe above 5% [3] |
-| Kappa | agreement of the verdicts beyond chance (Cohen's kappa, as in [3]); 1 is full agreement |
+| Verdicts differ, Severe | share where one is right and the other wrong; severe above 5%, the convention of [3] |
+| Within-run verdict changes | how often the baseline, and this run, change verdicts between their own repeats, per pair of repeats (– without repeats). Verdicts differ by at least about this much from each run's own noise, so a run that is not repeatable shows differences from the baseline that are not differences of setup |
+| Agreement, Kappa | the share of questions with the same verdict, and that agreement beyond chance (Cohen's kappa, as in [3]); 1 is full agreement. Kappa falls when nearly every answer is right (or wrong) even if agreement stays high, so read the two together |
+
+With token probabilities recorded, the token-level table (95% bootstrap
+intervals in brackets for the mean position and the log-probability error):
+
+| Column | Meaning |
+|---|---|
 | Answers parted, Parted at token | share of answers whose tokens differ, and where on average |
 | Divergence score | that position divided by the longer answer's length, averaged; 1 means identical [1] |
 | Log-probability error | on the tokens both answers share, the root mean squared difference of the chosen token's log-probability [1] |
@@ -479,7 +513,9 @@ same numbers for other programs.
 With two or more runs, the report also measures how much the same
 questions vary across all of them at once, as [2] does across its runtime
 configurations: the spread and range of the score ("Std@Acc"), the share of
-questions whose verdict is not the same in every run, the share whose
+questions whose verdict is not the same in every run (which grows with the
+number of runs) and the same share per pair of runs (which does not), the
+share whose
 answers are not identical in every run and where they first part
 ("Div_Percent", "Div_Index"), how much the chosen token's probability
 varies before that ("Avg_Std@top1_prob"), and how much each answer's length

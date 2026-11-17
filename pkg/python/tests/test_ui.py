@@ -245,7 +245,7 @@ def test_every_field_button_and_report_column_has_a_tooltip(
         )
         for name, v in (("a", "77"), ("b", "78"), ("c", "79"))
     ]
-    lines = report.table(runs).splitlines()
+    lines = report.table(runs, margin=0.02).splitlines()
     headings = set()
     for line, after in zip(lines, lines[1:], strict=False):
         # A heading row is the one just above the |---| separator.
