@@ -299,9 +299,7 @@ def measure(run: dict) -> dict[str, Any]:
         if not all(r.get("finished_at") and r.get("seconds") for r in records):
             throughputs = []
             break
-        span = max(r["finished_at"] for r in records) - min(
-            r["finished_at"] - r["seconds"] for r in records
-        )
+        span = busy_seconds(records)
         counted = [output_tokens(r) for r in records]
         if span > 0 and all(c is not None for c in counted):
             throughputs.append(sum(counted) / span)
@@ -792,17 +790,36 @@ def final_level(run: dict) -> tuple[str | None, str | None]:
     return "hermetic", None
 
 
+def busy_seconds(records: list[dict]) -> float:
+    """The time some request was in flight: the union of the answers'
+    intervals (from `finished_at - seconds` to `finished_at`). A pause with
+    nothing in flight, such as between a stop and a continuation, does not
+    count."""
+    spans = sorted((r["finished_at"] - r["seconds"], r["finished_at"]) for r in records)
+    total, start, end = 0.0, None, None
+    for begin, finish in spans:
+        if end is None or begin > end:
+            if end is not None:
+                total += end - start
+            start, end = begin, finish
+        else:
+            end = max(end, finish)
+    if end is not None:
+        total += end - start
+    return total
+
+
 def _wall(run: dict) -> float | None:
-    """Seconds from the first request's start to the last answer, over every
-    pass (pauses between a stop and a continuation included); None for runs
-    from before answers recorded when they arrived."""
+    """The time the run's requests took, from the first to the last, without
+    the pauses where nothing was in flight (between a stop and a
+    continuation); None for runs from before answers recorded when they
+    arrived."""
     records = [r for one in run["passes"] for r in one["records"]]
     if not records or not all(
         r.get("finished_at") and r.get("seconds") for r in records
     ):
         return None
-    start = min(r["finished_at"] - r["seconds"] for r in records)
-    return round(max(r["finished_at"] for r in records) - start, 2)
+    return round(busy_seconds(records), 2)
 
 
 def summarise(directory: str | Path) -> dict[str, Any]:

@@ -184,6 +184,31 @@ These changes alter report columns and JSON fields, so the next release is
 
 ### Fixed
 
+- *Reproduced* was described as "on another machine" whenever the
+  installation ids differed, which another cache folder on the same
+  machine also gives. The report now says *on another machine* only when
+  the manifests record different hardware (GPU model or driver, processor,
+  memory) and *on another installation (same hardware type)* otherwise,
+  with both runs' hardware beside it.
+- On macOS, the *engine build* check read the engine's executable with
+  `ps`, which gives only its name, so an engine from the Nix store looked
+  unpinned and *hermetic* could not be reached. It now reads the full path
+  from `lsof`.
+- The weights check also compares llama.cpp's reported size with the
+  file's tensor bytes, which tells two quantisations of one model apart.
+- `check` promised *hermetic* to a spec with one repeat, which can only
+  finish *verified*. *Hermetic* now needs 2 repeats or more, as a
+  checklist item (*repeats*) with its fix.
+- Throughput and `wall_seconds` counted the pause between a stop and a
+  continuation; they now count only the time some request was in flight.
+- The refusal to continue a run still named the override for hermeval
+  builds only; it now says *Continue a run started on another setup*.
+- The *token detail* item no longer tells every spec to record token
+  probabilities, which the Quick start advises against on a CPU; it says
+  how to, as information.
+- llama.cpp started with one slot (`-np 1`) queues requests rather than
+  batching them, so several in flight no longer give a repeatability
+  warning there.
 - Ctrl-C did not stop a run: every question of a pass had been queued, so
   the engine kept answering for the rest of the pass (minutes to hours),
   those answers were thrown away, and a traceback followed. Questions are

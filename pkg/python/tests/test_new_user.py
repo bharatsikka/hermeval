@@ -110,10 +110,15 @@ def test_the_level_line_says_what_is_missing_for_the_next_level():
     assert line.startswith("level: verified (for hermetic: hardware, engine build")
     hermetic = verified + [
         preflight.Check(name, "ok", "", basis="verified")
-        for name in ("hardware", "engine build", "environment")
+        for name in ("hardware", "engine build", "environment", "repeats")
     ]
     assert preflight.summary_line(hermetic) == (
-        "level: hermetic (if the repeats give identical answers)"
+        "level: hermetic (if its repeats give identical answers)"
+    )
+    # One pass cannot show that answers repeat: the level says so up front.
+    once = hermetic[:-1] + [preflight.Check("repeats", "warning", "")]
+    assert preflight.summary_line(once).startswith(
+        "level: verified (for hermetic: repeats)"
     )
     # A deterministic mode only declared keeps a run below hermetic.
     declared = hermetic + [

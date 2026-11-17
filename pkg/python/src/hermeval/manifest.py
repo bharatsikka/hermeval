@@ -326,7 +326,9 @@ def engine_model_facts(endpoint: str, engine: str, shown: dict) -> dict[str, Any
             meta = (_get_json(f"{endpoint}/models").get("data") or [{}])[0].get(
                 "meta"
             ) or {}
-            for key in ("n_params", "n_vocab", "n_embd", "n_ctx_train"):
+            # size: the weights' bytes, which tell two quantisations of one
+            # model apart where the other numbers are the same.
+            for key in ("n_params", "n_vocab", "n_embd", "n_ctx_train", "size"):
                 if isinstance(meta.get(key), int):
                     found[key] = meta[key]
         elif engine == "ollama":
@@ -363,14 +365,19 @@ def file_model_facts(path: str) -> dict[str, Any]:
     except (OSError, ValueError):
         return {}
     count = 0
+    sizes = []
     for tensor in tensors:
         size = 1
         for dimension in tensor["shape"]:
             size *= dimension
         count += size
+        sizes.append(gguf.tensor_bytes(tensor["type"], tensor["shape"]))
     tokens = values.get("tokenizer.ggml.tokens")
     return {
         "n_params": count,
+        # The tensors' bytes, as llama.cpp counts the model's size; None when
+        # a tensor's type has a layout hermeval does not know.
+        "size": sum(sizes) if all(s is not None for s in sizes) else None,
         "n_vocab": len(tokens) if isinstance(tokens, list) else None,
         "n_embd": values.get(f"{architecture}.embedding_length"),
         "n_ctx_train": values.get(f"{architecture}.context_length"),

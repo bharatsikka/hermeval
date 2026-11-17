@@ -475,3 +475,27 @@ def test_a_summary_gives_the_time_the_run_took(engine, write_spec, tmp_path):
     summary = json.loads((directory / "summary.json").read_text())
     assert summary["wall_seconds"] is not None
     assert summary["wall_seconds"] <= summary["seconds_total"] + 1
+
+
+def test_one_llama_cpp_slot_queues_rather_than_batches(engine, write_spec):
+    engine.props_extra = {"total_slots": 1}
+    spec = write_spec("one", engine_name="llama.cpp", concurrency=4)
+    found = [
+        c
+        for c in named(preflight.preflight(spec), "repeatability")
+        if "requests in flight" in c.message
+    ]
+    assert not found
+
+
+def test_throughput_leaves_out_a_pause_between_stop_and_continue():
+    from hermeval import metrics
+
+    # Two answers of 2 s each, an hour apart (stopped, continued later).
+    records = [
+        {"finished_at": 1000.0, "seconds": 2.0},
+        {"finished_at": 4602.0, "seconds": 2.0},
+        # Two in flight together count once.
+        {"finished_at": 4603.0, "seconds": 2.0},
+    ]
+    assert metrics.busy_seconds(records) == pytest.approx(2.0 + 3.0)

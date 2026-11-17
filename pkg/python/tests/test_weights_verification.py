@@ -119,3 +119,19 @@ def test_a_mismatch_also_makes_the_manifest_unverified():
     }
     assert not manifest.model_verified({"sha256": "a"}, served)
     assert manifest.model_verified({"sha256": "a"}, {"sha256": "a"})
+
+
+def test_two_quantisations_of_one_model_differ_in_size(engine, write_spec, tmp_path):
+    """The same architecture in another quantisation has the same parameter
+    count; llama.cpp's meta.size (its tensors' bytes) tells them apart."""
+    weights = write_gguf(tmp_path / "m.gguf", {"general.name": "m"}, {"a": b"1" * 8})
+    engine.model_path = str(weights)
+    engine.card_extra = {"meta": {"n_params": 8, "size": 4}}
+    spec = write_spec(
+        engine_name="llama.cpp",
+        model_sha256="",
+        model_weights_sha256=weights_hash(weights),
+    )
+    (check,), _ = weights_checks(spec)
+    assert check.status == "blocked"
+    assert "size: the engine reports 4, the file has 8" in check.message

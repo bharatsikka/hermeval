@@ -255,6 +255,9 @@ tag, on a fresh pod: another RTX 4090 in another data center (US-CA-2),
 with a different driver (595.112.07 instead of 595.91.07) and CPU (AMD
 EPYC 9254 instead of 7C13). The specs were the same files, unchanged, so
 each run has the same spec hash as its original. Every run was hermetic.
+In hermeval 0.4.0's words this is a reproduction *on another machine*: the
+recorded driver and processor differ. Its manifests predate the
+installation id, so `hermeval report` does not award the level itself.
 
 | Run | Answers | Byte-identical to the original | Same verdict | Score, original → again | Changed between passes, original → again |
 |---|---|---|---|---|---|
