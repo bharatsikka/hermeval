@@ -297,7 +297,7 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
             "First token (s)",
             "First token, 95th percentile",
             "Between tokens (ms)",
-            "Tokens per second",
+            "Tokens per second, per answer",
             "After the first token",
             "Throughput (tokens/s)",
         ],  # fmt: skip

@@ -209,7 +209,8 @@ COLUMNS = {
     "First token (s)": "Streamed runs: seconds until the first token arrived.",
     "First token, 95th percentile": "Streamed runs: 95% of first tokens came within this.",
     "Between tokens (ms)": "Streamed runs: average time between tokens.",
-    "Tokens per second": "Answer tokens per second, over whole answers.",
+    "Tokens per second, per answer": "Answer tokens per second of each answer's own "
+    "time; with several requests in flight, Throughput counts them together.",
     "After the first token": "Streamed runs: tokens per second once the first arrived.",
     "Prompt tokens": "Prompt tokens the engine counted, over all questions.",
     "Unexplained prompt tokens": "Questions where the engine counted more or fewer "

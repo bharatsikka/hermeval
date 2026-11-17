@@ -111,7 +111,7 @@ METHODS = {
 
 # The order of tables in a saved file.
 TABLES = ["run", "local", "engine", "model", "dataset", "prompt", "settings",
-          "scoring", "task", "determinism", "batching"]  # fmt: skip
+          "scoring", "task", "determinism", "batching", "hardware"]  # fmt: skip
 
 NEW_SPEC: dict[str, dict[str, Any]] = {
     "run": {"name": "my-run"},
@@ -121,18 +121,18 @@ NEW_SPEC: dict[str, dict[str, Any]] = {
     # A few questions to start with, not the whole file by surprise.
     "dataset": {"name": "my-questions", "items": 20},
     "prompt": {
-        "system": "Solve the problem. End with the final number alone on the last line.",
+        "system": "Solve the problem step by step. End with the final number "
+        "alone on the last line.",
         "template": "{question}",
     },
+    # One pass, without token probabilities: a first run that finishes in
+    # minutes on a laptop. Repeats and token probabilities are a click away.
     "settings": {
         "temperature": 0.0,
         "seed": 0,
         "max_tokens": 512,
         "cache_prompt": False,
-        "logprobs": True,
-        "top_logprobs": 5,
     },
-    "determinism": {"repeats": 3},
 }
 
 

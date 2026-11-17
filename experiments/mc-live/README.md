@@ -89,9 +89,11 @@ worded differently in the second pass, and one picked a different letter
 (wrong both times, so no verdict changed).
 
 The report also compares the letter run against the probability runs.
-There, *Answers differ* is 100% and the comparison is flagged severe only
-because the stored text differs in kind (the reply, against the chosen
-choice); compare those runs by verdict (6% differ, kappa 0.86).
+The two kinds of run record different values (a letter, against the index
+of a choice), so their extracted answers cannot be compared: before 0.4.0
+the report showed *Answers differ* 100% for that reason alone, and now it
+shows "–" and says why. Compare those runs by verdict: 6% differ (more
+than 5%, so *severe*), kappa 0.86.
 
 ```sh
 hermeval report experiments/mc-live/results/*/

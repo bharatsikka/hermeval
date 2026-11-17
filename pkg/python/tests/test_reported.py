@@ -438,3 +438,26 @@ def test_resuming_with_the_same_build_needs_nothing(engine, write_spec, tmp_path
     directory = run(spec, tmp_path / "results")
     assert "resumed_anyway" not in json.loads((directory / "manifest.json").read_text())
     assert sha256_file(directory / "responses.jsonl")
+
+
+def test_batching_on_llama_cpp_or_ollama_is_a_repeatability_warning(engine, write_spec):
+    for name in ("llama.cpp", "ollama"):
+        spec = write_spec(name.replace(".", ""), engine_name=name, concurrency=4)
+        found = [
+            c
+            for c in named(preflight.preflight(spec), "repeatability")
+            if "requests in flight" in c.message
+        ]
+        assert found and found[0].status == "warning"
+        assert ("batching", "concurrency", 1) in found[0].apply
+
+
+def test_a_summary_gives_the_time_the_run_took(engine, write_spec, tmp_path):
+    import json
+
+    from hermeval import run
+
+    directory = run(write_spec(repeats=2), tmp_path / "r")
+    summary = json.loads((directory / "summary.json").read_text())
+    assert summary["wall_seconds"] is not None
+    assert summary["wall_seconds"] <= summary["seconds_total"] + 1

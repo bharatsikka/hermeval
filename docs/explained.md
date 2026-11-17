@@ -151,8 +151,9 @@ in the [GPU results](../experiments/feasibility/GPU-RESULTS.md).
   and SGLang gave different wording for about 80–90% of the questions each
   time we repeated the very same run, and changed right-or-wrong on up to
   one question in five. Both have a "deterministic" switch. With it on, ten
-  repeats came out identical, letter for letter. (We did not measure
-  whether they cost speed; their makers report that they can. And
+  repeats came out identical, letter for letter. (They cost some speed
+  with the larger model, 8 to 11% more time per answer, and their makers
+  report that they can cost more. And
   identical repeats do not show that the answers would be the same with a
   different number of questions at once; we have not tested that yet.)
 - **Reused work is the other cause.** With one question at a time, answers

@@ -116,9 +116,11 @@ unbatched one: at 1.5B the batch-invariant vLLM scored 66.6% and
 deterministic SGLang 70.6%, and each differs from llama.cpp on 21% and 14%
 of verdicts.
 
-Seconds per answer were about the same with and without the modes (10.1
-against 10.2 for vLLM), but that is the latency of each answer with 32 in
-flight, not throughput, and it was measured on one machine. SGLang reports
+Seconds per answer were about the same with and without the modes at 1.5B
+(10.1 against 10.2 for vLLM), but not at 7B: batch-invariant vLLM took
+11.3 seconds against 10.2 (11% more), deterministic SGLang 15.2 against
+14.1 (8% more). These are the latencies of each answer with 32 in flight,
+not throughput, measured on one machine. SGLang reports
 an average slowdown of 34% for its deterministic mode on H100 GPUs, and
 vLLM's documentation says batch invariance may cost performance
 (references 7 and 8 of the [README](../../README.md#references)); these runs
@@ -140,8 +142,9 @@ With one question at a time, the only thing that made answers change was
 reused work. Kept loaded, Ollama behaved exactly like llama.cpp with its
 prompt cache on (the same 2.8% and 0.6%). The cache also changes the first
 pass: vLLM with and without its prefix cache, first pass against first
-pass, gave different text for 14.2% of questions and different verdicts
-for 6.8%, with the same score. What is reused depends on which questions
+pass, gave different text for 54.6% of questions (*answers parted*), a
+different extracted answer for 14.2% and a different verdict for 6.8%,
+with the same score. What is reused depends on which questions
 came before, so the order of requests is probably an input to an
 evaluation too; these runs kept the file order throughout and did not test
 another.
@@ -187,8 +190,14 @@ Against llama.cpp fp16, first pass against first pass:
 | vLLM bf16 (06) | −2.6 | 20.6% | −0.4 | 5.2% |
 | SGLang bf16 (09) | +0.2 | 15.4% | +0.4 | 6.4% |
 
-No difference in score can be told from chance (every adjusted McNemar
-p ≥ 0.15). That is not the same as the scores being equal: the paired 95%
+No difference in this table can be told from chance (every adjusted
+McNemar p ≥ 0.15). One comparison elsewhere can, before correction:
+batch-invariant vLLM (08) against llama.cpp at 1.5B is −4.8 points, paired
+95% interval −8.8 to −0.8, McNemar p = 0.025, adjusted 0.150 over the seven
+runs of `reports/1.5b-batching.md`. Adjusted p-values depend on which runs
+share a report (Benjamini-Hochberg over that report's comparisons): vLLM
+06 against llama.cpp has 0.711 in `1.5b-engines.md` and 0.474 in
+`1.5b-batching.md`. That is not the same as the scores being equal: the paired 95%
 intervals are as wide as −6.6 to +1.4 points (vLLM at 1.5B), and with
 about a hundred questions answered differently, a test on 500 questions
 needs a net difference of about 4 points to reach significance, and about
@@ -213,7 +222,8 @@ needs vLLM and SGLang run in fp16, or llama.cpp in bf16.
 On the first 50 questions with token probabilities recorded, llama.cpp and
 vLLM gave different text for every question, parting on average at token
 11.4 at 1.5B and token 22.9 at 7B. The probabilities themselves agree
-closely (mean absolute log-probability error 0.117 at 1.5B, 0.069 at 7B;
+closely (log-probability error, the mean over answers of each answer's
+root mean squared difference, 0.117 at 1.5B and 0.069 at 7B;
 top-5 overlap 0.89 and 0.91): the engines differ by rounding that flips
 near-ties, after which the answers continue differently. The
 token-probability runs gave the same text as the full runs on the same
@@ -224,7 +234,9 @@ questions, so recording probabilities does not change the answers.
 - Two deliberate mismatches were refused before any question was sent: a
   spec declaring the wrong weights hash (*the engine loaded weights_sha256
   28f5b919…, the spec declares 0000…*) and one declaring the wrong prompt
-  hash, with the fix to apply.
+  hash, with the fix to apply. The two specs were made on the pod and not
+  kept; what `hermeval run` printed for each, from the pod's log, is in
+  [mismatches/](mismatches/).
 - Ollama's copy of the 7B model has a different file hash from the merged
   GGUF file, and dropped three metadata keys, with all 339 tensors
   identical. hermeval refused it as a mismatch; since PR 35 the weights
@@ -267,10 +279,11 @@ each run has the same spec hash as its original. Every run was hermetic.
   same rate on both machines (90.8% and 91.4%). Its score was 66.2% here,
   the lowest of the original's ten passes (66.2% to 69.2%).
 - **Speed is not reproducible across machines, answers are.** Reloading
-  Ollama before each question cost 17.2 seconds per question on the first
-  pod and 3.0 on this one, which had 188 GB of memory (keeping the model
+  Ollama before each question made each answer take 20.9 seconds on the
+  first pod and 4.4 on this one (the first token: 17.2 and 3.0 seconds), which had 188 GB of memory (keeping the model
   file cached) and local NVMe storage; the answers were the same. The
-  manifest does not yet record a machine's memory or storage.
+  manifests of these runs do not record a machine's memory or storage;
+  hermeval 0.4.0 records both.
 
 The reproduction's manifests and summaries are in `results/rtx4090-repro/`;
 its answers and logs are attached to the
