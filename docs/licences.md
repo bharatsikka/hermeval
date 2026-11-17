@@ -51,11 +51,12 @@ use):
 | GSM8K (`openai/gsm8k`) | MIT |
 | MMLU (`cais/mmlu`) | MIT |
 | ARC (`allenai/ai2_arc`) | CC-BY-SA-4.0 |
-| HellaSwag (`Rowan/hellaswag`) | MIT |
+| HellaSwag (`Rowan/hellaswag`) | not stated on its card or in its repository |
 | BoolQ (`google/boolq`) | CC-BY-SA-3.0 |
 
 CC-BY-SA allows commercial use, with attribution and share-alike terms for
-the data itself.
+the data itself. A dataset whose licence is not stated cannot be assumed to
+allow anything.
 
 ## The browser UI
 

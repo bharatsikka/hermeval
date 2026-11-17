@@ -170,7 +170,7 @@ Notes on the choice of machines:
   |---|---|---|---|
   | Qwen2.5-1.5B-Instruct, Qwen2.5-7B-Instruct (and their GGUF repositories) | Apache-2.0 | no | Qwen |
   | Mistral-7B-Instruct-v0.3 | Apache-2.0 | no | Mistral AI, revision `c170c708` |
-  | DeepSeek-R1-Distill-Qwen-7B | MIT | no | DeepSeek, revision `916b56a4` |
+  | DeepSeek-R1-Distill-Qwen-7B | MIT (its card: fine-tuned from Qwen2.5-Math-7B, Apache-2.0) | no | DeepSeek, revision `916b56a4` |
   | GSM8K (`openai/gsm8k`) | MIT | no | OpenAI |
   | MMLU (`cais/mmlu`) | MIT | no | Hendrycks et al. |
 
@@ -182,6 +182,19 @@ Notes on the choice of machines:
   Download the shards, `config.json`, `generation_config.json`, the
   tokenizer files and `model.safetensors.index.json`, not the consolidated
   file, so the model directory is what vLLM, SGLang and the converter read.
+  Check each weights file against the SHA-256 Mistral publishes for it at
+  revision `c170c708` (in `make-specs.py`, `MISTRAL_FILES`) before
+  converting or serving it:
+
+  | File | SHA-256 |
+  |---|---|
+  | `model-00001-of-00003.safetensors` | `ce6fb6f6f4d0183f4813cbf4ece24109da629a08d4210da46f77e1d8b0bd5c19` |
+  | `model-00002-of-00003.safetensors` | `8c0e72f148366b6a3709e002a98706a33d31aec8515090c856c95b2044f92ae0` |
+  | `model-00003-of-00003.safetensors` | `905dd405363e43d95779c1c1155a2dbfd36155914ae95dbd934e12e490cfb4ca` |
+  | `tokenizer.model` | `37f00374dea48658ee8f5d0f21895b9bc55cb0103939607c8185bfd1c6ca1f89` |
+
+  The model directory's own hash, which the specs pin, is filled in on the
+  machine from those files, as for the other models.
 - **GGUF files for Mistral and DeepSeek are converted on the machine** from the
   safetensors, with llama.cpp's `convert_hf_to_gguf.py` at build 9190,
   and their hashes are pinned there. The bf16 GGUF files for E1 are made
