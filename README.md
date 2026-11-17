@@ -276,7 +276,12 @@ an annotated example is
 | Finished text (`render = "hermeval"`) | `/v1/completions` | native API, raw mode | `/v1/completions` | `/v1/completions` | `/v1/completions` |
 | Repeatable answers | `cache_prompt = false` | `cold_start = true` | `--no-enable-prefix-caching`; `VLLM_BATCH_INVARIANT=1` when batching | `--enable-deterministic-inference` | not from outside |
 | Startup options checked against `engine.flags` | context, slots (`/props`) | no | context, KV cache incl. prefix caching (`/v1/models`, `/metrics`) | every option it reports (`/server_info`) | no |
-| Tested | live | live | fake engine | fake engine | fake service |
+| Tested live | CPU and GPU (build 9190) | CPU and GPU (0.32.3) | GPU (0.33.0) | GPU (0.5.23) | no: against a fake service |
+
+"Live" means real runs on the engine: a Mac CPU for the first experiment,
+and an NVIDIA RTX 4090 for the [GPU results](experiments/feasibility/GPU-RESULTS.md).
+The unit tests also run every engine's code paths against a fake
+OpenAI-compatible server, so they need no engine or GPU.
 
 On a Linux machine with an NVIDIA GPU, `nix develop .#gpu` gives llama.cpp
 and Ollama built with CUDA (from the NixOS CUDA cache; trust it with
