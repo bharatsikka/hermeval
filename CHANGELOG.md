@@ -13,6 +13,40 @@ that produced it.
 
 ## [Unreleased]
 
+### Added
+
+- Tasks: `[scoring] method` takes `exact_match` (with `normalise` and
+  `ignore`), `regex` (`pattern`, `match`), `token_f1`,
+  `rouge_l` and `bleu` (graded from 0 to 1, right from `threshold`; the
+  report gives the mean), `multiple_choice` (the model writes a letter;
+  choices from `choices_field` or `choice_fields`, put into the prompt with
+  `{choices}`), and `choice_logprob`: multiple choice by the log-probability
+  of each choice, as lm-evaluation-harness scores MMLU, ARC and HellaSwag,
+  with acc and acc_norm. It runs on vLLM (completions with `echo`) and
+  SGLang (`/generate` with `return_logprob`), is refused with the reason on
+  llama.cpp, Ollama and hosted services, and stores each choice's tokens
+  and log-probabilities; the report compares runs choice by choice. Tested
+  live on vLLM 0.33.0 and SGLang 0.5.23 (`experiments/mc-live/`).
+- lm-evaluation-harness task files as the task: `[task]` with
+  `local.task_path`, pinned by `task.sha256` (with any file it includes),
+  name and version checked against the file. Supported: multiple choice by
+  probability (acc, acc_norm) and generate-until with exact match and its
+  options, regex filters and generation settings (compared with
+  `[settings]`). Refused with the reason: `!function`, few-shot examples
+  (unless `task.num_fewshot = 0`), other metrics, filters, output types and
+  keys. The harness is not a dependency; PyYAML (MIT) reads the files.
+- `[dataset] licence`, recorded with the run; the checklist warns when it
+  is missing or does not allow commercial use (*dataset licence*).
+- `prompt.render = "plain"`: the prompt is sent as text with no chat
+  template, as the harness does for a base model.
+- The UI has a Task tab for all of this, and the Dataset tab a licence
+  field.
+
+### Changed
+
+- The report leaves out the token-level table when no run generated text
+  (multiple choice by probability), instead of a row of dashes.
+
 ## [0.2.0] - 2026-11-17
 
 ### Added

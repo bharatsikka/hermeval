@@ -1,9 +1,20 @@
 # SPDX-FileCopyrightText: 2026 Bharat Sikka
 # SPDX-License-Identifier: Apache-2.0
 
-"""Scoring: compare a model's answer with the reference answer."""
+"""Scoring: compare a model's answer with the reference answer.
 
+Two families. Generated answers are read and compared with the reference:
+a number (`last_number`, `gsm8k`), text (`exact_match`, `regex`,
+`token_f1`, `rouge_l`, `bleu`), or the letter of a choice
+(`multiple_choice`). Multiple choice by probability (`choice_logprob`)
+generates nothing: each choice is scored by how probable the model finds it
+after the question, as lm-evaluation-harness scores MMLU, ARC or HellaSwag.
+"""
+
+import math
 import re
+import string
+from collections import Counter
 from typing import Any
 
 _NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
@@ -68,3 +79,311 @@ def judge_gsm8k(response: str, answer: str) -> dict[str, Any]:
 # Each method takes the response and the reference answer and returns
 # {"correct", "predicted", "expected"}.
 METHODS = {"last_number": judge_last_number, "gsm8k": judge_gsm8k}
+
+
+# ---- Text answers: normalisation, extraction and the generic scorers
+
+# What `[scoring] normalise` can list, applied in this order to both the
+# answer and the reference before they are compared.
+NORMALISE = ("strip", "case", "punctuation", "articles", "whitespace")
+# SQuAD's normalisation (lower case, no punctuation, no articles, single
+# spaces), the usual one for token F1.
+SQUAD = ["case", "punctuation", "articles", "whitespace"]
+
+_ARTICLES = re.compile(r"\b(a|an|the)\b", re.IGNORECASE)
+_PUNCTUATION = str.maketrans("", "", string.punctuation)
+
+
+def normalise(text: str, steps: list[str], ignore: list[str] | None = None) -> str:
+    """`text` after removing what each pattern in `ignore` matches, then the
+    steps listed, in the order of NORMALISE."""
+    for pattern in ignore or []:
+        text = re.sub(pattern, "", text)
+    if "strip" in steps:
+        text = text.strip()
+    if "case" in steps:
+        text = text.lower()
+    if "punctuation" in steps:
+        text = text.translate(_PUNCTUATION)
+    if "articles" in steps:
+        text = _ARTICLES.sub(" ", text)
+    if "whitespace" in steps:
+        text = " ".join(text.split())
+    return text
+
+
+def extract(response: str, pattern: str, match: str = "last") -> str | None:
+    """What `pattern` finds in the response: its first group that matched
+    (the whole match when it has no groups), from the first or last match.
+    None when it finds nothing."""
+    found = list(re.finditer(pattern, response))
+    if not found:
+        return None
+    hit = found[0] if match == "first" else found[-1]
+    if hit.re.groups:
+        groups = [g for g in hit.groups() if g]
+        return groups[0] if groups else hit.group(0)
+    return hit.group(0)
+
+
+def _references(answer: Any) -> list[str]:
+    """A reference answer, or several acceptable ones (a list)."""
+    if isinstance(answer, list):
+        return [str(a) for a in answer]
+    return [str(answer)]
+
+
+def _tokens(text: str) -> list[str]:
+    return text.split()
+
+
+def token_f1(predicted: str, reference: str) -> float:
+    """SQuAD's token F1: the overlap of the two texts' words, as the harmonic
+    mean of precision and recall. Two empty texts score 1."""
+    a, b = _tokens(predicted), _tokens(reference)
+    if not a or not b:
+        return float(a == b)
+    common = sum((Counter(a) & Counter(b)).values())
+    if common == 0:
+        return 0.0
+    precision, recall = common / len(a), common / len(b)
+    return 2 * precision * recall / (precision + recall)
+
+
+_WORD = re.compile(r"[a-z0-9]+")
+
+
+def rouge_l(predicted: str, reference: str) -> float:
+    """ROUGE-L F-measure: the longest common subsequence of words, as the
+    harmonic mean of its share of each text. Words are runs of letters and
+    digits in lower case, as Google's rouge-score package tokenizes
+    (without its optional stemming)."""
+    a, b = _WORD.findall(predicted.lower()), _WORD.findall(reference.lower())
+    if not a or not b:
+        return float(a == b)
+    previous = [0] * (len(b) + 1)
+    for x in a:
+        current = [0]
+        for j, y in enumerate(b):
+            current.append(
+                previous[j] + 1 if x == y else max(previous[j + 1], current[j])
+            )
+        previous = current
+    lcs = previous[-1]
+    if lcs == 0:
+        return 0.0
+    precision, recall = lcs / len(a), lcs / len(b)
+    return 2 * precision * recall / (precision + recall)
+
+
+_BLEU_TOKEN = re.compile(r"\w+|[^\w\s]")
+
+
+def bleu(predicted: str, references: list[str], order: int = 4) -> float:
+    """Sentence BLEU between 0 and 1: the geometric mean of the clipped
+    n-gram precisions for n = 1 to 4, times the brevity penalty, with
+    sacrebleu's "exp" smoothing for an n with no match (its default for
+    sentence BLEU). Words and punctuation marks are separate tokens."""
+    hypothesis = _BLEU_TOKEN.findall(predicted)
+    refs = [_BLEU_TOKEN.findall(r) for r in references]
+    if not hypothesis:
+        return 0.0
+    logs = []
+    smooth = 1.0
+    for n in range(1, order + 1):
+        grams = Counter(
+            tuple(hypothesis[i : i + n]) for i in range(len(hypothesis) - n + 1)
+        )
+        total = sum(grams.values())
+        if total == 0:
+            # A hypothesis shorter than n: sacrebleu leaves its precision at 0
+            # and the whole score at 0 unless smoothed; "exp" smooths it too.
+            smooth *= 2
+            logs.append(math.log(1 / smooth))
+            continue
+        most: Counter = Counter()
+        for ref in refs:
+            most |= Counter(tuple(ref[i : i + n]) for i in range(len(ref) - n + 1))
+        matched = sum(min(count, most[gram]) for gram, count in grams.items())
+        if matched == 0:
+            smooth *= 2
+            logs.append(math.log(1 / (smooth * total)))
+        else:
+            logs.append(math.log(matched / total))
+    length = len(hypothesis)
+    closest = min((abs(len(r) - length), len(r)) for r in refs)[1]
+    penalty = 1.0 if length > closest else math.exp(1 - closest / length)
+    return penalty * math.exp(sum(logs) / order)
+
+
+def judge_text(
+    response: str,
+    answer: Any,
+    method: str,
+    steps: list[str],
+    ignore: list[str] | None = None,
+    pattern: str | None = None,
+    match: str = "last",
+    threshold: float = 1.0,
+    response_steps: list[str] | None = None,
+) -> dict[str, Any]:
+    """Exact match, regex, token F1, ROUGE-L or BLEU on a text answer.
+
+    The answer is what `pattern` extracts when one is given (None, scored
+    wrong, when it finds nothing), else the whole response. Both it and the
+    reference are normalised. Exact match and regex give a verdict; the
+    others give `graded`, a number from 0 to 1 (the best over several
+    references), and the verdict is `graded >= threshold`.
+    """
+    references = _references(answer)
+    predicted = extract(response, pattern, match) if pattern else response
+    expected = [normalise(r, steps, ignore) for r in references]
+    found: dict[str, Any] = {
+        "expected": expected[0] if len(expected) == 1 else expected
+    }
+    if predicted is None:
+        graded = None if method in ("exact_match", "regex") else 0.0
+        return {
+            **found,
+            "correct": False,
+            "predicted": None,
+            **({"graded": graded} if graded is not None else {}),
+        }
+    for step in response_steps or []:
+        predicted = getattr(predicted, step)()
+    predicted = normalise(predicted, steps, ignore)
+    found["predicted"] = predicted
+    if method in ("exact_match", "regex"):
+        return {**found, "correct": predicted in expected}
+    if method == "token_f1":
+        graded = max(token_f1(predicted, e) for e in expected)
+    elif method == "rouge_l":
+        graded = max(rouge_l(predicted, e) for e in expected)
+    else:
+        graded = bleu(predicted, expected)
+    return {**found, "correct": graded >= threshold, "graded": round(graded, 6)}
+
+
+# ---- Multiple choice, by the letter the model writes
+
+LETTERS = tuple(string.ascii_uppercase)
+
+
+def format_choices(choices: list[str], labels: list[str]) -> str:
+    """The choices as they are put into the prompt: `A. text` per line."""
+    return "\n".join(
+        f"{label}. {text}" for label, text in zip(labels, choices, strict=False)
+    )
+
+
+def reference_index(answer: Any, choices: list[str], labels: list[str]) -> int | None:
+    """Which choice the reference names: a whole number counts from 0, a
+    label (`B`) names its choice, and otherwise the text of a choice."""
+    if isinstance(answer, bool):
+        return None
+    if isinstance(answer, int):
+        return answer if 0 <= answer < len(choices) else None
+    text = str(answer).strip()
+    if text in labels[: len(choices)]:
+        return labels.index(text)
+    if text in choices:
+        return choices.index(text)
+    if text.isdigit() and int(text) < len(choices):
+        return int(text)
+    return None
+
+
+def chosen_letter(response: str, labels: list[str], choices: list[str]) -> str | None:
+    """The label the response picks, or None when it does not pick one.
+
+    In order: the last "answer is X" or "Answer: X"; a response that is only
+    a label (`B`, `(B)`, `B.`); a first line that starts with one (`B. ...`,
+    `B) ...`); the last label in parentheses or bold; then the one label
+    standing alone as a word, if exactly one label does; and last, the one
+    choice whose text the response contains, if exactly one is.
+    """
+    labels = labels[: len(choices)]
+    alternatives = "|".join(
+        re.escape(label) for label in sorted(labels, key=len, reverse=True)
+    )
+    one = rf"(?:\(|\[|\*\*)?({alternatives})(?:\)|\]|\*\*)?"
+    stated = re.findall(
+        rf"(?:answer|option|choice)(?:\s+is)?\s*[:：]?\s*(?:option\s+)?{one}(?![\w])",
+        response,
+        re.IGNORECASE,
+    )
+    stated = [s for s in stated if s in labels]
+    if stated:
+        return stated[-1]
+    bare = response.strip().strip(".:*").strip()
+    if re.fullmatch(one, bare) and (hit := re.fullmatch(one, bare).group(1)) in labels:
+        return hit
+    first = response.strip().splitlines()[0] if response.strip() else ""
+    if (hit := re.match(rf"\s*{one}\s*[.):]", first)) and hit.group(1) in labels:
+        return hit.group(1)
+    marked = re.findall(rf"(?:\(({alternatives})\)|\*\*({alternatives})\*\*)", response)
+    marked = [a or b for a, b in marked]
+    if marked:
+        return marked[-1]
+    alone = set(re.findall(rf"(?<![\w'])({alternatives})(?![\w'])", response))
+    if len(alone) == 1:
+        return alone.pop()
+    lowered = response.lower()
+    named = [
+        i for i, c in enumerate(choices) if c.strip() and c.strip().lower() in lowered
+    ]
+    if len(named) == 1:
+        return labels[named[0]]
+    return None
+
+
+def judge_letter(
+    response: str, answer: Any, choices: list[str], labels: list[str]
+) -> dict[str, Any]:
+    """Multiple choice where the model writes a letter."""
+    index = reference_index(answer, choices, labels)
+    expected = labels[index] if index is not None else None
+    predicted = chosen_letter(response, labels, choices)
+    return {
+        "correct": predicted is not None and predicted == expected,
+        "predicted": predicted,
+        "expected": expected,
+    }
+
+
+# ---- Multiple choice, by the probability of each choice
+
+
+def judge_choices(scored: list[dict[str, Any]], answer: int | None) -> dict[str, Any]:
+    """Multiple choice by log-probability, as lm-evaluation-harness scores
+    it: the choice whose continuation has the highest summed
+    log-probability (acc), and the highest per character of the choice
+    (acc_norm). `scored` has each choice's `logprob` and `characters`."""
+    totals = [s["logprob"] for s in scored]
+    per_character = [s["logprob"] / max(s["characters"], 1) for s in scored]
+    best = max(range(len(totals)), key=totals.__getitem__)
+    best_norm = max(range(len(per_character)), key=per_character.__getitem__)
+    return {
+        "correct": best == answer,
+        "correct_norm": best_norm == answer,
+        "predicted": best,
+        "predicted_norm": best_norm,
+        "expected": answer,
+    }
+
+
+# Every method `[scoring] method` takes, with what it needs.
+ALL_METHODS = (
+    "last_number",
+    "gsm8k",
+    "exact_match",
+    "regex",
+    "token_f1",
+    "rouge_l",
+    "bleu",
+    "multiple_choice",
+    "choice_logprob",
+)
+TEXT_METHODS = ("exact_match", "regex", "token_f1", "rouge_l", "bleu")
+GRADED_METHODS = ("token_f1", "rouge_l", "bleu")
+CHOICE_METHODS = ("multiple_choice", "choice_logprob")

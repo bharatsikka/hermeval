@@ -137,7 +137,29 @@ Point to your questions file. The preview shows the first items, so you can
 see at once whether the question and answer fields are the right ones.
 **Hash the file** pins the dataset.
 
-## 4. Prompt
+## 4. Task
+
+How each answer is scored. **Scoring method** chooses between reading a
+number (the default), comparing text (exact match, a pattern, or graded by
+token F1, ROUGE-L or BLEU, with **Right from** as the threshold), the
+letter of a choice, or multiple choice by probability, where nothing is
+generated and each choice is scored by how probable the model finds it.
+The fields below the method apply to some methods only; each one's (i)
+says which. Multiple choice by probability needs vLLM or SGLang and the
+prompt sent as text (**Who applies the model's chat template** on the
+Prompt tab: nobody, or hermeval); on another engine the tab's checklist
+says why it cannot run.
+
+**Or a task file of lm-evaluation-harness** takes the task from the
+harness's YAML file instead: its prompt, choices, reference and metric.
+Its hash pins it, as for the dataset. What the harness does that hermeval
+does not (its Python functions, few-shot examples, other metrics) is
+refused on this tab with the reason. See [Tasks](outputs.md#tasks).
+
+The Dataset tab has the dataset's **Licence**: the checklist warns when it
+is missing or does not allow commercial use.
+
+## 5. Prompt
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-5-prompt-dark.png">
@@ -152,13 +174,14 @@ SGLang cannot.)
 
 **Who applies the model's chat template** chooses whether the engine wraps
 each question in the model's own format, or hermeval does it and sends the
-finished text, as the published studies do. On llama.cpp and Ollama both
+finished text, as the published studies do, or nobody does (the text is
+sent as it is, for a base model or a harness task). On llama.cpp and Ollama both
 ways gave exactly the same answers; see
 [who applies the chat template](outputs.md#who-applies-the-chat-template).
 In the second case, **Show what the model receives** shows hermeval's own
 rendering.
 
-## 5. Settings
+## 6. Settings
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-6-settings-dark.png">
@@ -182,7 +205,7 @@ checklist says so under *speed*: for a long run, record them on a few
 questions instead. **Seeds** repeats the whole run once for each seed you
 list.
 
-## 6. Checklist
+## 7. Checklist
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-7-checklist-review-dark.png">
@@ -210,7 +233,7 @@ Here the engine is not running:
   <img alt="The checklist when the engine is not running" src="images/ui-12-blocked.png">
 </picture>
 
-## 7. Run
+## 8. Run
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-10-run-dark.png">
@@ -237,7 +260,7 @@ afresh.
 When the run finishes, the tab shows its score, interval and timing, and
 **Compare this run** opens the Compare tab with it.
 
-## 8. Compare
+## 9. Compare
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-11-compare-dark.png">
@@ -255,7 +278,7 @@ in one compared run. The highlighted part is where the two answers stop
 being the same, with the token where they part when token probabilities
 were recorded. Untick **Only answers that differ** to see every question.
 
-## 9. Spec file
+## 10. Spec file
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-9-spec-file-dark.png">

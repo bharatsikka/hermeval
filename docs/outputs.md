@@ -31,6 +31,7 @@ relative to the spec file.
 | `dataset_path` | text | the questions file (see [The dataset](#the-dataset)) |
 | `model_path` | text | optional: the model file or directory, so hermeval can hash it and read its chat template |
 | `api_key_env` | text | hosted services: the name of the environment variable holding the key |
+| `task_path` | text | with `[task]`: the lm-evaluation-harness task file (YAML); see [Tasks](#tasks) |
 
 **`[engine]`** (required)
 
@@ -59,14 +60,15 @@ relative to the spec file.
 | `name`, `split` | text | recorded with the run |
 | `items` | whole number, at least 1 | use only the first N questions, in file order; leave it out to use them all |
 | `sha256` | text | pins the questions file; a different file stops the run |
+| `licence` | text | the dataset's licence, from its card (for example `MIT`, `CC-BY-SA-4.0`); recorded with the run, and the checklist warns when it is missing or does not allow commercial use (a Creative Commons NC licence, "research only") |
 
 **`[prompt]`** (required)
 
 | Key | Type | Meaning |
 |---|---|---|
 | `system` | text | the system message sent before every question |
-| `template` | text | what each question is put into; `{question}` is replaced by it |
-| `render` | `engine` or `hermeval` | who applies the model's chat template; see [below](#who-applies-the-chat-template) |
+| `template` | text | what each question is put into; `{question}` is replaced by it, and `{choices}` by a multiple-choice question's choices, one per line after their label (`A. ...`); without a template the question is sent as it is |
+| `render` | `engine`, `hermeval` or `plain` | who applies the model's chat template: the engine, hermeval, or nobody (`plain`: the text is sent as it is, as lm-evaluation-harness does for a base model; `system` is then not allowed); see [below](#who-applies-the-chat-template) |
 | `chat_template_path`, `chat_template_sha256` | text | with `render = "hermeval"`: a template file to use instead of the model's own, and the template's hash |
 | `tokens_sha256` | text | pins the rendered prompts as tokens, where the engine reports them (llama.cpp, vLLM) |
 | `text_sha256` | text | pins the finished prompt text, with `render = "hermeval"` |
@@ -86,12 +88,35 @@ relative to the spec file.
 | `stream` | true/false | receive answers token by token, to time them; see [Streaming](#streaming-for-timing) |
 | `context_length` | whole number | the context the engine was started with, per request (for llama.cpp, per slot); recorded, not sent, and checked where the engine reports it (see [Engine configuration](#engine-configuration)) |
 
-**`[scoring]`** (optional)
+**`[scoring]`** (optional): how answers are scored; see [Tasks](#tasks).
+A key that does not apply to the method is refused.
 
 | Key | Type | Meaning |
 |---|---|---|
-| `method` | `last_number` or `gsm8k` | how an answer is read; see [Scoring](#scoring) |
+| `method` | `last_number`, `gsm8k`, `exact_match`, `regex`, `token_f1`, `rouge_l`, `bleu`, `multiple_choice` or `choice_logprob` | how an answer is scored |
 | `question_field`, `answer_field` | text | the dataset's field names, if not `question` and `answer` |
+| `choices_field` | text | multiple choice: the field holding the list of choices |
+| `choice_fields` | list of texts | multiple choice: one field per choice, instead of `choices_field` |
+| `labels` | list of texts | multiple choice: the labels of the choices, `A`, `B`, `C`, ... by default |
+| `choice_continuation` | `text` or `label` | `choice_logprob`: score each choice's text after the prompt (default), or its label |
+| `target_delimiter` | text | `choice_logprob`: what comes between the prompt and the choice; a space by default, as in the harness |
+| `normalise` | list of texts | text methods: what is ignored when comparing, from `strip`, `case`, `punctuation`, `articles`, `whitespace`; by default `["strip"]`, and SQuAD's `["case", "punctuation", "articles", "whitespace"]` for `token_f1`, `rouge_l` and `bleu` |
+| `ignore` | list of texts | text methods: regular expressions whose matches are removed from the answer and the reference before comparing |
+| `pattern` | text | text methods: a regular expression that reads the answer out of the reply (its first group that matched, else the whole match); required by `regex` |
+| `match` | `last` or `first` | which match of `pattern` is read; `last` by default |
+| `threshold` | number from 0 to 1 | `token_f1`, `rouge_l`, `bleu`: an answer counts as right from this value; 1 by default |
+
+**`[task]`** (optional): an lm-evaluation-harness task file defines the
+task instead of `[scoring]`; see [Tasks](#tasks). Needs `local.task_path`.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `source` | `lm-evaluation-harness` | where the task file comes from |
+| `name` | text | the task's name (`task:` in its file); checked against the file |
+| `version` | text | the task's version (`metadata.version` in its file); checked against the file |
+| `sha256` | text | pins the task file (and any file it includes); a different file stops the run |
+| `harness_version` | text | the lm-evaluation-harness release the file was taken from; recorded |
+| `num_fewshot` | whole number, 0 | `0` runs a task whose file asks for examples before each question zero-shot, as `lm_eval --num_fewshot 0` does |
 
 **`[determinism]`** (optional)
 
@@ -117,9 +142,21 @@ reference answer, by default in the fields `question` and `answer`:
 {"question": "Tom has 3 apples and buys 2 more. How many has he?", "answer": "3 + 2 = 5\n#### 5"}
 ```
 
-The reference value is the number after `####` (the GSM8K convention), or
-the last number in the answer when there is no `####`, so `"answer": "5"`
-works too.
+For the number methods, the reference value is the number after `####`
+(the GSM8K convention), or the last number in the answer when there is no
+`####`, so `"answer": "5"` works too. For the text methods the answer is
+text, or a list of acceptable texts. For multiple choice, an item also has
+its choices, and its answer names the right one: by its index from 0, its
+label, or its text:
+
+```json
+{"question": "Which gas do plants take in?", "choices": ["Oxygen", "Carbon dioxide", "Helium"], "answer": 1}
+```
+
+For an lm-evaluation-harness task, each line is a row of the dataset the
+task names (`dataset_path`, `dataset_name`, its test split), with the same
+fields, so the task's templates read it as the harness does. See
+[Tasks](#tasks) for how to write such a file.
 
 ### Hermetic
 
@@ -167,6 +204,7 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 | `model` | the hashes of the weights the engine loaded (`served`; for GGUF both `weights_sha256` and `weights_sha256_legacy`), whether they match the spec (`verified`), and which hash matched (`matched`: `weights_sha256`, `weights_sha256_legacy` or `sha256`) |
 | `dataset` | the dataset file's hash |
 | `prompts` | who applied the chat template (`render`), the template's source and hash, and the hashes and number of tokens of all rendered prompts |
+| `task` | how answers were scored: `source` (`spec` or `lm-evaluation-harness`), `method`, `kind` (`generate`, or `loglikelihood` for multiple choice by probability); for a harness task also its `name`, `version`, file and `sha256`, `metrics`, the dataset it names, its generation settings, and `notes` on what was not computed (such as a second filter pipeline) |
 | `engine_observed.version` | the version the engine reports about itself |
 | `engine_observed.generation_defaults` | the settings the engine applies when a request does not give them |
 | `engine_observed.chat_template`, `chat_template_sha256` | the template the engine wraps messages in |
@@ -198,14 +236,17 @@ One line per answer:
 | `request_sha256` | the hash of the exact request sent |
 | `prompt` | the rendered prompt's token count and hashes, where the engine can report them |
 | `text` | the answer |
-| `predicted`, `expected`, `correct` | the value read from the answer (null if none was found), the reference value, the verdict |
+| `predicted`, `expected`, `correct` | the value read from the answer (null if none was found), the reference value, the verdict; for multiple choice, the labels (by letter) or the indexes (by probability) of the chosen and the right choice |
+| `graded` | `token_f1`, `rouge_l`, `bleu`: the answer's value from 0 to 1 (the best over several references) |
+| `choices` | `multiple_choice`: the choices; `choice_logprob`: each choice with its `continuation` (the text scored), `logprob` (summed over its tokens), `logprob_per_character`, `greedy` (whether each of its tokens was the most probable), `context_tokens`, and every `tokens` entry with its id, text and log-probability |
+| `correct_norm`, `predicted_norm` | `choice_logprob`: the verdict and the pick by log-probability per character (the harness's acc_norm) |
 | `finish_reason` | why the engine stopped; `length` means the answer was cut off |
 | `prompt_tokens`, `completion_tokens` | the engine's own token counts |
 | `seconds` | how long the request took |
 | `first_token_seconds`, `token_gaps` | streamed answers only: seconds until the first token, and the seconds between each later one |
 | `system_fingerprint`, `model_reported`, `provider_reported` | who answered, as the engine or service said; for a router, the provider it chose |
 | `request` | the exact request sent (its hash is `request_sha256`) |
-| `raw` | the engine's whole reply, including token probabilities when asked for; a streamed reply is put back together into the same shape |
+| `raw` | the engine's whole reply, including token probabilities when asked for; a streamed reply is put back together into the same shape; for `choice_logprob`, every reply under `replies` (and every request under `request.requests`) |
 
 To record token probabilities, add to `[settings]`:
 
@@ -328,6 +369,12 @@ template output byte for byte. So switching to `render = "hermeval"`
 removes one possible source of difference between engines without adding
 another (see `experiments/feasibility/README.md`).
 
+`render = "plain"` applies no chat template at all: the template's text is
+sent as it is, the way the same routes carry it. It is for base models,
+and for lm-evaluation-harness tasks, which send a base model plain text
+(the harness applies a chat template only when asked with
+`--apply_chat_template`; `render = "hermeval"` is the equivalent here).
+
 What hermeval cannot control is a token an engine adds on its own, such as
 a start token: [1] found Ollama adding one even in raw mode. The report's
 "Prompt tokens differ" column shows when two engines counted different
@@ -384,6 +431,8 @@ same numbers for other programs.
 | Output tokens, Length spread | average answer length, and how much each answer's length varies across passes ("Avg_Std@Output_Length" in [2]) |
 | Cut off | share of answers that hit the length limit |
 | No answer found | share of answers with no value to score |
+| Mean graded score | `token_f1`, `rouge_l`, `bleu`: the mean of each answer's value from 0 to 1 (the score is the share at or above `threshold`) |
+| Score by probability per character | `choice_logprob`: the share right when each choice's log-probability is divided by its length in characters (the harness's acc_norm; the score is its acc) |
 | Seconds per answer, 95th percentile, Tokens per second | timing as seen from hermeval |
 | First token, 95th percentile | streamed runs: seconds until the first token arrived ("TTFT" in [1]); `--format json` also gives the median and the 99th percentile |
 | Between tokens | streamed runs: average time between tokens ("ITL" in [1]) |
@@ -409,6 +458,8 @@ same numbers for other programs.
 | Length bias, Length magnitude | average signed and absolute difference in answer length, in tokens [1] |
 | Within 25 tokens | share of answers whose length is within 25 tokens of the baseline's [1] |
 | Prompt tokens differ | questions where the two engines counted different prompt lengths |
+| Choice log-probability error, Largest choice log-probability change | `choice_logprob`: the root mean square and the largest difference of each choice's log-probability from the baseline's, over every choice of every question |
+| Per-character picks differ | `choice_logprob`: share of questions where the choice picked per character differs from the baseline's |
 
 ### Across all runs
 
@@ -421,16 +472,169 @@ answers are not identical in every run and where they first part
 varies before that ("Avg_Std@top1_prob"), and how much each answer's length
 varies ("Avg_Std@Output_Length").
 
-## Scoring
+## Tasks
 
-`[scoring] method` chooses how an answer is read:
+A task says what each item asks, what its choices are, what its reference
+answer is, and how an answer is scored. It comes from `[scoring]`, or from
+an lm-evaluation-harness task file (`[task]`). The checklist's *task* item
+says which, and refuses what hermeval cannot run as declared.
 
-| Method | Reads |
-|---|---|
-| `last_number` (default) | the last number in the answer |
-| `gsm8k` | as [1]'s code does: a number after `####`, then in `\boxed{}`, then after "The answer is", and only then the last number |
+### Scoring methods
 
-The reference answer's number is the one after `####`.
+| Method | The model | Scored by |
+|---|---|---|
+| `last_number` (default) | writes an answer | the last number in it, against the number after `####` in the reference |
+| `gsm8k` | writes an answer | as [1]'s code does: a number after `####`, then in `\boxed{}`, then after "The answer is", and only then the last number |
+| `exact_match` | writes an answer | the answer (or what `pattern` reads from it), normalised, equals the reference, or one of several |
+| `regex` | writes an answer | the same, with `pattern` required: what the pattern reads is the answer |
+| `token_f1` | writes an answer | SQuAD's token F1: the overlap of its words with the reference's |
+| `rouge_l` | writes an answer | ROUGE-L F-measure: the longest common subsequence of words (lower case, letters and digits, no stemming, as Google's rouge-score tokenizes) |
+| `bleu` | writes an answer | sentence BLEU from 0 to 1: n-grams up to 4, brevity penalty, sacrebleu's default smoothing for sentence BLEU (`exp`); words and punctuation are separate tokens |
+| `multiple_choice` | writes the label of a choice | the label it picks, against the right one |
+| `choice_logprob` | writes nothing | each choice's log-probability after the prompt; the most probable choice is the pick |
+
+`token_f1`, `rouge_l` and `bleu` give each answer a value from 0 to 1
+(`graded`); it counts as right from `threshold` (1 by default), and the
+report gives the mean. They are hermeval's own code (no dependency), and
+BLEU here is computed per answer and averaged, not over the whole corpus
+as lm-evaluation-harness's `bleu` metric does, so the two are not the same
+number.
+
+**Reading a label.** `multiple_choice` takes, in order: the last "answer
+is X", "Answer: X" or "option X"; a reply that is only a label (`B`, `(B)`,
+`B.`); a first line that starts with one (`B. ...`); the last label in
+parentheses or bold; the one label standing alone as a word, if exactly
+one does; and last, the one choice whose text the reply contains, if
+exactly one does. Anything else is "no answer found", and wrong. Put the
+choices in the prompt with `{choices}`:
+
+```toml
+[prompt]
+template = "{question}\n{choices}\nAnswer with the letter of the right choice."
+
+[scoring]
+method = "multiple_choice"
+choices_field = "choices"
+```
+
+### Multiple choice by probability
+
+This is how lm-evaluation-harness scores MMLU, ARC, HellaSwag and most
+multiple-choice benchmarks: the model generates nothing; for each choice,
+the engine reports how probable each of its tokens is after the prompt,
+and the choice with the highest sum of log-probabilities is the model's
+pick (acc). The report also gives the pick per character of the choice
+(acc_norm), which the harness reports beside it, because a long choice has
+more tokens to lose probability on.
+
+hermeval computes it as the harness does: spaces at the end of the prompt
+move to the start of the choice; the prompt (with the engine's start
+token) and the choice (without) are tokenized apart by the engine's own
+tokenizer and joined; the choice's tokens are summed. `target_delimiter`
+(a space by default) comes between them, and `choice_continuation =
+"label"` scores the labels instead, as MMLU does with its choices written
+into the prompt.
+
+```toml
+[prompt]
+template = "Question: {question}\nAnswer:"
+render = "plain"          # or "hermeval", with the model's chat template
+
+[scoring]
+method = "choice_logprob"
+choices_field = "choices"
+```
+
+It needs the log-probabilities of prompt tokens, which not every engine
+reports. The checklist refuses a run where the engine cannot report them
+(BLOCKED, with the reason), and scores the first item's choices before a
+run to see that it does (*prompt log-probabilities*); hermeval never falls
+back to another way of scoring.
+
+| Engine | How | |
+|---|---|---|
+| vLLM | `/v1/completions` with the prompt as token ids, `echo`, `max_tokens = 0`, `logprobs = 1`; tokens from `/tokenize` | supported |
+| SGLang | `/generate` with `input_ids`, `return_logprob`, `logprob_start_len = 0`, `max_new_tokens = 0`; tokens from `/tokenize` | supported |
+| llama.cpp | its server reports probabilities only for tokens it generates (`n_probs`) | refused |
+| Ollama | reports probabilities only for tokens it generates | refused |
+| Hosted services | few report prompt log-probabilities, and hermeval cannot tokenize for them | refused |
+
+The vLLM and SGLang requests follow their documentation, are tested against
+hermeval's fake engine, and were run live on vLLM 0.33.0 and SGLang 0.5.23
+([experiments/mc-live](../experiments/mc-live/README.md): the two engines
+picked the same choice on 49 of 50 MMLU questions). Every choice's tokens and log-probabilities are stored
+(`choices` in [responses.jsonl](#responsesjsonl)), so two runs are compared
+choice by choice as well as by verdict. Temperature and `max_tokens` do not
+apply: nothing is sampled.
+
+### lm-evaluation-harness task files
+
+[lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness)
+(EleutherAI, MIT licence) defines each benchmark in a YAML task file.
+hermeval can take such a file as the task, so a benchmark runs as the
+harness defines it, with hermeval's checks around it. hermeval does not
+install or import the harness: it reads the file (with PyYAML) and renders
+its Jinja templates the way the harness does, in Jinja's sandbox.
+
+```toml
+[local]
+task_path = "arc_easy.yaml"     # copied from lm_eval/tasks/arc/
+dataset_path = "arc_easy-test.jsonl"
+
+[dataset]
+name = "allenai/ai2_arc ARC-Easy"
+split = "test"
+licence = "CC-BY-SA-4.0"
+sha256 = "..."
+
+[task]
+source = "lm-evaluation-harness"
+name = "arc_easy"
+version = "1.0"
+harness_version = "0.4.9"
+sha256 = "..."                  # `hermeval check` offers it
+
+[prompt]
+render = "plain"                # the harness sends a base model plain text
+```
+
+The dataset is not downloaded: it is still a local JSON Lines file pinned
+by its hash, one row of the task's dataset per line (for example, saved
+with the `datasets` library: `load_dataset("allenai/ai2_arc", "ARC-Easy",
+split="test").to_json("arc_easy-test.jsonl")`). Record the dataset's own
+licence in `[dataset] licence`; the harness's MIT licence covers the
+harness, not the datasets its tasks name.
+
+Supported, from a task file:
+
+- `output_type: multiple_choice`, scored by probability as above, with the
+  `acc` and `acc_norm` metrics;
+- `output_type: generate_until`, with the `exact_match` metric and its
+  `ignore_case`, `ignore_punctuation` and `regexes_to_ignore`; the first
+  filter pipeline when it is made of `regex` (with `group_select` 0 or -1),
+  `take_first`, `lowercase`, `uppercase` and `remove_whitespace` (the
+  manifest notes any other pipeline as not computed); and
+  `generation_kwargs` (`until`, `max_gen_toks`, `do_sample`, temperature),
+  which the checklist compares with `settings.stop` and
+  `settings.max_tokens` and offers to set;
+- `doc_to_text`, `doc_to_target` and `doc_to_choice` as a field name, a
+  Jinja template, a list or a whole number; `description`;
+  `target_delimiter`; `include` of other files beside it (all of them are
+  pinned by `task.sha256`: one file's own sha256, or for several, one hash
+  over each file's name and sha256 in the order read).
+
+Refused, with the reason:
+
+- anything that runs the harness's Python (`!function`: `process_docs`,
+  custom `process_results`, utility functions), and `unsafe_code`;
+- few-shot examples: a file that asks for them runs only with
+  `task.num_fewshot = 0` (zero-shot);
+- other output types (`loglikelihood`, `loglikelihood_rolling`), other
+  metrics (`f1`, `mcc`, `bleu`, `brier_score`, ...), other filters, and
+  any key hermeval does not know.
+
+The checklist warns when `[dataset] split` differs from the split the task
+evaluates.
 
 A dash means the number could not be computed: usually because token
 probabilities were not recorded, or the run has a single pass.

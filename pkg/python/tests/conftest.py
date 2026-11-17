@@ -51,6 +51,13 @@ class FakeEngine:
         self.server_info = None
         # Requests to /tokenize, to count how often prompts are rendered.
         self.tokenized = 0
+        # Prompt log-probabilities (vLLM's completions with echo, SGLang's
+        # /generate): the log-probability of the character at `position` of
+        # the prompt text, given the text. False: the engine does not
+        # report them (an older version).
+        self.prompt_logprob = lambda text, position: -1.0
+        self.prompt_logprobs = True
+        self.scored = []
         self.loaded = False
         self.unloads = 0
         # To see how many requests are in flight at once.
@@ -158,6 +165,59 @@ class FakeEngine:
                     }
                 )
 
+            def _prompt_logprobs(self, body):
+                """The log-probability of every token of a prompt given as
+                token ids, as vLLM (echo) and SGLang (/generate) report it."""
+                engine.scored.append(body)
+                ids = body.get("input_ids") or body["prompt"]
+                text = "".join(chr(i) for i in ids)
+                values = [None] + [
+                    engine.prompt_logprob(text, i) for i in range(1, len(ids))
+                ]
+                if not engine.prompt_logprobs:
+                    values = [None] * len(ids)
+                if self.path == "/generate":
+                    self._send(
+                        {
+                            "text": "",
+                            "meta_info": {
+                                "prompt_tokens": len(ids),
+                                "input_token_logprobs": [
+                                    [v, i, chr(i)] for v, i in zip(values, ids)
+                                ],
+                                "input_top_logprobs": [None]
+                                + [
+                                    [[v, i, chr(i)]]
+                                    for v, i in zip(values[1:], ids[1:])
+                                ],
+                            },
+                        }
+                    )
+                    return
+                logprobs = {
+                    "tokens": [chr(i) for i in ids],
+                    "token_logprobs": values,
+                    "top_logprobs": [None]
+                    + [{chr(i): v} for v, i in zip(values[1:], ids[1:])],
+                    "text_offset": list(range(len(ids))),
+                }
+                self._send(
+                    {
+                        "model": body["model"],
+                        "choices": [
+                            {
+                                "index": 0,
+                                "text": text,
+                                "finish_reason": "length",
+                                "logprobs": logprobs
+                                if engine.prompt_logprobs
+                                else None,
+                            }
+                        ],
+                        "usage": {"prompt_tokens": len(ids), "completion_tokens": 0},
+                    }
+                )
+
             def _send(self, payload):
                 data = json.dumps(payload).encode()
                 self.send_response(200)
@@ -240,13 +300,20 @@ class FakeEngine:
                 if self.path == "/tokenize":
                     engine.tokenized += 1
                     # A tokenizer: one token per character. llama.cpp sends
-                    # the rendered text, vLLM the chat messages.
+                    # the rendered text, vLLM the chat messages. Asked for
+                    # special tokens, it starts with a BOS (token 1).
                     text = (
                         body.get("content")
                         or body.get("prompt")
                         or "".join(m["content"] for m in body["messages"])
                     )
-                    self._send({"tokens": [ord(c) for c in text]})
+                    bos = [1] if body.get("add_special_tokens") else []
+                    self._send({"tokens": bos + [ord(c) for c in text]})
+                    return
+                if self.path == "/generate" or (
+                    self.path == "/v1/completions" and body.get("echo")
+                ):
+                    self._prompt_logprobs(body)
                     return
                 if self.path == "/api/generate" and "prompt" not in body:
                     engine.unloads += 1

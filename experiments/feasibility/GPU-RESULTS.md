@@ -193,7 +193,8 @@ questions, so recording probabilities does not change the answers.
   model family would separate hardware and model effects from these;
   reference 2 covers hardware.
 - **One benchmark.** GSM8K's numeric answers; multiple-choice scoring is
-  hermeval 0.3.0's.
+  hermeval 0.3.0's, and a first run of it on vLLM and SGLang (50 MMLU
+  questions, same GPU and model) is in [mc-live](../mc-live/README.md).
 - **Not one commit.** The runs were made over two days while hermeval was
   being fixed; each manifest records its commit (`hermeval_revision`). The
   runs before PR 35 lack the manifest's `engine_configuration` field and

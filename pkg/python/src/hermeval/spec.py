@@ -22,6 +22,11 @@ REQUIRED_TABLES = ("engine", "model", "dataset", "prompt", "settings")
 UNHASHED_TABLES = ("run", "local")
 
 
+# Who applies the chat template: the engine (messages are sent), hermeval
+# (finished text is sent), or nobody (the prompt is sent as plain text, as
+# lm-evaluation-harness does for a base model).
+RENDER_MODES = ("engine", "hermeval", "plain")
+
 # The engines hermeval knows how to talk to and check.
 ENGINE_NAMES = ("llama.cpp", "ollama", "vllm", "sglang", "hosted")
 
@@ -35,6 +40,7 @@ SCHEMA: dict[str, dict[str, str]] = {
         "dataset_path": "text",
         "model_path": "text",
         "api_key_env": "text",
+        "task_path": "text",
     },
     "engine": {
         "name": "text",
@@ -54,7 +60,13 @@ SCHEMA: dict[str, dict[str, str]] = {
         "weights_sha256": "text",
         "sha256": "text",
     },
-    "dataset": {"name": "text", "split": "text", "items": "whole", "sha256": "text"},
+    "dataset": {
+        "name": "text",
+        "split": "text",
+        "items": "whole",
+        "sha256": "text",
+        "licence": "text",
+    },
     "prompt": {
         "system": "text",
         "template": "text",
@@ -83,7 +95,30 @@ SCHEMA: dict[str, dict[str, str]] = {
         "frequency_penalty": "number",
         "stop": "texts",
     },
-    "scoring": {"method": "text", "question_field": "text", "answer_field": "text"},
+    "scoring": {
+        "method": "text",
+        "question_field": "text",
+        "answer_field": "text",
+        "choices_field": "text",
+        "choice_fields": "texts",
+        "labels": "texts",
+        "choice_continuation": "text",
+        "target_delimiter": "text",
+        "normalise": "texts",
+        "ignore": "texts",
+        "pattern": "text",
+        "match": "text",
+        "threshold": "number",
+    },
+    # A task defined by an lm-evaluation-harness task file (local.task_path).
+    "task": {
+        "source": "text",
+        "name": "text",
+        "version": "text",
+        "harness_version": "text",
+        "sha256": "text",
+        "num_fewshot": "whole",
+    },
     "determinism": {
         "required": "flag",
         "repeats": "whole",
@@ -145,7 +180,7 @@ def problems(spec: dict[str, Any]) -> tuple[list[str], list[str]]:
     to the engine as is), unless it is close to one it knows: then it is
     taken for a typo.
     """
-    from hermeval.scoring import METHODS
+    from hermeval import scoring
 
     errors: list[str] = []
     warnings: list[str] = []
@@ -192,8 +227,11 @@ def problems(spec: dict[str, Any]) -> tuple[list[str], list[str]]:
             + _like(name, ENGINE_NAMES)
         )
     choices = {
-        ("prompt", "render"): ("engine", "hermeval"),
-        ("scoring", "method"): tuple(METHODS),
+        ("prompt", "render"): RENDER_MODES,
+        ("scoring", "method"): scoring.ALL_METHODS,
+        ("scoring", "match"): ("last", "first"),
+        ("scoring", "choice_continuation"): ("text", "label"),
+        ("task", "source"): ("lm-evaluation-harness",),
     }
     for (table, key), allowed in choices.items():
         value = (
@@ -204,6 +242,7 @@ def problems(spec: dict[str, Any]) -> tuple[list[str], list[str]]:
                 f'{table}.{key} "{value}" must be one of {", ".join(allowed)}.'
                 + _like(value, allowed)
             )
+    errors += _task_problems(spec)
     settings = spec.get("settings", {})
     if isinstance(settings, dict) and _is_kind(
         settings.get("temperature", 0), "number"
@@ -220,6 +259,115 @@ def problems(spec: dict[str, Any]) -> tuple[list[str], list[str]]:
             "determinism.seeds is empty; list at least one seed, or leave it out"
         )
     return errors, warnings
+
+
+def _table(spec: dict[str, Any], name: str) -> dict[str, Any]:
+    found = spec.get(name)
+    return found if isinstance(found, dict) else {}
+
+
+def _task_problems(spec: dict[str, Any]) -> list[str]:
+    """What is wrong with how the spec says answers are scored: keys that
+    do not apply to the method, a method without what it needs, patterns
+    that do not compile."""
+    import re
+
+    from hermeval import scoring
+
+    errors: list[str] = []
+    table = _table(spec, "scoring")
+    prompt = _table(spec, "prompt")
+    method = table.get("method", "last_number")
+    render = prompt.get("render", "engine")
+    if not isinstance(method, str) or method not in scoring.ALL_METHODS:
+        method = None  # already reported
+    if "task" in spec:
+        reading = {"question_field", "answer_field"}
+        extra = sorted(set(table) - reading)
+        if extra:
+            errors.append(
+                "the task file decides how answers are scored; remove "
+                + ", ".join(f"scoring.{key}" for key in extra)
+            )
+        local = _table(spec, "local")
+        if "local" in spec and not local.get("task_path"):
+            errors.append("[task] needs local.task_path: the harness task file")
+    for value in _as_list(table.get("normalise")):
+        if isinstance(value, str) and value not in scoring.NORMALISE:
+            errors.append(
+                f'scoring.normalise "{value}" must be among '
+                f"{', '.join(scoring.NORMALISE)}.{_like(value, scoring.NORMALISE)}"
+            )
+    for key in ("pattern", "ignore"):
+        for value in _as_list(table.get(key)):
+            if not isinstance(value, str):
+                continue
+            try:
+                re.compile(value)
+            except re.error as error:
+                errors.append(
+                    f"scoring.{key} {value!r} is not a valid pattern: {error}"
+                )
+    threshold = table.get("threshold")
+    if _is_kind(threshold, "number") and not 0 <= threshold <= 1:
+        errors.append(f"scoring.threshold must be from 0 to 1, not {threshold}")
+    labels = _as_list(table.get("labels"))
+    if labels and len(set(labels)) != len(labels):
+        errors.append("scoring.labels must all differ")
+    if method is None:
+        return errors
+    # Each key, with the methods it applies to.
+    applies = {
+        "pattern": scoring.TEXT_METHODS,
+        "match": scoring.TEXT_METHODS,
+        "normalise": scoring.TEXT_METHODS,
+        "ignore": scoring.TEXT_METHODS,
+        "threshold": scoring.GRADED_METHODS,
+        "choices_field": scoring.CHOICE_METHODS,
+        "choice_fields": scoring.CHOICE_METHODS,
+        "labels": scoring.CHOICE_METHODS,
+        "choice_continuation": ("choice_logprob",),
+        "target_delimiter": ("choice_logprob",),
+    }
+    for key, methods in applies.items():
+        if key in table and method not in methods:
+            errors.append(
+                f"scoring.{key} does not apply to method {method}; it is for "
+                + ", ".join(methods)
+            )
+    if method == "regex" and not table.get("pattern"):
+        errors.append(
+            'scoring.method "regex" needs scoring.pattern: what to read the answer '
+            "with, for example pattern = 'Answer: (\\w+)'"
+        )
+    if method in scoring.CHOICE_METHODS and "task" not in spec:
+        if "choices_field" in table and "choice_fields" in table:
+            errors.append(
+                "set scoring.choices_field or scoring.choice_fields, not both"
+            )
+        elif not (table.get("choices_field") or table.get("choice_fields")):
+            errors.append(
+                f'scoring.method "{method}" needs the choices: set choices_field (a '
+                "field holding a list) or choice_fields (one field per choice)"
+            )
+    if method == "choice_logprob" and render == "engine":
+        errors.append(
+            'scoring.method "choice_logprob" scores text, so it needs '
+            'prompt.render = "plain" (the prompt as it is) or "hermeval" (with '
+            "the model's chat template applied here)"
+        )
+    if render == "plain" and prompt.get("system"):
+        errors.append(
+            'prompt.system needs a chat template; with render = "plain" put it '
+            "in prompt.template"
+        )
+    return errors
+
+
+def _as_list(value: Any) -> list[Any]:
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
 
 
 def load_spec(path: str | Path) -> dict[str, Any]:

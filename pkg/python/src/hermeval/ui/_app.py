@@ -36,6 +36,7 @@ TABS = [
     "Engine",
     "Model",
     "Dataset",
+    "Task",
     "Prompt",
     "Settings",
     "Checklist",
@@ -53,7 +54,8 @@ TAB_CHECKS = {
         "environment",
     ),
     "Model": ("weights",),
-    "Dataset": ("dataset", "dataset format"),
+    "Dataset": ("dataset", "dataset format", "dataset licence"),
+    "Task": ("task", "prompt log-probabilities"),
     "Prompt": ("prompt",),
     "Settings": (
         "repeatability",
@@ -256,6 +258,7 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             tags.div(),
             text("scoring", "question_field", "Question field", "question"),
             text("scoring", "answer_field", "Answer field", "answer"),
+            text("dataset", "licence", "Licence", "for example MIT or CC-BY-SA-4.0"),
             class_="hv-grid",
         ),
         tags.div(
@@ -272,6 +275,84 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
         ),
         ui.output_ui("dataset_preview"),
         ui.output_ui("checks_dataset"),
+    )
+    task_tab = ui.nav_panel(
+        "Task",
+        _lede(
+            "How each answer is scored. The model writes an answer that is read "
+            "and compared with the reference (a number, text, or the letter of "
+            "a choice), or, for multiple choice by probability, nothing is "
+            "generated and each choice is scored by how probable the model "
+            "finds it, as lm-evaluation-harness scores MMLU or ARC."
+        ),
+        tags.div(
+            ui.input_select(
+                "scoring__method",
+                _label("scoring__method", "Scoring method"),
+                L.METHODS,
+                selected=start["scoring__method"] or "last_number",
+            ),
+            text(
+                "scoring", "choices_field", "Choices field (multiple choice)", "choices"
+            ),
+            ui.input_select(
+                "scoring__choice_continuation",
+                _label(
+                    "scoring__choice_continuation", "What is scored (by probability)"
+                ),
+                {"text": "Each choice's text", "label": "Each choice's letter"},
+                selected=start["scoring__choice_continuation"] or "text",
+            ),
+            text(
+                "scoring",
+                "pattern",
+                "Pattern that reads the answer (text methods)",
+                "Answer: (.*)",
+            ),
+            text(
+                "scoring",
+                "normalise",
+                "Normalise before comparing (text methods)",
+                "strip, case, punctuation, articles, whitespace",
+            ),
+            number(
+                "scoring",
+                "threshold",
+                "Right from (graded methods, 0 to 1)",
+                min=0,
+                max=1,
+                step=0.05,
+            ),
+            class_="hv-grid",
+        ),
+        _hint(
+            "Multiple choice by probability needs vLLM or SGLang, which report "
+            "the probability of every prompt token, and the prompt sent as "
+            "text (Prompt tab: plain, or hermeval). Choices in several fields, "
+            "labels other than A, B, C, and the other keys in the spec "
+            "reference are set in the spec file."
+        ),
+        tags.h6("Or a task file of lm-evaluation-harness", class_="mt-3"),
+        tags.div(
+            text("local", "task_path", "Task file (YAML)", "arc_easy.yaml"),
+            text("task", "name", "Task name", "arc_easy"),
+            text("task", "version", "Task version", "1.0"),
+            number(
+                "task", "num_fewshot", "Examples before each question", min=0, max=0
+            ),
+            class_="hv-grid",
+        ),
+        tags.div(
+            text("task", "sha256", "Task file hash"),
+            class_="hv-mono hv-wide",
+        ),
+        _hint(
+            "The task file gives the prompt, the choices, the reference and the "
+            "metric; the scoring fields above are then left out. Its dataset is "
+            "still the JSON Lines file on the Dataset tab, pinned by its hash. "
+            "Tasks that run the harness's Python (!function) are refused."
+        ),
+        ui.output_ui("checks_task"),
     )
     prompt_tab = ui.nav_panel(
         "Prompt",
@@ -294,6 +375,7 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
                 {
                     "engine": "The engine (messages are sent)",
                     "hermeval": "hermeval (finished text is sent, as the published studies do)",
+                    "plain": "Nobody (the text is sent as it is, as for a base model)",
                 },
                 selected=start["prompt__render"] or "engine",
             ),
@@ -538,6 +620,7 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             engine_tab,
             model_tab,
             dataset_tab,
+            task_tab,
             prompt_tab,
             settings_tab,
             checklist_tab,
@@ -553,6 +636,17 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
         ),
         window_title="hermeval",
         fillable=False,
+    )
+
+
+def _first_messages(spec: dict[str, Any], path: Path, item: dict) -> list[dict]:
+    """The messages for one item, as the spec's task puts its question (and,
+    for multiple choice, its choices) into the template."""
+    from hermeval import task as tasks
+
+    task = tasks.from_spec(spec, path)
+    return runner.render_messages(
+        spec["prompt"], task.question(item), task.choices(item), task.labels
     )
 
 
@@ -771,15 +865,15 @@ def make_app(path: str | Path) -> App:
             if not items:
                 shown.set(("message", "The dataset file could not be read."))
                 return
-            field = spec.get("scoring", {}).get("question_field", "question")
-            if spec["prompt"].get("render") == "hermeval":
-                # hermeval applies the template itself: no engine is asked.
+            if spec["prompt"].get("render") in ("hermeval", "plain"):
+                # hermeval applies the template itself, or none is applied:
+                # no engine is asked.
                 try:
-                    found = template.find(spec, path)
-                    finished = template.render(
-                        found,
-                        runner.render_messages(spec["prompt"], str(items[0][field])),
-                    )
+                    messages = _first_messages(spec, path, items[0])
+                    if spec["prompt"].get("render") == "plain":
+                        finished = messages[-1]["content"]
+                    else:
+                        finished = template.render(template.find(spec, path), messages)
                 except (OSError, ValueError, KeyError) as error:
                     shown.set(("message", f"Could not apply the template: {error}"))
                     return
@@ -796,9 +890,7 @@ def make_app(path: str | Path) -> App:
                 shown.set(("text", finished, count))
                 return
             try:
-                body = runner.request_body(
-                    spec, runner.render_messages(spec["prompt"], str(items[0][field]))
-                )
+                body = runner.request_body(spec, _first_messages(spec, path, items[0]))
                 name = spec["engine"]["name"]
                 endpoint = spec["local"]["endpoint"].rstrip("/")
                 text_ = engines.rendered_text(endpoint, name, body)
@@ -929,6 +1021,10 @@ def make_app(path: str | Path) -> App:
             return cards(TAB_CHECKS["Dataset"])
 
         @render.ui
+        def checks_task() -> Tag:
+            return cards(TAB_CHECKS["Task"])
+
+        @render.ui
         def checks_prompt() -> Tag:
             return cards(TAB_CHECKS["Prompt"])
 
@@ -979,6 +1075,15 @@ def make_app(path: str | Path) -> App:
                 "template": input.prompt__template() or "{question}",
             }
             messages = runner.render_messages(prompt, sample)
+            if items:
+                # As the task reads the item: a harness task's own text, and
+                # the choices of a multiple-choice question.
+                try:
+                    messages = _first_messages(
+                        {**current(), "prompt": prompt}, path, items[0]
+                    )
+                except (OSError, ValueError, KeyError, TypeError):
+                    pass
             return tags.div(
                 tags.div("Messages for the first question", class_="hv-out-label"),
                 *[

@@ -44,18 +44,57 @@ FIELDS = {
     "Not part of the spec's hash.",
     "dataset__items": "Use only the first N questions, in file order. 0 uses them all.",
     "scoring__question_field": "The field in each line that holds the question.",
-    "scoring__answer_field": "The field that holds the reference answer. Its number "
-    "after #### is the right answer (the GSM8K convention).",
+    "scoring__answer_field": "The field that holds the reference answer: for the "
+    "number methods, its number after #### (the GSM8K convention); for text, the "
+    "text (or a list of acceptable texts); for multiple choice, the right "
+    "choice's index from 0, its letter, or its text.",
+    "dataset__licence": "The dataset's licence, from its card (for example MIT or "
+    "CC-BY-SA-4.0). Recorded with every run; the checklist warns when it is "
+    "missing or does not allow commercial use.",
+    # Task
+    "scoring__method": "How an answer is scored: a number read from it, text "
+    "compared exactly or by overlap (token F1, ROUGE-L, BLEU), the letter of a "
+    "choice, or each choice's probability (no answer is generated; vLLM and "
+    "SGLang only).",
+    "scoring__choices_field": "Multiple choice: the field holding the list of "
+    "choices. {choices} in the template puts them in, one per line after their "
+    "letter.",
+    "scoring__choice_continuation": "Multiple choice by probability: score each "
+    "choice's text after the prompt (as ARC and HellaSwag do), or its letter (as "
+    "MMLU does, with the choices written in the prompt).",
+    "scoring__pattern": "A regular expression that reads the answer out of the "
+    "reply: its first group, from the last match. Replies it finds nothing in "
+    "are wrong. Needed by the regex method.",
+    "scoring__normalise": "What is ignored when texts are compared, from: strip "
+    "(surrounding spaces), case, punctuation, articles (a, an, the), whitespace "
+    "(runs of spaces). Applied to the answer and the reference alike.",
+    "scoring__threshold": "Token F1, ROUGE-L and BLEU give each answer a number "
+    "from 0 to 1; an answer counts as right from this number. The report also "
+    "gives the mean.",
+    "local__task_path": "A task file of lm-evaluation-harness (YAML), relative to "
+    "the spec. It gives the prompt, the choices, the reference and the metric. "
+    "Not part of the spec's hash; the file's own hash is.",
+    "task__name": "The task's name, as its file gives it (task:). Checked against "
+    "the file.",
+    "task__version": "The task's version (metadata.version in its file). Checked "
+    "against the file, and recorded with the run.",
+    "task__sha256": "A fingerprint of the task file (and any file it includes). "
+    "A run stops if the file has changed since.",
+    "task__num_fewshot": "Examples shown before each question. hermeval runs "
+    "tasks zero-shot: set 0 for a task file that asks for examples, as "
+    "lm_eval --num_fewshot 0 does.",
     "dataset__sha256": "A fingerprint of the questions file. A run stops if the file "
     "has changed since.",
     # Prompt
     "prompt__system": "Instructions sent before every question, as the system "
     "message. Leave empty for none.",
     "prompt__template": "What each question is put into. {question} is replaced by the "
-    "question from the dataset.",
+    "question from the dataset, and {choices} by a multiple-choice question's "
+    "choices.",
     "prompt__render": "Who wraps the messages in the model's own chat format. With "
     "hermeval, the template is read from the model file and every engine gets "
-    "the same finished text, as the published studies do.",
+    "the same finished text, as the published studies do. Nobody: the text is "
+    "sent as it is, as lm-evaluation-harness does for a base model.",
     "prompt__chat_template_path": "A chat template file to use instead of the model "
     "file's own (only when hermeval applies the template).",
     "prompt__text_sha256": "A fingerprint of every finished prompt, when hermeval "
@@ -144,7 +183,8 @@ COLUMNS = {
     "Output tokens": "Average answer length, in tokens.",
     "Length spread": "How much each answer's length varies across passes.",
     "Cut off": "Answers that hit the length limit.",
-    "No answer found": "Answers with no number to score.",
+    "No answer found": "Answers with nothing to score: no number, no letter of a "
+    "choice, or nothing the pattern reads.",
     "Seconds per answer": "Average time per answer, as seen from hermeval.",
     "95th percentile": "95% of answers took no longer than this.",
     "First token (s)": "Streamed runs: seconds until the first token arrived.",
@@ -182,4 +222,15 @@ COLUMNS = {
     "Prompt tokens differ": "Questions where the two engines counted different prompt "
     "lengths for the same prompt.",
     "Score spread": "Standard deviation of the score across the runs.",
+    "Mean graded score": "Token F1, ROUGE-L or BLEU: the average of each answer's "
+    "number from 0 to 1. The score counts the answers at or above the threshold.",
+    "Score by probability per character": "Multiple choice by probability: the share "
+    "right when each choice's log-probability is divided by its length in "
+    "characters (lm-evaluation-harness's acc_norm). The score is its acc.",
+    "Choice log-probability error": "On the same questions, how far each choice's "
+    "log-probability moved from the baseline's (root mean square).",
+    "Largest choice log-probability change": "The largest move of one choice's "
+    "log-probability from the baseline's.",
+    "Per-character picks differ": "Questions where the choice picked by "
+    "log-probability per character differs from the baseline's.",
 }

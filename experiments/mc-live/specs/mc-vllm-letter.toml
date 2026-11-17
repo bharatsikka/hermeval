@@ -1,0 +1,56 @@
+# Multiple choice where the model writes the letter of its answer, on vLLM,
+# on the same 50 questions as mc-vllm-logprob.toml. Run fetch-dataset.sh
+# first. Same engine and model as
+# experiments/feasibility/specs/gpu/06-vllm-bf16.toml.
+
+[run]
+name = "mc-vllm-letter"
+
+[local]
+endpoint = "http://127.0.0.1:8000/v1"
+dataset_path = "../data/mmlu-50.jsonl"
+model_path = "../../feasibility/models/Qwen2.5-1.5B-Instruct"
+
+[engine]
+name = "vllm"
+version = "0.33.0"
+flags = "VLLM_USE_FLASHINFER_SAMPLER=0 --dtype bfloat16 --max-model-len 4096 --seed 0"
+
+[model]
+name = "Qwen2.5-1.5B-Instruct"
+served_name = "qwen2.5-1.5b-instruct"
+format = "safetensors"
+quantisation = "bf16"
+revision = "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
+sha256 = "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e"
+
+[dataset]
+name = "cais/mmlu, 50 questions (fetch-dataset.sh)"
+split = "test"
+licence = "MIT"
+sha256 = "7e425bd30e0a239edee22e8e45f60ac4cdb866983f123adf9c05ba254d3e86e0"
+
+[prompt]
+system = "Answer the multiple-choice question with the letter of the right choice only."
+template = "{question}\n{choices}\nAnswer with the letter."
+# hermeval applies the model's own chat template, as in the GPU runs.
+render = "hermeval"
+
+[settings]
+temperature = 0.0
+seed = 0
+top_p = 1.0
+max_tokens = 32
+context_length = 4096
+logprobs = true
+top_logprobs = 5
+
+[scoring]
+method = "multiple_choice"
+choices_field = "choices"
+
+[determinism]
+repeats = 2
+
+[batching]
+concurrency = 1

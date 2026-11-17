@@ -252,3 +252,45 @@ def test_the_checks_on_reported_configuration_show_on_their_tabs(engine, write_s
     assert {"context length", "speed"} <= set(TAB_CHECKS["Settings"])
     card = str(_check_card(checks["engine flags"]))
     assert "engine.flags has -c 4096, but llama.cpp reports n_ctx = 2048" in card
+
+
+def test_the_task_fields_of_the_form():
+    from hermeval.spec import problems, spec_hash
+
+    base = L.read_or_new("does-not-exist.toml")
+    form = L.to_form(base)
+    assert form["scoring__method"] == "last_number" and form["scoring__normalise"] == ""
+    # The default method is not written into a spec that did not have it.
+    assert "scoring" not in L.from_form(base, form)
+    form.update(
+        scoring__method="token_f1",
+        scoring__normalise="case, punctuation",
+        scoring__threshold=0.5,
+        dataset__licence="MIT",
+    )
+    spec = L.from_form(base, form)
+    assert spec["scoring"] == {
+        "method": "token_f1",
+        "normalise": ["case", "punctuation"],
+        "threshold": 0.5,
+    }
+    assert spec["dataset"]["licence"] == "MIT"
+    assert L.to_form(spec)["scoring__normalise"] == "case, punctuation"
+    # Saved again unchanged, the spec keeps its hash.
+    assert spec_hash(L.from_form(spec, L.to_form(spec))) == spec_hash(spec)
+
+    # A harness task file makes a [task]; removing it removes the table.
+    form = L.to_form(base)
+    form.update(
+        local__task_path="arc_easy.yaml", task__name="arc_easy", task__num_fewshot=0
+    )
+    spec = L.from_form(base, form)
+    assert spec["task"] == {
+        "name": "arc_easy",
+        "num_fewshot": 0,
+        "source": "lm-evaluation-harness",
+    }
+    assert not [e for e in problems(spec)[0] if "task" in e]
+    form = L.to_form(spec)
+    form["local__task_path"] = ""
+    assert "task" not in L.from_form(spec, form)

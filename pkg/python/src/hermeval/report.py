@@ -120,6 +120,15 @@ def table(directories: list[str | Path]) -> str:
             for r in runs
         ],
     )
+    if any(r["graded_mean"] is not None or r["score_norm"] is not None for r in runs):
+        lines += ["", "Task measures (first pass):", ""]
+        lines += _table(
+            ["Run", "Mean graded score", "Score by probability per character"],
+            [
+                [r["name"], _points(r["graded_mean"]), _points(r["score_norm"], "%")]
+                for r in runs
+            ],
+        )
     lines += ["", "Timing (first token and between tokens: streamed runs only):", ""]
     lines += _table(
         [
@@ -212,38 +221,66 @@ def table(directories: list[str | Path]) -> str:
                 for c in compared
             ],
         )
-        lines += ["", f"Token level, against {base}:", ""]
-        lines += _table(
-            [
-                "Run",
-                "Answers parted",
-                "Parted at token",
-                "Divergence score",
-                "Log-probability error",
-                "Top-5 overlap",
-                "Length bias",
-                "Length magnitude",
-                "Within 25 tokens",
-                "Prompt tokens differ",
-            ],  # fmt: skip
-            [
+        token_keys = (
+            "answers_parted", "parted_at_token", "divergence_score", "logprob_rmse",
+            "top5_overlap", "length_bias", "length_magnitude", "length_within_zone",
+            "prompt_tokens_differ",
+        )  # fmt: skip
+        # Runs that generated no text (multiple choice by probability) have no
+        # token-level measures; leave the table out rather than print dashes.
+        generated = any(c[k] is not None for c in compared for k in token_keys)
+        if generated:
+            lines += ["", f"Token level, against {base}:", ""]
+            lines += _table(
                 [
-                    c["name"],
-                    _points(c["answers_parted"], "%"),
-                    _number(c["parted_at_token"]),
-                    _number(c["divergence_score"], 3),
-                    _number(c["logprob_rmse"], 4),
-                    _number(c["top5_overlap"], 3),
-                    _number(c["length_bias"]),
-                    _number(c["length_magnitude"]),
-                    _points(c["length_within_zone"], "%"),
-                    "–"
-                    if c["prompt_tokens_differ"] is None
-                    else f"{c['prompt_tokens_differ']} items",
-                ]  # fmt: skip
-                for c in compared
-            ],
-        )
+                    "Run",
+                    "Answers parted",
+                    "Parted at token",
+                    "Divergence score",
+                    "Log-probability error",
+                    "Top-5 overlap",
+                    "Length bias",
+                    "Length magnitude",
+                    "Within 25 tokens",
+                    "Prompt tokens differ",
+                ],  # fmt: skip
+                [
+                    [
+                        c["name"],
+                        _points(c["answers_parted"], "%"),
+                        _number(c["parted_at_token"]),
+                        _number(c["divergence_score"], 3),
+                        _number(c["logprob_rmse"], 4),
+                        _number(c["top5_overlap"], 3),
+                        _number(c["length_bias"]),
+                        _number(c["length_magnitude"]),
+                        _points(c["length_within_zone"], "%"),
+                        "–"
+                        if c["prompt_tokens_differ"] is None
+                        else f"{c['prompt_tokens_differ']} items",
+                    ]  # fmt: skip
+                    for c in compared
+                ],
+            )
+        if any(c["choice_logprob_rmse"] is not None for c in compared):
+            lines += ["", f"Choices by probability, against {base}:", ""]
+            lines += _table(
+                [
+                    "Run",
+                    "Choice log-probability error",
+                    "Largest choice log-probability change",
+                    "Per-character picks differ",
+                ],  # fmt: skip
+                [
+                    [
+                        c["name"],
+                        _number(c["choice_logprob_rmse"], 4),
+                        _number(c["choice_logprob_max"], 4),
+                        _points(c["picks_differ_norm"], "%"),
+                    ]
+                    for c in compared
+                ],
+            )
         lines += [
             "",
             f"Largest gap between any two runs: {_points(found['score_range'])} points.",

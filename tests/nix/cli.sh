@@ -102,4 +102,87 @@ python3 -c 'import json; d = json.load(open("report.json")); assert len(d["runs"
 hermeval report experiments/feasibility/results/render-*/ --format csv | head -1 | grep -q '^name,' || fail "report csv"
 hermeval report experiments/feasibility/results/smoke-*/ > /dev/null || fail "old results together"
 
+# Specs and results from before tasks existed keep their hashes and their
+# scores: the example spec's hash is pinned, and every stored answer that
+# recorded its reference is scored again through the task and must get the
+# same verdict and value (the smoke runs predate recording it).
+[ "$(hermeval hash experiments/feasibility/specs/example.toml | head -1)" = \
+  "742e6fef737a5a0f0466054db9bd64c80094554634d6f48ce8bde076342721df" ] || fail "the example spec's hash changed"
+python3 - <<'PY' || fail "stored results score differently"
+import glob, json
+from pathlib import Path
+from hermeval import task as tasks
+from hermeval.spec import spec_hash
+count = 0
+for directory in sorted(glob.glob("experiments/*/results/*/")):
+    if not Path(directory, "responses.jsonl").exists():
+        continue  # a folder of GPU runs, whose answers are release assets
+    manifest = json.loads(Path(directory, "manifest.json").read_text())
+    assert spec_hash(manifest["spec"]) == manifest["spec_hash"], directory
+    task = tasks.from_spec(manifest["spec"])
+    if task.method not in ("last_number", "gsm8k"):
+        continue  # scored from their choices below (experiments/mc-live)
+    for line in Path(directory, "responses.jsonl").read_text().splitlines():
+        record = json.loads(line)
+        if "expected" not in record:
+            continue
+        item = {"question": "", "answer": f"#### {record['expected']}"}
+        again = task.score(record["text"], item)
+        assert (again["correct"], again["predicted"]) == (record["correct"], record["predicted"]), (directory, record["item"])
+        count += 1
+assert count >= 100, count
+PY
+# The live multiple-choice runs (experiments/mc-live): every verdict follows
+# again from the stored choices (the highest log-probability, in total and
+# per character; the letter read from the answer), and the report gives the
+# numbers experiments/mc-live/README.md quotes.
+python3 - <<'PY' || fail "the multiple-choice results score differently"
+import glob, json
+from pathlib import Path
+from hermeval import scoring
+from hermeval.spec import spec_hash
+runs = {}
+for directory in sorted(glob.glob("experiments/mc-live/results/*/")):
+    manifest = json.loads(Path(directory, "manifest.json").read_text())
+    assert spec_hash(manifest["spec"]) == manifest["spec_hash"], directory
+    records = [json.loads(line) for line in Path(directory, "responses.jsonl").read_text().splitlines()]
+    assert len(records) == 100, directory
+    method = manifest["spec"]["scoring"]["method"]
+    for r in records:
+        if method == "choice_logprob":
+            totals = [c["logprob"] for c in r["choices"]]
+            norms = [c["logprob_per_character"] for c in r["choices"]]
+            assert r["predicted"] == totals.index(max(totals)), (directory, r["item"])
+            assert r["predicted_norm"] == norms.index(max(norms)), (directory, r["item"])
+            assert r["correct"] == (r["predicted"] == r["expected"]), (directory, r["item"])
+        else:
+            again = scoring.judge_letter(r["text"], r["expected"], r["choices"], list(scoring.LETTERS))
+            assert (again["correct"], again["predicted"]) == (r["correct"], r["predicted"]), (directory, r["item"])
+    runs[manifest["spec"]["run"]["name"]] = records
+first = {name: [r for r in rs if r["repeat"] == 0] for name, rs in runs.items()}
+score = {name: sum(r["correct"] for r in rs) / len(rs) for name, rs in first.items()}
+assert score == {"mc-vllm-logprob": 0.66, "mc-sglang-logprob": 0.64, "mc-vllm-letter": 0.68}, score
+same = sum(a["predicted"] == b["predicted"] for a, b in zip(first["mc-vllm-logprob"], first["mc-sglang-logprob"]))
+assert same == 49, same
+PY
+hermeval report experiments/mc-live/results/mc-vllm-logprob-*/ experiments/mc-live/results/mc-sglang-logprob-*/ --format json > mc.json
+python3 -c 'import json; c = json.load(open("mc.json"))["comparisons"][0]; assert round(c["choice_logprob_rmse"], 3) == 0.087 and c["verdicts_differ"] == 0.02, c' || fail "multiple-choice report"
+
+# Every spec in the repository still validates, and its hash is still the
+# SHA-256 of its canonical JSON without [run] and [local], computed here
+# independently of hermeval.
+python3 - <<'PY' || fail "a stored spec no longer validates or hashes the same"
+import glob, hashlib, json, tomllib
+from hermeval.spec import problems, spec_hash
+specs = sorted(glob.glob("experiments/*/specs/**/*.toml", recursive=True))
+assert len(specs) > 10, specs
+for path in specs:
+    spec = tomllib.load(open(path, "rb"))
+    errors, _ = problems(spec)
+    assert not errors, (path, errors)
+    declared = {k: v for k, v in spec.items() if k not in ("run", "local")}
+    text = json.dumps(declared, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    assert spec_hash(spec) == hashlib.sha256(text.encode()).hexdigest(), path
+PY
+
 echo "cli: all good"

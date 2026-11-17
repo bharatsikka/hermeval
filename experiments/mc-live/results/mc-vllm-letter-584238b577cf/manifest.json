@@ -1,0 +1,222 @@
+{
+  "spec": {
+    "run": {
+      "name": "mc-vllm-letter"
+    },
+    "local": {
+      "endpoint": "http://127.0.0.1:8000/v1",
+      "dataset_path": "../data/mmlu-50.jsonl",
+      "model_path": "../../feasibility/models/Qwen2.5-1.5B-Instruct"
+    },
+    "engine": {
+      "name": "vllm",
+      "version": "0.33.0",
+      "flags": "VLLM_USE_FLASHINFER_SAMPLER=0 --dtype bfloat16 --max-model-len 4096 --seed 0"
+    },
+    "model": {
+      "name": "Qwen2.5-1.5B-Instruct",
+      "served_name": "qwen2.5-1.5b-instruct",
+      "format": "safetensors",
+      "quantisation": "bf16",
+      "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+      "sha256": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e"
+    },
+    "dataset": {
+      "name": "cais/mmlu, 50 questions (fetch-dataset.sh)",
+      "split": "test",
+      "licence": "MIT",
+      "sha256": "7e425bd30e0a239edee22e8e45f60ac4cdb866983f123adf9c05ba254d3e86e0"
+    },
+    "prompt": {
+      "system": "Answer the multiple-choice question with the letter of the right choice only.",
+      "template": "{question}\n{choices}\nAnswer with the letter.",
+      "render": "hermeval"
+    },
+    "settings": {
+      "temperature": 0.0,
+      "seed": 0,
+      "top_p": 1.0,
+      "max_tokens": 32,
+      "context_length": 4096,
+      "logprobs": true,
+      "top_logprobs": 5
+    },
+    "scoring": {
+      "method": "multiple_choice",
+      "choices_field": "choices"
+    },
+    "determinism": {
+      "repeats": 2
+    },
+    "batching": {
+      "concurrency": 1
+    }
+  },
+  "spec_hash": "584238b577cf09def8cf97dd35bbfa168a2b7f113af101fc0a98a8c549fb85bb",
+  "unpinned": [],
+  "hermetic": true,
+  "model": {
+    "served": {
+      "source": "vllm /v1/models",
+      "path": "/workspace/hermeval/experiments/feasibility/models/Qwen2.5-1.5B-Instruct",
+      "sha256": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e",
+      "weights_sha256": null
+    },
+    "file_sha256": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e",
+    "verified": true,
+    "matched": "sha256"
+  },
+  "dataset": {
+    "sha256_observed": "7e425bd30e0a239edee22e8e45f60ac4cdb866983f123adf9c05ba254d3e86e0"
+  },
+  "hosted": null,
+  "engine_reported": {
+    "object": "list",
+    "data": [
+      {
+        "id": "qwen2.5-1.5b-instruct",
+        "object": "model",
+        "created": 1794867125,
+        "owned_by": "vllm",
+        "root": "/workspace/hermeval/experiments/feasibility/models/Qwen2.5-1.5B-Instruct",
+        "parent": null,
+        "max_model_len": 4096,
+        "permission": [
+          {
+            "id": "modelperm-9eac268fa63ff29f",
+            "object": "model_permission",
+            "created": 1794867125,
+            "allow_create_engine": false,
+            "allow_sampling": true,
+            "allow_logprobs": true,
+            "allow_search_indices": false,
+            "allow_view": true,
+            "allow_fine_tuning": false,
+            "organization": "*",
+            "group": null,
+            "is_blocking": false
+          }
+        ]
+      }
+    ]
+  },
+  "engine_observed": {
+    "version": "0.33.0",
+    "generation_defaults": null,
+    "chat_template": null,
+    "bos_token": null,
+    "chat_template_sha256": null
+  },
+  "engine_configuration": {
+    "source": "vllm /v1/models and /metrics",
+    "context_length": 4096,
+    "prefix_caching": true,
+    "reported": {
+      "max_model_len": 4096,
+      "cache_config": {
+        "_block_size_resolved": "True",
+        "block_size": "16",
+        "cache_dtype": "auto",
+        "cache_hit_alignment_tokens": "None",
+        "effective_attention_block_size": "16",
+        "enable_mamba_shared_prefix_checkpoint": "False",
+        "enable_prefix_caching": "True",
+        "gpu_memory_utilization": "0.92",
+        "hash_block_size": "None",
+        "is_attention_free": "False",
+        "kv_cache_dtype_skip_layers": "[]",
+        "kv_cache_layout": "None",
+        "kv_cache_max_concurrency": "162.48046875",
+        "kv_cache_memory_bytes": "None",
+        "kv_cache_size_tokens": "665520",
+        "kv_offloading_backend": "native",
+        "kv_offloading_size": "None",
+        "kv_sharing_fast_prefill": "False",
+        "mamba_block_size": "None",
+        "mamba_cache_dtype": "auto",
+        "mamba_cache_mode": "none",
+        "mamba_page_size_padded": "None",
+        "mamba_ssm_cache_dtype": "auto",
+        "num_cpu_blocks": "None",
+        "num_gpu_blocks": "41595",
+        "num_gpu_blocks_override": "None",
+        "prefix_cache_retention_interval": "0",
+        "prefix_caching_hash_algo": "sha256",
+        "prefix_match_unit": "None",
+        "replayssm_buffer_len": "16",
+        "simple_cpu_offload_num_blocks": "None",
+        "skip_page_size_padded": "None",
+        "sliding_window": "None",
+        "swa_bounded_replay": "True",
+        "use_kda_recoverssm": "False",
+        "use_replayssm": "False",
+        "user_specified_block_size": "False"
+      },
+      "prefix_cache_queries": 0.0,
+      "prefix_cache_hits": 0.0
+    }
+  },
+  "engine_lock": {
+    "path": "/workspace/hermeval-mc/engines/vllm/uv.lock",
+    "sha256": "15a77bf9c8d22ead1ea1bb9e1f2f73c8333d31f49a8814aa89e2a16d2c92aed5"
+  },
+  "host": {
+    "system": "Linux",
+    "release": "6.8.0-147-generic",
+    "machine": "x86_64",
+    "cpu": "AMD EPYC 7C13 64-Core Processor",
+    "python": "3.12.14"
+  },
+  "gpus": [
+    "NVIDIA GeForce RTX 4090, 595.91.07, 24564 MiB"
+  ],
+  "gpu_count": 1,
+  "cuda": "13.2",
+  "gpu_memory_used_mib": [
+    22600
+  ],
+  "repository": {
+    "commit": "01fc8c11395934e59612b116acf74805d21c5e36",
+    "dirty": true,
+    "flake_lock_sha256": "bbbda8ad96d47808a11f1d01edaa2e109db521264cb67f90ef82eebe87b01744"
+  },
+  "environment": {
+    "nix_revision": "01fc8c11395934e59612b116acf74805d21c5e36"
+  },
+  "hermeval_version": "0.1.2",
+  "hermeval_revision": "01fc8c11395934e59612b116acf74805d21c5e36",
+  "started_at": "2026-11-16T22:12:06+00:00",
+  "prompts": {
+    "items": 50,
+    "tokens_sha256": "02c55aba0b03a7e71512176ca8c33890c14f8a554f6c367baa2cc7d61c369d61",
+    "text_sha256": "33aaf9718eaaeccae0011afb8bca367b931f1eec4ee5077879e5e8416e453dae",
+    "token_count": 4142,
+    "render": "hermeval",
+    "template": {
+      "source": "directory /workspace/hermeval/experiments/feasibility/models/Qwen2.5-1.5B-Instruct",
+      "sha256": "cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f"
+    }
+  },
+  "task": {
+    "source": "spec",
+    "method": "multiple_choice",
+    "kind": "generate"
+  },
+  "checklist": {
+    "hermetic": true,
+    "open": [
+      {
+        "name": "prompt",
+        "message": "50 prompts rendered; not pinned"
+      },
+      {
+        "name": "prompt",
+        "message": "50 prompts render to 4142 tokens; not pinned"
+      },
+      {
+        "name": "repeatability",
+        "message": "vLLM reuses work between requests: it reports its prefix cache is on"
+      }
+    ]
+  }
+}

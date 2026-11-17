@@ -92,7 +92,20 @@ sealed: nothing can get in or change without being noticed.
    give every program exactly the same finished text.
 5. **It repeats the exam.** Running the same thing twice should give the
    same answers. hermeval checks whether it does.
-6. **It compares carefully.** Given two results, it does not just compare
+6. **It marks many kinds of exam.** Some questions have a number for an
+   answer, some a word or a sentence, some are multiple choice. hermeval
+   can mark each kind: by the number, by the exact words, by how many words
+   overlap with the model answer, or by the letter of the choice. For
+   multiple choice it can also do what the big benchmark tools do: ask the
+   model how likely it finds each choice, without letting it write
+   anything, and take the most likely one. Not every program can say how
+   likely a choice is; when one cannot, hermeval says so and stops, rather
+   than marking the exam some other way. It can also read the exam papers
+   of the best-known benchmark tool (lm-evaluation-harness), so the same
+   benchmark runs with hermeval's checks around it, and it notes each
+   question set's licence, warning when that set may not be used
+   commercially.
+7. **It compares carefully.** Given two results, it does not just compare
    the scores. It counts how many individual answers changed, finds the
    exact word where two answers first went different, and measures how
    much the model's confidence had already shifted before that. It says

@@ -1,0 +1,599 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
+"""The task: what a run asks and how its answers are scored.
+
+A task says, for each dataset item, what the question is (the text put into
+`[prompt] template`), what the choices are (for multiple choice), what the
+reference answer is, and how an answer is scored. It comes from one of two
+places:
+
+- the spec itself: `[scoring]` names the method and the dataset's fields;
+- a task file of lm-evaluation-harness (`[task]` with `local.task_path`):
+  its `doc_to_text`, `doc_to_choice`, `doc_to_target`, metrics and filters,
+  for the subset of its features listed in `HARNESS_KEYS` below. Anything
+  else in the file is refused with the reason, never ignored silently.
+
+lm-evaluation-harness is MIT-licensed (EleutherAI). hermeval does not import
+it: it reads the task's YAML file and renders its Jinja templates the way the
+harness does, in Jinja's sandbox.
+"""
+
+import ast
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from hermeval import scoring
+from hermeval.spec import sha256_file, sha256_text
+
+
+class TaskError(ValueError):
+    """A task hermeval cannot run as declared, with the reason."""
+
+
+@dataclass
+class Task:
+    method: str
+    source: str = "spec"  # or "lm-evaluation-harness"
+    question_field: str = "question"
+    answer_field: str = "answer"
+    # Multiple choice: the choices, from one field holding a list or from
+    # several fields, and the labels the model writes.
+    choices_field: str | None = None
+    choice_fields: list[str] | None = None
+    labels: list[str] = field(default_factory=lambda: list(scoring.LETTERS))
+    # choice_logprob: what is scored after the question, and what separates
+    # the two (lm-evaluation-harness: a space).
+    continuation: str = "text"  # or "label"
+    target_delimiter: str = " "
+    # Text methods.
+    steps: list[str] = field(default_factory=list)
+    ignore: list[str] = field(default_factory=list)
+    pattern: str | None = None
+    match: str = "last"
+    # What the harness's filters do to the answer alone (not the
+    # reference) before it is compared: "strip", "lower", "lstrip".
+    response_steps: list[str] = field(default_factory=list)
+    threshold: float = 1.0
+    # A harness task: its file, what it asks of generation, and what the
+    # manifest records about it.
+    harness: dict[str, Any] | None = None
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def kind(self) -> str:
+        """`generate` (the model writes an answer) or `loglikelihood` (each
+        choice is scored by its probability; nothing is generated)."""
+        return "loglikelihood" if self.method == "choice_logprob" else "generate"
+
+    @property
+    def multiple_choice(self) -> bool:
+        return self.method in scoring.CHOICE_METHODS
+
+    def fields(self) -> list[str]:
+        """The dataset fields every item must have (spec tasks only)."""
+        if self.harness:
+            return []
+        found = [self.question_field, self.answer_field]
+        if self.choices_field:
+            found.append(self.choices_field)
+        found += self.choice_fields or []
+        return found
+
+    # ---- per item
+
+    def question(self, item: dict[str, Any]) -> str:
+        if self.harness:
+            return self.harness["text"](item)
+        return str(item[self.question_field])
+
+    def choices(self, item: dict[str, Any]) -> list[str] | None:
+        if not self.multiple_choice:
+            return None
+        if self.harness:
+            return self.harness["choice"](item)
+        if self.choices_field:
+            value = item[self.choices_field]
+            if not isinstance(value, list):
+                raise TaskError(
+                    f"the field '{self.choices_field}' must hold a list of choices, "
+                    f"not {value!r}"
+                )
+            return [str(v) for v in value]
+        return [str(item[name]) for name in self.choice_fields or []]
+
+    def reference(self, item: dict[str, Any]) -> Any:
+        if self.harness:
+            return self.harness["target"](item)
+        return item[self.answer_field]
+
+    def answer_index(self, item: dict[str, Any]) -> int | None:
+        """The right choice's index, for multiple choice."""
+        choices = self.choices(item) or []
+        target = self.reference(item)
+        if self.harness and isinstance(target, str) and target in choices:
+            return choices.index(target)
+        return scoring.reference_index(target, choices, self.labels)
+
+    def continuations(self, item: dict[str, Any]) -> list[str]:
+        """choice_logprob: the text scored after the question, per choice."""
+        choices = self.choices(item) or []
+        if self.continuation == "label":
+            choices = self.labels[: len(choices)]
+        return [f"{self.target_delimiter}{c}" for c in choices]
+
+    def scored_choices(self, item: dict[str, Any]) -> list[str]:
+        """The texts whose length normalises acc_norm: the choices (or the
+        labels) without the delimiter, as the harness counts them."""
+        choices = self.choices(item) or []
+        return self.labels[: len(choices)] if self.continuation == "label" else choices
+
+    def score(self, text: str, item: dict[str, Any]) -> dict[str, Any]:
+        """The verdict on a generated answer."""
+        answer = self.reference(item)
+        if self.method in scoring.METHODS:
+            return scoring.METHODS[self.method](text, str(answer))
+        if self.method == "multiple_choice":
+            choices = self.choices(item) or []
+            return scoring.judge_letter(text, answer, choices, self.labels)
+        return scoring.judge_text(
+            text,
+            answer,
+            self.method,
+            self.steps,
+            self.ignore,
+            self.pattern,
+            self.match,
+            self.threshold,
+            self.response_steps,
+        )
+
+    def describe(self) -> dict[str, Any]:
+        """What the manifest records about the task."""
+        found: dict[str, Any] = {
+            "source": self.source,
+            "method": self.method,
+            "kind": self.kind,
+        }
+        if self.harness:
+            found.update(
+                {
+                    k: v
+                    for k, v in self.harness.items()
+                    if k not in ("text", "choice", "target")
+                }
+            )
+        if self.notes:
+            found["notes"] = list(self.notes)
+        return found
+
+
+def from_spec(spec: dict[str, Any], spec_path: Path | None = None) -> Task:
+    """The task a spec declares. Raises TaskError when it cannot be run."""
+    if "task" in spec:
+        if spec_path is None:
+            raise TaskError("a [task] needs the spec's path to find local.task_path")
+        return from_harness(spec, spec_path)
+    table = spec.get("scoring", {})
+    method = table.get("method", "last_number")
+    steps = table.get("normalise")
+    if steps is None:
+        steps = (
+            scoring.SQUAD if method in ("token_f1", "rouge_l", "bleu") else ["strip"]
+        )
+    task = Task(
+        method=method,
+        question_field=table.get("question_field", "question"),
+        answer_field=table.get("answer_field", "answer"),
+        choices_field=table.get("choices_field"),
+        choice_fields=_listed(table.get("choice_fields")),
+        labels=_listed(table.get("labels")) or list(scoring.LETTERS),
+        continuation=table.get("choice_continuation", "text"),
+        target_delimiter=table.get("target_delimiter", " "),
+        steps=_listed(steps) or [],
+        ignore=_listed(table.get("ignore")) or [],
+        pattern=table.get("pattern"),
+        match=table.get("match", "last"),
+        threshold=float(table.get("threshold", 1.0)),
+    )
+    if task.multiple_choice and not (task.choices_field or task.choice_fields):
+        raise TaskError(
+            f'scoring.method "{method}" needs the choices: set [scoring] '
+            "choices_field (a field holding a list) or choice_fields (one field "
+            "per choice)"
+        )
+    return task
+
+
+def _listed(value: Any) -> list[str] | None:
+    if value is None:
+        return None
+    return [value] if isinstance(value, str) else list(value)
+
+
+# ---- lm-evaluation-harness task files
+
+# Keys of a harness task file hermeval understands. Every other key is
+# refused, so that nothing in the file is silently left out.
+HARNESS_KEYS = {
+    # Names and grouping: recorded.
+    "task", "task_alias", "tag", "group", "metadata",
+    # Where the harness gets the dataset: recorded, and compared with
+    # [dataset] (hermeval reads the local JSONL file the spec pins).
+    "dataset_path", "dataset_name", "dataset_kwargs",
+    "training_split", "validation_split", "test_split", "fewshot_split",
+    # Few-shot examples: only zero-shot is run (see num_fewshot).
+    "fewshot_config", "num_fewshot", "fewshot_delimiter",
+    # The prompt and the answer.
+    "description", "doc_to_text", "doc_to_target", "doc_to_choice",
+    "target_delimiter", "output_type",
+    # Scoring.
+    "metric_list", "filter_list", "generation_kwargs", "repeats",
+    # Decontamination: not used in scoring.
+    "should_decontaminate", "doc_to_decontamination_query",
+    "include",
+}  # fmt: skip
+
+_OUTPUT_TYPES = {"multiple_choice": "choice_logprob", "generate_until": "exact_match"}
+_MC_METRICS = {"acc", "acc_norm"}
+_FILTERS = {"regex", "take_first", "lowercase", "uppercase", "remove_whitespace"}
+
+
+class _Function:
+    """A `!function` in a task file: Python code, which hermeval never runs."""
+
+    def __init__(self, name: str):
+        self.name = name
+
+
+def _load_yaml(path: Path) -> dict[str, Any]:
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    Loader.add_constructor(
+        "!function", lambda loader, node: _Function(loader.construct_scalar(node))
+    )
+    try:
+        loaded = yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
+    except yaml.YAMLError as error:
+        raise TaskError(f"{path} is not valid YAML: {error}") from None
+    if not isinstance(loaded, dict):
+        raise TaskError(f"{path} is not a task file (a YAML mapping)")
+    return loaded
+
+
+def harness_files(path: Path) -> tuple[dict[str, Any], list[Path]]:
+    """A task file merged with the files it includes (the including file's
+    keys win, as in the harness), and every file read, in order."""
+    if not path.is_file():
+        raise TaskError(f"local.task_path: {path} does not exist")
+    config = _load_yaml(path)
+    files = [path]
+    included = config.pop("include", None)
+    if included is not None:
+        names = [included] if isinstance(included, str) else included
+        merged: dict[str, Any] = {}
+        for name in names:
+            if not isinstance(name, str):
+                raise TaskError(f"{path}: include must name a file, not {name!r}")
+            sub = (path.parent / name).resolve()
+            if sub in files:
+                raise TaskError(f"{path}: includes {sub} twice, or in a loop")
+            base, more = harness_files(sub)
+            merged.update(base)
+            files += more
+        config = {**merged, **config}
+    return config, files
+
+
+def harness_sha256(files: list[Path]) -> str:
+    """The hash that pins a task: the file's own sha256, or for a task that
+    includes other files, one hash over each file's name and hash in the
+    order they are read."""
+    if len(files) == 1:
+        return sha256_file(files[0])
+    return sha256_text("\n".join(f"{p.name}\t{sha256_file(p)}" for p in files))
+
+
+def _environment():
+    """Jinja as lm-evaluation-harness configures it (undefined names are
+    errors, trailing newlines kept, a `regex_replace` filter), in the
+    sandbox, because a task file is someone else's code."""
+    from jinja2 import StrictUndefined
+    from jinja2.sandbox import ImmutableSandboxedEnvironment
+
+    environment = ImmutableSandboxedEnvironment(
+        undefined=StrictUndefined, keep_trailing_newline=True
+    )
+    environment.filters["regex_replace"] = lambda text, find, replace="": re.sub(
+        find, replace, text
+    )
+    return environment
+
+
+def _template(environment, source: str, what: str):
+    from jinja2.exceptions import TemplateError
+
+    try:
+        compiled = environment.from_string(source)
+    except TemplateError as error:
+        raise TaskError(f"{what} is not a valid template: {error}") from None
+
+    def render(item: dict[str, Any]) -> str:
+        try:
+            return compiled.render(**item)
+        except TemplateError as error:
+            raise TaskError(f"{what} failed on an item: {error}") from None
+
+    return render
+
+
+def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
+    """The task an lm-evaluation-harness task file defines."""
+    declared = spec["task"]
+    source = declared.get("source", "lm-evaluation-harness")
+    if source != "lm-evaluation-harness":
+        raise TaskError(f'task.source "{source}" is not lm-evaluation-harness')
+    path_text = spec.get("local", {}).get("task_path")
+    if not path_text:
+        raise TaskError("[task] needs local.task_path: the harness task file")
+    path = (spec_path.parent / path_text).resolve()
+    config, files = harness_files(path)
+    observed = harness_sha256(files)
+    if declared.get("sha256") and declared["sha256"] != observed:
+        raise TaskError(
+            f"the task file has sha256 {observed}, the spec declares "
+            f"{declared['sha256']}"
+        )
+
+    functions = [k for k, v in config.items() if isinstance(v, _Function)]
+    if functions:
+        raise TaskError(
+            f"{path.name} runs Python from the harness ({', '.join(functions)}: "
+            "!function), which hermeval does not run. Prepare the dataset into "
+            "the JSONL file yourself and use a task file without it, or a spec "
+            "task ([scoring])"
+        )
+    unknown = sorted(set(config) - HARNESS_KEYS)
+    if unknown:
+        raise TaskError(
+            f"{path.name} uses {', '.join(unknown)}, which hermeval does not "
+            "support yet"
+        )
+    output_type = config.get("output_type", "generate_until")
+    if output_type not in _OUTPUT_TYPES:
+        raise TaskError(
+            f'output_type "{output_type}" is not supported yet; hermeval runs '
+            "multiple_choice and generate_until"
+        )
+    shots = config.get("num_fewshot", 0) or 0
+    wanted = declared.get("num_fewshot")
+    if wanted is not None and wanted != 0:
+        raise TaskError(
+            "task.num_fewshot must be 0: hermeval runs tasks zero-shot "
+            "(few-shot examples are not supported yet)"
+        )
+    if shots and wanted != 0:
+        raise TaskError(
+            f"{path.name} asks for {shots} examples before each question "
+            "(few-shot), which hermeval does not do yet. Set [task] "
+            "num_fewshot = 0 to run it zero-shot, as `lm_eval --num_fewshot 0` does"
+        )
+    if (config.get("repeats") or 1) != 1:
+        raise TaskError(
+            f"{path.name} sets repeats = {config['repeats']}; use "
+            "[determinism] repeats instead"
+        )
+
+    environment = _environment()
+    for key in ("doc_to_text", "doc_to_target"):
+        if key not in config:
+            raise TaskError(f"{path.name} has no {key}")
+
+    def field_or_template(key: str):
+        value = config[key]
+        if isinstance(value, int) and not isinstance(value, bool):
+            return lambda item: value
+        if not isinstance(value, str):
+            raise TaskError(f"{key} must be text or a whole number, not {value!r}")
+        render = _template(environment, value, key)
+
+        def get(item: dict[str, Any]) -> Any:
+            # A plain field name, as the harness reads it, else a template.
+            return item[value] if value in item else render(item)
+
+        return get
+
+    text_of = field_or_template("doc_to_text")
+    description = config.get("description") or ""
+    describe = _template(environment, description, "description")
+
+    def text(item: dict[str, Any]) -> str:
+        return describe(item) + str(text_of(item))
+
+    raw_target = field_or_template("doc_to_target")
+    has_choices = "doc_to_choice" in config
+
+    def target(item: dict[str, Any]) -> Any:
+        value = raw_target(item)
+        if isinstance(value, str):
+            stripped = value.strip()
+            if stripped.isdigit() and has_choices:
+                return int(stripped)
+            if stripped.startswith("[") and stripped.endswith("]"):
+                try:
+                    return ast.literal_eval(stripped)
+                except (ValueError, SyntaxError):
+                    return value
+        return value
+
+    choice = None
+    if output_type == "multiple_choice":
+        if not has_choices:
+            raise TaskError(f"{path.name}: a multiple_choice task needs doc_to_choice")
+        choice = _choices(environment, config["doc_to_choice"])
+
+    method = _OUTPUT_TYPES[output_type]
+    notes: list[str] = []
+    metrics = [
+        m.get("metric") for m in config.get("metric_list") or [] if isinstance(m, dict)
+    ]
+    task = Task(
+        method=method,
+        source="lm-evaluation-harness",
+        target_delimiter=config.get("target_delimiter", " "),
+    )
+    generation: dict[str, Any] = {}
+    if output_type == "multiple_choice":
+        unsupported = sorted(set(metrics) - _MC_METRICS)
+        if unsupported:
+            raise TaskError(
+                f"{path.name} reports {', '.join(unsupported)}, which hermeval "
+                "does not compute yet; it computes acc and acc_norm"
+            )
+        if config.get("filter_list"):
+            raise TaskError(
+                f"{path.name}: filters on a multiple_choice task are not supported"
+            )
+    else:
+        _exact_match(task, config, path.name, metrics)
+        _filters(task, config, path.name, notes)
+        kwargs = dict(config.get("generation_kwargs") or {})
+        until = kwargs.pop("until", None)
+        if until is None:
+            until = [config.get("fewshot_delimiter", "\n\n")]
+        generation = {
+            "until": [until] if isinstance(until, str) else list(until),
+            "max_gen_toks": kwargs.pop("max_gen_toks", 256),
+        }
+        if kwargs.pop("do_sample", False):
+            generation["do_sample"] = True
+        for key in ("temperature", "top_p", "top_k"):
+            if key in kwargs:
+                generation[key] = kwargs.pop(key)
+        if kwargs:
+            raise TaskError(
+                f"{path.name}: generation_kwargs {', '.join(sorted(kwargs))} "
+                "not supported yet"
+            )
+    metadata = config.get("metadata") or {}
+    task.harness = {
+        "text": text,
+        "choice": choice,
+        "target": target,
+        "file": str(path),
+        "files": [p.name for p in files],
+        "sha256": observed,
+        "name": config.get("task"),
+        "version": metadata.get("version") if isinstance(metadata, dict) else None,
+        "harness_version": declared.get("harness_version"),
+        "output_type": output_type,
+        "metrics": metrics
+        or (["acc"] if output_type == "multiple_choice" else ["exact_match"]),
+        "dataset_path": config.get("dataset_path"),
+        "dataset_name": config.get("dataset_name"),
+        "test_split": config.get("test_split"),
+        "validation_split": config.get("validation_split"),
+        "generation": generation or None,
+    }
+    task.notes = notes
+    name, version = declared.get("name"), declared.get("version")
+    if name and config.get("task") and name != config["task"]:
+        raise TaskError(
+            f'task.name is "{name}", the task file names "{config["task"]}"'
+        )
+    if version is not None and str(version) != str(task.harness["version"]):
+        raise TaskError(
+            f"task.version is {version}, the task file's metadata.version is "
+            f"{task.harness['version']}"
+        )
+    return task
+
+
+def _choices(environment, value: Any):
+    """doc_to_choice: a field holding a list, a template that renders a
+    list (as Python text), a list of templates, or a mapping (its values)."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        renders = [_template(environment, str(v), "doc_to_choice") for v in value]
+        return lambda item: [r(item) for r in renders]
+    if not isinstance(value, str):
+        raise TaskError(f"doc_to_choice must be text or a list, not {value!r}")
+    render = _template(environment, value, "doc_to_choice")
+
+    def get(item: dict[str, Any]) -> list[str]:
+        if value in item:
+            found = item[value]
+        else:
+            rendered = render(item)
+            try:
+                found = ast.literal_eval(rendered)
+            except (ValueError, SyntaxError):
+                raise TaskError(
+                    f"doc_to_choice rendered {rendered[:80]!r}, which is not a list"
+                ) from None
+        if not isinstance(found, list | tuple):
+            raise TaskError(f"doc_to_choice gave {found!r}, not a list")
+        return [str(c) for c in found]
+
+    return get
+
+
+def _exact_match(task: Task, config: dict, name: str, metrics: list) -> None:
+    """generate_until's metric: exact_match with the harness's options."""
+    entries = [m for m in config.get("metric_list") or [] if isinstance(m, dict)]
+    others = sorted({m for m in metrics if m != "exact_match"})
+    if others:
+        raise TaskError(
+            f"{name} reports {', '.join(map(str, others))}, which hermeval does not "
+            "compute for harness tasks yet; it computes exact_match"
+        )
+    options = next((m for m in entries if m.get("metric") == "exact_match"), {})
+    if options.get("ignore_numbers"):
+        raise TaskError(f"{name}: exact_match with ignore_numbers is not supported yet")
+    steps = []
+    if options.get("ignore_case"):
+        steps.append("case")
+    if options.get("ignore_punctuation"):
+        steps.append("punctuation")
+    task.steps = steps
+    ignore = options.get("regexes_to_ignore") or []
+    task.ignore = [ignore] if isinstance(ignore, str) else list(ignore)
+
+
+def _filters(task: Task, config: dict, name: str, notes: list[str]) -> None:
+    """The first filter pipeline of a generate_until task, where it is a
+    regex (with group_select 0 or -1), take_first, and case or space steps.
+    The harness reports every pipeline; hermeval scores the first, and the
+    manifest says so."""
+    pipelines = config.get("filter_list") or []
+    if not pipelines:
+        return
+    first = pipelines[0]
+    if len(pipelines) > 1:
+        notes.append(
+            f"{name} has {len(pipelines)} filter pipelines; hermeval scores the "
+            f"first ({first.get('name')}) only"
+        )
+    for step in first.get("filter") or []:
+        function = step.get("function")
+        if function not in _FILTERS:
+            raise TaskError(f"{name}: the filter {function} is not supported yet")
+        if function == "regex":
+            task.pattern = step.get("regex_pattern", r"#### (\-?[0-9\.\,]+)")
+            select = step.get("group_select", 0)
+            if select not in (0, -1):
+                raise TaskError(f"{name}: regex group_select {select} is not supported")
+            task.match = "first" if select == 0 else "last"
+            task.response_steps.append("strip")
+        elif function == "lowercase":
+            task.response_steps.append("lower")
+        elif function == "uppercase":
+            task.response_steps.append("upper")
+        elif function == "remove_whitespace":
+            task.response_steps.append("lstrip")
