@@ -316,7 +316,7 @@ an annotated example is
 | Weights verified | file it loaded | blob it serves | model directory | model directory | no |
 | Rendered tokens reported | yes | no | yes | no | no |
 | Finished text (`render = "hermeval"`) | `/v1/completions` | native API, raw mode | `/v1/completions` | `/v1/completions` | `/v1/completions` |
-| Multiple choice by probability | no: probabilities of generated tokens only | no: likewise | yes (`echo`) | yes (`/generate`) | no |
+| Multiple choice by probability | no: probabilities of generated tokens only | no: likewise | yes (`echo`), tested live | yes (`/generate`), tested live | no |
 | Repeatable answers | `cache_prompt = false` | `cold_start = true` | `--no-enable-prefix-caching`; `VLLM_BATCH_INVARIANT=1` when batching | `--enable-deterministic-inference` | not from outside |
 | Startup options checked against `engine.flags` | context, slots (`/props`) | no | context, KV cache incl. prefix caching (`/v1/models`, `/metrics`) | every option it reports (`/server_info`) | no |
 | Tested live | CPU and GPU (build 9190) | CPU and GPU (0.32.3) | GPU (0.33.0) | GPU (0.5.23) | not yet: against a fake service only |
@@ -464,7 +464,9 @@ direct pushes once per checkout: `git config core.hooksPath .githooks`.
 
 Status: early (0.2.0). Tested live on llama.cpp and Ollama (CPU and GPU) and
 on vLLM and SGLang (an NVIDIA RTX 4090; see the
-[GPU results](experiments/feasibility/GPU-RESULTS.md)). Hosted services are
+[GPU results](experiments/feasibility/GPU-RESULTS.md)), including multiple
+choice by probability on vLLM and SGLang
+([experiments/mc-live](experiments/mc-live/README.md)). Hosted services are
 tested only against a fake service so far.
 
 ## Citing

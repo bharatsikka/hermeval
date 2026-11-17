@@ -559,9 +559,10 @@ back to another way of scoring.
 | Ollama | reports probabilities only for tokens it generates | refused |
 | Hosted services | few report prompt log-probabilities, and hermeval cannot tokenize for them | refused |
 
-The vLLM and SGLang requests follow their documentation and are tested
-against hermeval's fake engine; they have not yet been run against a live
-vLLM or SGLang. Every choice's tokens and log-probabilities are stored
+The vLLM and SGLang requests follow their documentation, are tested against
+hermeval's fake engine, and were run live on vLLM 0.33.0 and SGLang 0.5.23
+([experiments/mc-live](../experiments/mc-live/README.md): the two engines
+picked the same choice on 49 of 50 MMLU questions). Every choice's tokens and log-probabilities are stored
 (`choices` in [responses.jsonl](#responsesjsonl)), so two runs are compared
 choice by choice as well as by verdict. Temperature and `max_tokens` do not
 apply: nothing is sampled.

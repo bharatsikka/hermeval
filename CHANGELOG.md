@@ -13,12 +13,10 @@ that produced it.
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-11-17
-
 ### Added
 
-- Tasks (for 0.3.0): `[scoring] method` takes `exact_match` (with
-  `normalise` and `ignore`), `regex` (`pattern`, `match`), `token_f1`,
+- Tasks: `[scoring] method` takes `exact_match` (with `normalise` and
+  `ignore`), `regex` (`pattern`, `match`), `token_f1`,
   `rouge_l` and `bleu` (graded from 0 to 1, right from `threshold`; the
   report gives the mean), `multiple_choice` (the model writes a letter;
   choices from `choices_field` or `choice_fields`, put into the prompt with
@@ -27,7 +25,8 @@ that produced it.
   with acc and acc_norm. It runs on vLLM (completions with `echo`) and
   SGLang (`/generate` with `return_logprob`), is refused with the reason on
   llama.cpp, Ollama and hosted services, and stores each choice's tokens
-  and log-probabilities; the report compares runs choice by choice.
+  and log-probabilities; the report compares runs choice by choice. Tested
+  live on vLLM 0.33.0 and SGLang 0.5.23 (`experiments/mc-live/`).
 - lm-evaluation-harness task files as the task: `[task]` with
   `local.task_path`, pinned by `task.sha256` (with any file it includes),
   name and version checked against the file. Supported: multiple choice by
@@ -42,6 +41,15 @@ that produced it.
   template, as the harness does for a base model.
 - The UI has a Task tab for all of this, and the Dataset tab a licence
   field.
+
+### Changed
+
+- The report leaves out the token-level table when no run generated text
+  (multiple choice by probability), instead of a row of dashes.
+
+## [0.2.0] - 2026-11-17
+
+### Added
 
 - The checklist compares `engine.flags` with how the engine says it was
   started: llama.cpp's `/props` (context per slot, number of slots), vLLM's

@@ -2,8 +2,8 @@
 
 A small test of multiple choice by answer probability (`scoring.method =
 "choice_logprob"`, see [Tasks](../../docs/outputs.md#tasks)) against real
-vLLM and SGLang servers, which until now was tested only against hermeval's
-fake engine. Qwen2.5-1.5B-Instruct in bf16, as in the GPU runs
+vLLM and SGLang servers, run on an NVIDIA RTX 4090 on 2026-11-16.
+Qwen2.5-1.5B-Instruct in bf16, as in the GPU runs
 ([06](../feasibility/specs/gpu/06-vllm-bf16.toml),
 [09](../feasibility/specs/gpu/09-sglang-bf16.toml)), on 50 MMLU test
 questions.
@@ -62,5 +62,37 @@ question share their prompt, which the cache may reuse. If repeats or the
 two engines disagree, that is the first thing to rule out (start vLLM with
 `--no-enable-prefix-caching` and add it to `engine.flags`).
 
-The results are not committed with this kit; they come back from the GPU
-session.
+## Results
+
+The three runs are in `results/`, answers included (each choice's tokens
+and log-probabilities, every request and reply). `tests/nix/cli.sh` scores
+every answer again from what is stored and checks the numbers below.
+
+| Run | Score | Repeats | Notes |
+|---|---|---|---|
+| `mc-vllm-logprob` | 66.0% (acc and acc_norm alike) | no answer changed | checklist passed, including *prompt log-probabilities*; open items: the prompt, and repeatability (prefix cache on) |
+| `mc-sglang-logprob` | 64.0% | no answer changed | hermetic, with no open items |
+| `mc-vllm-letter` | 68.0% | 8% of answers changed (4 of 50), no verdict | an answer found in every reply (`A. p = 4` and the like); prefix cache on |
+
+**vLLM against SGLang**, by probability: the same choice on 49 of the 50
+questions (verdicts differ on 2%, kappa 0.96); *Choice log-probability
+error* 0.087, the largest change in one choice's log-probability 0.338;
+per-character picks differ on 2%. The two engines agree to within the
+numerical noise of bf16 on different kernels, as the expected outcome
+above asked.
+
+Both repeats agreed on both engines for scoring by probability, although
+vLLM ran with its prefix cache on: nothing is sampled, so the cache can
+change at most the last digits of a log-probability, not enough here to
+change a pick. Where the model writes the letter, 4 of the 50 answers were
+worded differently in the second pass, and one picked a different letter
+(wrong both times, so no verdict changed).
+
+The report also compares the letter run against the probability runs.
+There, *Answers differ* is 100% and the comparison is flagged severe only
+because the stored text differs in kind (the reply, against the chosen
+choice); compare those runs by verdict (6% differ, kappa 0.86).
+
+```sh
+hermeval report experiments/mc-live/results/*/
+```
