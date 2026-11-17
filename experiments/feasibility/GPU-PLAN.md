@@ -12,8 +12,8 @@ whether the effect exists). The specs are in `specs/gpu/` (written by
   published by its authors. Small enough that ten repeats of 500 questions
   cost little.
 - **Dataset:** the first 500 questions of the GSM8K test set.
-- If the results are worth it, the headline comparisons are repeated on
-  Qwen2.5-7B-Instruct, which has the same formats.
+- The comparisons were repeated on Qwen2.5-7B-Instruct, which has the
+  same formats.
 
 One confound is recorded, not removed: llama.cpp and Ollama read GGUF fp16,
 vLLM and SGLang read safetensors bf16. Engine and weight format change
@@ -37,7 +37,7 @@ Two deliberate mismatches are also tried, each expected to be refused
 before any question is sent: a spec declaring the wrong weights hash, and
 one declaring the wrong prompt-token hash.
 
-Also run on the RTX 4090, after the 7B set, from their own checkout, at 1.5B and then at 7B (the 7B SGLang runs only if SGLang worked at 1.5B):
+Also run on the RTX 4090, after the 7B set, from their own checkout, at 1.5B and then at 7B:
 
 | # | Run | Shows |
 |---|---|---|
