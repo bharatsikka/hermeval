@@ -47,6 +47,8 @@ class FakeEngine:
         self.slot = {}
         self.props_extra = {}
         self.card_extra = {}
+        # Ollama's /api/show fields beyond the Modelfile (model_info).
+        self.show_extra = {}
         self.metrics = None
         self.server_info = None
         # Requests to /tokenize, to count how often prompts are rendered.
@@ -286,6 +288,7 @@ class FakeEngine:
                             "modelfile": f"# shown\nFROM {engine.model_path}\n",
                             "parameters": engine.parameters,
                             "template": "{{ .Prompt }}",
+                            **engine.show_extra,
                         }
                     )
                     return

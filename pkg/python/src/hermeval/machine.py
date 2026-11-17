@@ -67,6 +67,13 @@ def _port(endpoint: str) -> int | None:
     return 443 if parsed.scheme == "https" else 80
 
 
+def is_local(endpoint: str) -> bool:
+    """Whether the endpoint is on this machine (localhost or a loopback
+    address), so that a file the engine names is the file hermeval can read."""
+    host = urlparse(endpoint).hostname or ""
+    return host in LOCAL_HOSTS or host.startswith("127.")
+
+
 def listening_pid(endpoint: str) -> int | None:
     """The process listening on the endpoint's port, when the engine runs on
     this machine and `lsof` can see it."""

@@ -155,7 +155,7 @@ curl -L -o questions.jsonl https://raw.githubusercontent.com/openai/grade-school
 Start an engine with the model, here llama.cpp:
 
 ```sh
-llama-server -m model.gguf --port 8080 -c 4096 -np 1 --alias my-model
+llama-server -m "$PWD/model.gguf" --port 8080 -c 4096 -np 1 --alias my-model
 ```
 
 Write the spec in the browser (it creates `run.toml`, starts with the first
@@ -427,11 +427,11 @@ to compare with. *Not covered* means neither.
 | Input | Status | How |
 |---|---|---|
 | Dataset | verified | the file's hash |
-| Weights, llama.cpp and Ollama | verified | the file (llama.cpp `/props`) or blob (Ollama `/api/show`) the engine reports, hashed on this machine; an order-independent GGUF hash, so llama.cpp and Ollama match on the same weights |
-| Weights, vLLM and SGLang | verified | the directory the engine reports (`/v1/models`, `/get_model_info`), hashed on this machine |
+| Weights, llama.cpp and Ollama | verified | the file (llama.cpp `/props`) or blob (Ollama `/api/show`) the engine reports, hashed on this machine when the path is absolute and the engine is local; an order-independent GGUF hash, so llama.cpp and Ollama match on the same weights; what the engine says of its model (parameters, vocabulary, width, trained context) must agree with the file, or the run is refused |
+| Weights, vLLM and SGLang | verified | the directory the engine reports (`/v1/models`, `/get_model_info`), hashed on this machine when the path is absolute and the engine is local |
 | Weights, hosted services | not covered | the service does not expose them |
 | What the engine does to the weights when loading (dtype conversion, quantisation on load, adapters, context overrides) | declared | `engine.flags`; SGLang's options are compared when it reports them |
-| Engine on another machine | not covered | the reported path must exist on the machine hermeval runs on |
+| Engine on another machine | not covered | its files cannot be read from here, so its weights are not verified (a warning) |
 | Chat template | verified | read from the model file and hashed; `prompt.chat_template_sha256` |
 | Rendered prompt | verified | as tokens where the engine reports them (llama.cpp, vLLM); as finished text with `render = "hermeval"` on every engine; prompt token counts compared between runs |
 | Engine version | verified | against the version the engine reports about itself |

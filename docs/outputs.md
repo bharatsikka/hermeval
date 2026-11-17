@@ -363,6 +363,30 @@ engine reports less room per request than `settings.context_length`
 declares, the spec cannot run as declared, and the run stops; more room than
 declared is a warning, with the engine's value offered as the fix.
 
+## Which file is hashed
+
+The weights check hashes the file or directory the engine names (llama.cpp's
+`/props`, Ollama's `/api/show`, vLLM's `/v1/models`, SGLang's
+`/get_model_info`) only when that name can mean one thing:
+
+- **the path is absolute.** A relative path (`-m model.gguf`) is relative to
+  the folder the engine was started in, which hermeval cannot know; a file
+  of the same name in hermeval's folder could be another model. The weights
+  are then not verified, and the checklist says to start the engine with an
+  absolute path (`-m "$PWD/model.gguf"`).
+- **the engine runs on this machine** (its endpoint is `localhost` or a
+  loopback address). A remote engine's path may exist here too, holding
+  something else, so it is not read.
+
+Then what the engine says about the model it serves is compared with the
+file: llama.cpp's `/v1/models` gives the number of parameters, the
+vocabulary, the width and the trained context, and Ollama's `/api/show`
+gives the parameters, width and context; hermeval reads the same from the
+GGUF file. Any difference stops the run: the file hashed is not the model
+the engine serves. vLLM and SGLang report nothing comparable, so for them
+only the two rules above apply. The manifest records both sides
+(`model.served.engine_reports`, `file_has`, `mismatch`).
+
 ## The GGUF weights hash
 
 `weights_sha256` hashes each metadata entry and each tensor of a GGUF file
