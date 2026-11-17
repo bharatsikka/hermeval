@@ -48,6 +48,36 @@ def test_ctrl_c_stops_sending_and_says_so_in_one_line(engine, write_spec, tmp_pa
     assert 2 <= stored < 80
 
 
+def test_no_request_starts_after_ctrl_c_with_several_in_flight(
+    engine, write_spec, tmp_path
+):
+    if os.name != "posix":
+        pytest.skip("SIGINT")
+    engine.answer = lambda question, count: time.sleep(0.3) or "5"
+    spec = write_spec(repeats=20, concurrency=4)
+    out = tmp_path / "results"
+    process = subprocess.Popen(
+        [sys.executable, "-m", "hermeval", "run", str(spec), "--out", str(out)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+    )
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        found = list(out.glob("*/responses.jsonl"))
+        if found and found[0].read_text().count("\n") >= 4:
+            break
+        time.sleep(0.05)
+    asked_before = len(engine.requests)
+    process.send_signal(signal.SIGINT)
+    _, error = process.communicate(timeout=10)
+    assert process.returncode == 130 and "stopped after" in error
+    # The requests in flight when Ctrl-C came were already counted; none
+    # started afterwards (allowing for one that was being sent as it came).
+    assert len(engine.requests) <= asked_before + 1
+
+
 def test_only_concurrency_requests_are_in_flight(engine, write_spec, tmp_path):
     import threading
 

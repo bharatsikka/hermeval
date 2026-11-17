@@ -169,6 +169,12 @@ These changes alter report columns and JSON fields, so the next release is
 
 ### Fixed
 
+- Ctrl-C with several requests in flight could still start a request or
+  two after the signal. Ctrl-C now sets a flag that is checked before every
+  request is submitted and again before it is sent.
+- The override for continuing a run on another setup is called *Continue
+  a run started on another setup* (it was named for hermeval builds only,
+  but covers any change of setup since run control was added).
 - Ctrl-C did not stop a run: every question of a pass had been queued, so
   the engine kept answering for the rest of the pass (minutes to hours),
   those answers were thrown away, and a traceback followed. Questions are

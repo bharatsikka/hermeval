@@ -495,7 +495,7 @@ def _same_build(path: Path, now: dict[str, Any], anyway: bool) -> None:
             f"{path.parent} was started on another setup: "
             + "; ".join(differences)
             + ". To add answers to it anyway, use --resume-anyway (in the UI: "
-            "Continue a run another hermeval build started), or another results "
+            "Continue a run started on another setup), or another results "
             "folder"
         )
     if not anyway:
@@ -511,7 +511,7 @@ def _same_build(path: Path, now: dict[str, Any], anyway: bool) -> None:
         raise ValueError(
             f"{path.parent} was started by {what} {old or 'unknown'}, this is "
             f"{new or 'unknown'}; to add answers to it anyway, use --resume-anyway "
-            "(in the UI: Continue a run another hermeval build started), or "
+            "(in the UI: Continue a run started on another setup), or "
             "another results folder"
         )
     from datetime import UTC, datetime
@@ -525,6 +525,28 @@ def _same_build(path: Path, now: dict[str, Any], anyway: bool) -> None:
         }
     )
     path.write_text(json.dumps(record, indent=2) + "\n")
+
+
+def _catch_interrupt(flag: threading.Event):
+    """While a run asks its questions, Ctrl-C sets `flag` rather than raising
+    KeyboardInterrupt in the middle of whatever the main thread is doing.
+    Only possible from the main thread (the UI runs elsewhere and stops
+    through `cancel`); returns the handler to restore, or None."""
+    import signal
+
+    if threading.current_thread() is not threading.main_thread():
+        return None
+    try:
+        return signal.signal(signal.SIGINT, lambda number, frame: flag.set())
+    except (ValueError, OSError):
+        return None
+
+
+def _restore_interrupt(previous) -> None:
+    import signal
+
+    if previous is not None:
+        signal.signal(signal.SIGINT, previous)
 
 
 class Stopped(RuntimeError):
@@ -642,12 +664,14 @@ def run(
 
     # Set when a request fails, so that those still waiting are not sent.
     stopped = threading.Event()
+    # Set by Ctrl-C (see `_catch_interrupt`).
+    interrupted = threading.Event()
 
     def ask(seed: int | None, repeat: int, index: int) -> dict[str, Any]:
         if cancel is not None and cancel.is_set():
             stopped.set()
             raise Stopped(directory)
-        if stopped.is_set():
+        if stopped.is_set() or interrupted.is_set():
             raise RuntimeError("the run stopped before this request was sent")
         try:
             return answer(seed, repeat, index)
@@ -780,11 +804,21 @@ def run(
     # (the UI's Stop, an engine that fails, or Ctrl-C) nothing more is sent,
     # and only the requests already in flight are waited for.
     pending: set = set()
+    # Ctrl-C sets `interrupted` at once, instead of raising wherever the main
+    # thread happens to be: no request is submitted after it, and a worker
+    # that picks one up checks it before sending (see `ask`).
+    previous = None
+
+    def submit(seed, repeat, index) -> None:
+        if not interrupted.is_set():
+            pending.add(pool.submit(ask, seed, repeat, index))
+
     with (
         open(responses_path, "a", encoding="utf-8") as file,
         ThreadPoolExecutor(max_workers=concurrency) as pool,
     ):
         try:
+            previous = _catch_interrupt(interrupted)
             for seed in seeds:
                 for repeat in range(repeats):
                     todo = iter(
@@ -798,9 +832,11 @@ def run(
                         )
                     )
                     for index in itertools.islice(todo, concurrency):
-                        pending.add(pool.submit(ask, seed, repeat, index))
+                        submit(seed, repeat, index)
                     while pending:
-                        finished, pending = wait(pending, return_when=FIRST_COMPLETED)
+                        finished, pending = wait(
+                            pending, timeout=0.2, return_when=FIRST_COMPLETED
+                        )
                         # Each answer is stored as soon as it arrives, so with
                         # several requests in flight the file's order is the
                         # order of arrival.
@@ -811,9 +847,14 @@ def run(
                             stored += 1
                             if progress:
                                 progress(stored, total, record)
+                        if interrupted.is_set():
+                            raise KeyboardInterrupt
                         for index in itertools.islice(todo, len(finished)):
-                            pending.add(pool.submit(ask, seed, repeat, index))
+                            submit(seed, repeat, index)
+                    if interrupted.is_set():
+                        raise KeyboardInterrupt
         except KeyboardInterrupt:
+            interrupted.set()
             stopped.set()
             for future in pending:
                 future.cancel()
@@ -827,6 +868,8 @@ def run(
                     file.write(json.dumps(record, ensure_ascii=False) + "\n")
                     stored += 1
             raise Stopped(directory, stored) from None
+        finally:
+            _restore_interrupt(previous)
 
     # What the run amounted to, for a reader who does not want every answer.
     from hermeval import metrics

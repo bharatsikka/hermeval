@@ -225,7 +225,7 @@ is right ([more](docs/outputs.md#hermetic)).
 |---|---|---|
 | `hermeval guide` | start here: the steps, what *hermetic* means and does not mean, why a run repeats its questions, and how to read a comparison | |
 | `hermeval check SPEC` | checks everything the run depends on, without sending a question | `--json` |
-| `hermeval run SPEC` | runs the spec after the same checks as `check`; resumes if interrupted, with the same hermeval revision and environment; prints the score and the results directory | `--out DIR` (default `results`), `--timeout SECONDS` per answer, `--resume-anyway` (continue a run another hermeval revision or environment started; recorded in its manifest) |
+| `hermeval run SPEC` | runs the spec after the same checks as `check`; resumes if interrupted, on the same setup (hermeval build, engine, weights, GPU and driver); prints the score and the results directory | `--out DIR` (default `results`), `--timeout SECONDS` per answer, `--resume-anyway` (continue a run started on another setup; each difference is recorded in its manifest) |
 | `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv` |
 | `hermeval ui [SPEC]` | edits, checks and runs a spec (default `run.toml`), and compares runs, in the browser | `--port` (default 8765), `--no-browser` |
 | `hermeval weights PATH` | prints a model file's hash, and for GGUF its order-independent weights hash; for a model directory (vLLM, SGLang), the directory's hash | |

@@ -132,9 +132,10 @@ FIELDS = {
     # Run and Compare
     "results_folder": "Where results are written, one folder per run, relative to the "
     "spec file. The command line's --out.",
-    "resume_anyway": "A stopped run continues only with the hermeval revision and "
-    "environment that started it. Tick this to continue it with this one; the "
-    "run's manifest then records that it did (--resume-anyway).",
+    "resume_anyway": "A stopped run continues only on the setup that started it "
+    "(hermeval's build, the engine's version and configuration, the weights, GPUs "
+    "and driver). Tick this to continue it on this one; the run's manifest then "
+    "records each difference (--resume-anyway).",
     "compare_baseline": "The run every other run is compared with.",
     "compare_others": "One or more runs to compare with the baseline, on the same "
     "questions.",

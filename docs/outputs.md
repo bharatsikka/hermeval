@@ -283,7 +283,7 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 | `gpu_memory_used_mib` | memory in use on each GPU when the run started (and, in `summary.json`, when it ended) |
 | `repository`, `environment` | the commit and `flake.lock` hash of the repository the spec is in, and `dirty`: whether tracked files differ from that commit (untracked files, such as a run's own results, do not count); the commit of hermeval's Nix environment |
 | `started_at`, `hermeval_version`, `hermeval_revision` | when the run started, and with which hermeval: its version and the commit it was built from |
-| `resumed_anyway` | only when a stopped run was continued with `--resume-anyway` by another hermeval revision or environment: each one's `hermeval_revision`, `environment` and time (`at`) |
+| `resumed_anyway` | only when a stopped run was continued with `--resume-anyway` on another setup: for each continuation, its `hermeval_revision`, `environment`, the `differences` from the setup that started the run, and the time (`at`) |
 
 `generation_defaults` matters more than it looks. The largest differences
 between engines in [1] came from settings no one had declared: Ollama's
@@ -446,7 +446,7 @@ It continues only on the setup that started it:
 
 Otherwise `hermeval run` refuses, naming each difference, so a manifest
 never describes answers from two setups. `--resume-anyway` (in the UI,
-**Continue a run another hermeval build started**) continues regardless
+**Continue a run started on another setup**) continues regardless
 and records each such continuation, with its differences, in the manifest
 under `resumed_anyway`.
 
