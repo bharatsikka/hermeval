@@ -44,7 +44,12 @@ def main(arguments: list[str] | None = None) -> None:
     except urllib.error.URLError as error:
         sys.exit(f"hermeval: cannot reach the engine ({error.reason}); is it running?")
     except runner.Stopped as error:
-        sys.exit(f"hermeval: {error}")
+        # Ctrl-C during a run: the answers so far are kept.
+        print(f"hermeval: {error}", file=sys.stderr)
+        sys.exit(130)
+    except KeyboardInterrupt:
+        print("hermeval: stopped", file=sys.stderr)
+        sys.exit(130)
     except (http.client.HTTPException, ConnectionError) as error:
         sys.exit(
             f"hermeval: the connection to the engine failed ({type(error).__name__}: "

@@ -130,6 +130,16 @@ These changes alter report columns and JSON fields, so the next release is
 
 ### Fixed
 
+- Ctrl-C did not stop a run: every question of a pass had been queued, so
+  the engine kept answering for the rest of the pass (minutes to hours),
+  those answers were thrown away, and a traceback followed. Questions are
+  now sent at most `batching.concurrency` at a time; Ctrl-C sends nothing
+  more, keeps the answers in flight, and says in one line how many answers
+  were kept and how to continue (exit status 130).
+- Continuing a stopped run checked only hermeval's build. It now also
+  compares the engine's version and configuration, the weights served,
+  the GPUs and driver, and CUDA with the run's manifest, and refuses on
+  any difference unless `--resume-anyway`, which records the differences.
 - The report measured an unfinished run as if it were complete (a run
   stopped at 14 of 20 questions showed "Items 14"). It now takes the
   questions and passes the spec asks for from the manifest: a run with no

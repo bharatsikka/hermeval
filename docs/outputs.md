@@ -413,13 +413,26 @@ check` and `hermeval weights` suggest.
 A run that stops part-way (stopped, interrupted, or an engine that failed)
 continues where it stopped when started again with the same spec and
 results folder: the answers stored are kept, and only the rest are asked.
-It continues only when the hermeval revision (`hermeval_revision`) and the
-environment (`environment`, the commit of hermeval's Nix shell) are the ones
-in the run's manifest; otherwise `hermeval run` refuses, naming both, so a
-manifest never describes answers that another build of hermeval produced.
-`--resume-anyway` (in the UI, **Continue a run another hermeval build
-started**) continues regardless and records each such continuation in the
-manifest under `resumed_anyway`. A run that has every answer asks nothing,
+It continues only on the setup that started it:
+
+- the same hermeval revision (`hermeval_revision`) and environment
+  (`environment`, the commit of hermeval's Nix shell);
+- the same engine version and configuration as the engine reports them
+  (counters that grow while it runs, such as vLLM's prefix-cache counts,
+  are left out);
+- the same weights served, the same GPUs and driver, and the same CUDA.
+
+Otherwise `hermeval run` refuses, naming each difference, so a manifest
+never describes answers from two setups. `--resume-anyway` (in the UI,
+**Continue a run another hermeval build started**) continues regardless
+and records each such continuation, with its differences, in the manifest
+under `resumed_anyway`.
+
+**Ctrl-C** stops a run at once: questions are sent at most
+`batching.concurrency` at a time, so nothing more is sent after the stop,
+the answers already in flight are kept, and `hermeval run` says in one line
+how many answers it kept and that running the same command continues (exit
+status 130). A run that has every answer asks nothing,
 so it is not refused. A revision ending in `-dirty` (uncommitted changes)
 cannot tell two sets of uncommitted changes apart.
 
