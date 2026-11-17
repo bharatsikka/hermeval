@@ -237,8 +237,11 @@ COLUMNS = {
     "verdicts between their own repeats, per pair of repeats: the share of verdicts "
     "differing from noise alone.",
     "Agreement": "Share of questions with the same verdict in both runs.",
-    "Answers differ": "Questions where the two runs give a different answer value, "
-    "right or wrong (the disagreement rate).",
+    "Extracted answers differ": "Questions where the value read from the two runs' "
+    "answers differs, right or wrong (the disagreement rate); only between runs that "
+    "score the same way.",
+    "Texts differ": "Questions where the two runs' answer texts are not identical, "
+    "byte for byte.",
     "Verdicts differ": "Questions where one run is right and the other wrong.",
     "Severe": "More than 5% of verdicts differ.",
     "Kappa": "Agreement of the verdicts beyond chance; 1 is full agreement.",

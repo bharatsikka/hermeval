@@ -40,20 +40,47 @@ def load(directory: str | Path) -> dict[str, Any]:
                 passes.setdefault(key, {})[record["item"]] = record
     if not passes:
         raise ValueError(f"{directory}: no responses")
-    items = max(max(found) + 1 for found in passes.values())
+    expected_items, expected_passes = expected(manifest)
+    seen = max(max(found) + 1 for found in passes.values())
+    items = expected_items or seen
     complete = [
         {"seed": seed, "repeat": repeat, "records": [found[i] for i in range(items)]}
         for (seed, repeat), found in passes.items()
         if all(i in found for i in range(items))
     ]
     if not complete:
-        raise ValueError(f"{directory}: no complete pass through the dataset")
+        answered = max(len(found) for found in passes.values())
+        raise ValueError(
+            f"{directory}: no complete pass through the dataset "
+            f"({answered} of {items} questions answered); the run is unfinished: "
+            "run its spec again to continue it"
+        )
+    # A run is finished when every pass its spec asks for is complete (and,
+    # for runs whose manifest does not say, when it wrote its summary).
+    if expected_passes is None:
+        finished = (directory / "summary.json").exists()
+    else:
+        finished = len(complete) >= expected_passes
     return {
         "name": directory.name,
         "directory": str(directory),
         "manifest": manifest,
         "passes": complete,
+        "finished": finished,
+        "expected_passes": expected_passes,
     }
+
+
+def expected(manifest: dict) -> tuple[int | None, int | None]:
+    """How many questions and passes the run's spec asks for, from its
+    manifest: (None, None) where the manifest does not say (older runs)."""
+    spec = manifest.get("spec") or {}
+    items = (manifest.get("prompts") or {}).get("items")
+    if not spec:
+        return items, None
+    determinism = spec.get("determinism") or {}
+    seeds = determinism.get("seeds") or [(spec.get("settings") or {}).get("seed")]
+    return items, len(seeds) * determinism.get("repeats", 1)
 
 
 # ---- one answer
@@ -89,12 +116,6 @@ def output_tokens(record: dict) -> int | None:
     if count is None:
         count = (record.get("raw", {}).get("usage") or {}).get("completion_tokens")
     return count
-
-
-def prediction(record: dict) -> Any:
-    """What the answer comes down to: the extracted value where one was
-    recorded, the verdict otherwise."""
-    return record["predicted"] if "predicted" in record else record["correct"]
 
 
 # ---- two answers to the same question
@@ -382,6 +403,10 @@ def measure(run: dict) -> dict[str, Any]:
         "token_detail": tokens(first[0]) is not None,
         # The run's level once finished; None for runs from before 0.4.0,
         # whose `hermetic` meant the dataset and weights were verified.
+        # Whether every pass the spec asks for is complete; a run stopped
+        # part-way is measured on its complete passes only.
+        "finished": run.get("finished", True),
+        "expected_passes": run.get("expected_passes"),
         "level": reached[0],
         "level_reason": reached[1],
         "hermetic": (
@@ -472,8 +497,24 @@ def compare(baseline: dict, run: dict, margin: float | None = None) -> dict[str,
             "equivalence_high": high90,
             "equivalent": -margin < low90 and high90 < margin,
         }
+    # Extracted answers are compared only when both runs extract the same
+    # kind of value (the same scoring method, with `predicted` recorded):
+    # a number against a letter, or a verdict against a number, says nothing.
+    kind_a = (baseline["manifest"].get("task") or {}).get("method")
+    kind_b = (run["manifest"].get("task") or {}).get("method")
+    comparable = (
+        kind_a == kind_b
+        and all("predicted" in x for x in base)
+        and all("predicted" in y for y in other)
+    )
     disagreement = (
-        sum(prediction(x) != prediction(y) for x, y in zip(base, other, strict=True))
+        sum(x["predicted"] != y["predicted"] for x, y in zip(base, other, strict=True))
+        / items
+        if comparable
+        else None
+    )
+    texts_differ = (
+        sum(x.get("text") != y.get("text") for x, y in zip(base, other, strict=True))
         / items
     )
     lengths = [
@@ -512,7 +553,17 @@ def compare(baseline: dict, run: dict, margin: float | None = None) -> dict[str,
         # verdicts that differ.
         "minimum_detectable_difference": stats.minimum_detectable(flips, items),
         **equivalence,
+        # The share of questions whose extracted answers differ (None when the
+        # two runs extract different kinds of value), and whose texts differ.
         "disagreement": disagreement,
+        "disagreement_note": None
+        if comparable
+        else (
+            f"not compared: the runs score differently ({kind_a} and {kind_b})"
+            if kind_a != kind_b
+            else "not compared: a run does not record its extracted answers"
+        ),
+        "texts_differ": texts_differ,
         "verdicts_differ": flips,
         # Each run's own verdict changes between its repeats, over pairs of
         # repeats: the part of "verdicts differ" each run shows against

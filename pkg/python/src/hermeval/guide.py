@@ -101,8 +101,10 @@ SECTIONS: list[tuple[str, list[str]]] = [
             "severe. Within-run verdict changes show how much of it each run "
             "shows against itself. Agreement is the share with the same verdict; "
             "kappa is that agreement beyond chance (1 means the same verdicts).",
-            "Answers differ: the share of questions where the answers "
-            "themselves differ, right or wrong. With token probabilities "
+            "Extracted answers differ: the share of questions where the value "
+            "read from the answers (the number, the letter) differs, right or "
+            "wrong; Texts differ counts answers that are not identical word "
+            "for word. With token probabilities "
             "recorded, the token-level table shows where two runs' answers "
             "part.",
             "For example, in hermeval's GPU runs, llama.cpp and vLLM scored "

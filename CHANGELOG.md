@@ -130,6 +130,18 @@ These changes alter report columns and JSON fields, so the next release is
 
 ### Fixed
 
+- The report measured an unfinished run as if it were complete (a run
+  stopped at 14 of 20 questions showed "Items 14"). It now takes the
+  questions and passes the spec asks for from the manifest: a run with no
+  complete pass is refused, with how far it got, and a run with missing
+  passes is marked unfinished in a warning and in the JSON (`finished`,
+  `expected_passes`).
+- *Answers differ* compared values of different kinds (a verdict against
+  a number, a letter against an index), giving 95% where every text was
+  the same. It is now *Extracted answers differ*, computed only between
+  runs that score the same way and record the value ("–" otherwise, with
+  the reason), beside a new *Texts differ*. The report warns when runs
+  read different dataset files or score answers differently.
 - The weights check could verify the wrong model: when the engine reported
   a relative path (`-m model.gguf`, as the Quick start had it), hermeval
   hashed a file of that name in its own folder, and with a remote engine a
