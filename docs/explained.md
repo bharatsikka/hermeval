@@ -41,8 +41,9 @@ measured how much this matters:
 - **The program alone can move the score a lot.** A 2026 study by
   researchers at CISPA ran the same models, with the same questions and
   settings, on five different engines. The score changed by up to 16.6
-  percentage points depending only on the engine. Some models also switched
-  places in the ranking. [1]
+  percentage points depending on the engine, and some models switched
+  places in the ranking. Most of that gap came from one engine's own
+  settings (below); with those fixed, the engines were much closer. [1]
 - **Hidden settings cause the biggest surprises.** In that study, the
   largest gaps came from settings the researchers had not asked for. One
   engine, Ollama, quietly discouraged the model from repeating words (a
@@ -52,15 +53,18 @@ measured how much this matters:
 - **Even the computer's arithmetic matters.** Computers round numbers
   slightly, and the rounding changes with how many questions are answered
   at once, how many graphics cards are used and which kind. A 2025 study
-  found this alone could change a reasoning model's score by up to 9 points,
-  even when the model was told to always pick its most likely answer. [2]
-- **About two fifths of the variation is the program.** A third study
-  estimated that roughly 39% of the variation people see comes from the
-  program running the model; the rest comes from randomness and from each
-  program's default settings. [3]
+  found this alone could change a reasoning model's accuracy by up to 9%,
+  even when the model was told to always pick its most likely answer, with
+  numbers stored in the compact "bf16" format; more precise arithmetic
+  varied much less. [2]
+- **The program is a large share of the variation.** A third study, of
+  three small models on one computer, estimated that the differences
+  between programs were roughly 39% of the variation people see with each
+  program's own settings; the rest came from randomness and from those
+  settings. The authors call this an approximation. [3]
 - **Few papers write this down.** Among research papers that ran models
-  themselves and shared no code, only about a third said which engine they
-  used. [1]
+  themselves and shared no code, only about a third (820 of 2,257) said
+  which engine they used. [1]
 
 So when one model beats another by a point or two, the difference may come
 from the exam room, not the student.
@@ -68,14 +72,21 @@ from the exam room, not the student.
 ## What hermeval does
 
 hermeval treats an evaluation like a careful experiment. "Hermetic" means
-sealed: nothing can get in or change without being noticed.
+sealed, and that is the aim: nothing that changes the result should get in
+unnoticed. Today hermeval reaches part of it. When it says a run is
+*hermetic*, it means the question list and the model file are pinned by
+their fingerprints, the program reported loading that model file, and
+nothing in the checklist stops the run. Some things are only written down,
+not checked: the graphics card, how the program was built, and settings
+the program does not report. Whether the answers repeat is a separate
+question, which the repeats answer.
 
 1. **It writes everything down.** Before a run, you describe it in a small
    file: which program, which version, which model, which questions, every
    setting. hermeval records all of it with the results, along with the
    computer it ran on.
-2. **It checks instead of trusting.** It asks the running program which
-   model file it actually loaded, and compares a fingerprint of that file
+2. **It checks instead of trusting, where it can.** It asks the running
+   program which model file it loaded, and compares a fingerprint of that file
    (a "hash", like a seal on an envelope) with the one you wrote down. It
    does the same for the question list. If anything differs, it stops and
    says what.
@@ -131,21 +142,30 @@ in the [GPU results](../experiments/feasibility/GPU-RESULTS.md).
   and SGLang gave different wording for about 80–90% of the questions each
   time we repeated the very same run, and changed right-or-wrong on up to
   one question in five. Both have a "deterministic" switch. With it on, ten
-  repeats came out identical, letter for letter, and no slower.
+  repeats came out identical, letter for letter. (We did not measure
+  whether they cost speed; their makers report that they can. And
+  identical repeats do not show that the answers would be the same with a
+  different number of questions at once; we have not tested that yet.)
 - **Reused work is the other cause.** With one question at a time, answers
   only changed when the program reused work from earlier questions
   (llama.cpp's prompt cache, vLLM's prefix cache, or Ollama keeping the
   model loaded). With that turned off, every answer repeated exactly. Even
   the first run differs depending on what was reused, so the order of the
-  questions matters.
-- **The hidden repetition penalty mattered, as the research said.** On the
-  same model file, Ollama's default setting changed a third of its answers
-  and one verdict in five compared with llama.cpp. With the setting
+  questions may matter too (we have not yet tried a different order).
+- **The hidden repetition penalty mattered, as the research said, though
+  less.** On the same model file, Ollama's default setting changed a third
+  of its answers and one verdict in five compared with llama.cpp. The score
+  fell by 3 points, against nearly 12 in the study, which used a model that
+  writes much longer reasoning; on 500 questions, 3 points is not clearly
+  more than chance. With the setting
   switched off and nothing reused, Ollama gave exactly llama.cpp's
   answers, word for word.
 - **The score hides how much changes.** Across programs and model file
-  sizes, the scores stayed within a few points of each other, which is no
-  more than chance. But underneath, up to one question in five was marked
+  sizes, the scores stayed within a few points of each other: too close to
+  tell apart on 500 questions, where a difference needs to be about 4
+  points to stand out from chance, and about 6 to be found reliably. (The faster programs also stored the model's numbers in a
+  different format, bf16, so program and format are mixed in these
+  comparisons.) But underneath, up to one question in five was marked
   right by one setup and wrong by another. Two setups can have the same
   score and still not agree on which questions they got right. hermeval
   shows both.
@@ -167,7 +187,7 @@ in the [GPU results](../experiments/feasibility/GPU-RESULTS.md).
 | Evaluation, eval | an exam for a model: questions with known answers, and a score |
 | Spec | hermeval's description of one evaluation: everything it depends on |
 | Hash | a short fingerprint of a file; any change to the file changes it |
-| Hermetic | everything the result depends on is written down and checked |
+| Hermetic | the question list and the model file are pinned by fingerprint, the program reported loading that file, and nothing in the checklist stops the run |
 | Token | a piece of a word; models read and write in tokens |
 | Chat template | the format a model expects its questions in |
 | Repeat, seed | running the exam again; a seed is a number that fixes the program's randomness |
@@ -190,15 +210,17 @@ in the [GPU results](../experiments/feasibility/GPU-RESULTS.md).
 ## The studies, in one line each
 
 1. D. Pape, J. Evertz, L. Schönherr (CISPA, 2026), "The Silent
-   Hyperparameter": the engine alone can move scores by up to 16.6 points;
-   hidden defaults and computing shortcuts are the causes.
+   Hyperparameter": the choice of engine moved scores by up to 16.6 points,
+   most of it from one engine's hidden defaults; computing shortcuts cause
+   smaller differences.
 2. J. Yuan and others (2025), "Understanding and Mitigating Numerical
    Sources of Nondeterminism in LLM Inference": rounding differences from
    the hardware setup change answers, most of all for reasoning models;
    more precise arithmetic fixes much of it.
 3. S. Masoudian, P. Shafaei, M. Swain, M. Schedl (Johannes Kepler
    University Linz, 2026), "What We Observe as LLM Behavior Can Be a
-   Side-effect of Inference Backend": about 39% of the variation people see
-   comes from the engine.
+   Side-effect of Inference Backend": in three small models, differences
+   between engines were roughly 39% of the variation seen with each
+   engine's own settings.
 
 Full references are in the [README](../README.md#references).

@@ -6,19 +6,25 @@
 [![Nix flake](https://img.shields.io/badge/nix-flake-5277C3.svg?logo=nixos&logoColor=white)](flake.nix)
 
 **Hermetic LLM evaluation.** hermeval runs a question set against an LLM
-inference engine and makes the result reproducible: every input that can
-change the score (the weights, the engine and its version, the dataset, the
-sampling settings, the prompt as the model receives it, the hardware and the
-software environment) is declared in a spec, checked against what the engine
-actually uses, and recorded with every answer. Runs can then be compared
-answer by answer and token by token.
+inference engine and records what the result depends on: the weights, the
+engine and its version, the dataset, the sampling settings, the prompt as
+the model receives it, the hardware and the software environment are
+declared in a spec or recorded from the machine, and stored with every
+answer. Where the engine can report it (the weights file it loaded, the
+rendered prompt, its default settings, how it was started), hermeval checks
+the declaration against the engine before the first question and refuses to
+run on a mismatch. Runs can then be compared answer by answer and token by
+token. [What is verified](#what-is-verified-and-what-is-only-declared)
+lists which inputs are checked, which are only declared, and which are not
+covered.
 
-Published studies show that the inference engine alone can move benchmark
-scores by up to 16.6 points [1]. hermeval applies the build-system notion
-of hermeticity to LLM evaluation: it implements the reporting and controls
-recommended by Pape et al. (2026) [1] and related work, and verifies them
-against what the engine reports, rather than relying on what the user
-declares.
+Published studies show that the choice of inference engine can move
+benchmark scores by up to 16.6 points, most of it from engine defaults no
+one had declared [1]. hermeval applies the build-system notion of
+hermeticity to LLM evaluation: it implements most of the reporting
+recommended by Pape et al. (2026) [1] and related work, and verifies the
+parts that engines expose against what the engine reports, rather than
+relying on what the user declares.
 
 > **New to LLM evaluation?** [hermeval, explained simply](docs/explained.md)
 > introduces evaluations, why scores move between setups, and what hermeval
@@ -35,10 +41,10 @@ declares.
   identifies the declared inputs. Write it by hand or in the browser UI,
   which can also run it (with stop and resume) and compare runs answer by
   answer.
-- **Verification, not trust.** The weights the engine *loaded* are hashed
-  (an order-independent hash for GGUF, so the same weights match across
-  engines), and checked with the dataset and prompt hashes before any
-  question is sent.
+- **Verification, not trust.** The weights file the engine reports it
+  *loaded* is hashed (an order-independent hash for GGUF, so the same GGUF
+  weights match across llama.cpp and Ollama), and checked with the dataset
+  and prompt hashes before any question is sent.
 - **Preflight checklist.** `hermeval check` reports every problem with its
   fix: an engine not running, a hash mismatch, a hidden engine default
   (such as Ollama's repetition penalty), settings that make answers
@@ -188,9 +194,12 @@ ok       repeatability: the settings ask for repeatable answers
 hermetic: yes (1 open: prompt)
 ```
 
-*Hermetic* means the dataset and weights are pinned and the engine loaded
-those weights; whether the answers repeat is what the repeatability items
-and the report's repeats say ([more](docs/outputs.md#hermetic)).
+*Hermetic*, in this version, means one thing only: the dataset and the
+weights are pinned by hash, the engine reported loading those weights, and
+nothing in the checklist blocks the run. It does not cover the hardware,
+the engine's build, or settings the engine does not report, and it does not
+say the answers repeat: the repeatability items and the report's repeats
+say that ([more](docs/outputs.md#hermetic)).
 
 ## Command-line interface
 
@@ -360,51 +369,109 @@ every field and every measure in the report.
 
 | Finding | Source |
 |---|---|
-| The engine alone moved benchmark scores by up to 16.6 points with weights, settings and hardware fixed | [1] |
-| The largest gaps came from hidden defaults (Ollama's repetition penalty, an added start token); fixing them recovered up to about 12 points | [1] |
-| Batch size and the number and type of GPUs changed a reasoning model's score by up to 9 points under greedy decoding | [2] |
-| About 39% of the variation practitioners see comes from the engine | [3] |
-| With 32 questions in flight, vLLM and SGLang changed 78–91% of answers and up to 20% of verdicts between identical runs; their deterministic modes made ten repeats byte-identical | ours, GPU |
-| With one question at a time, only reused work (llama.cpp's prompt cache, vLLM's prefix cache, an Ollama model kept loaded) made answers change; turning it off made every answer repeat | ours, GPU |
-| Ollama's default repetition penalty changed a third of its answers and a fifth of its verdicts against llama.cpp on the same weights; set to 1.0 and reloaded per question, Ollama gave llama.cpp's answers byte for byte | ours, GPU |
-| Across engines and precisions, scores stayed within the confidence interval (none different beyond chance) while 2–21% of verdicts differed | ours, GPU |
+| With weights, decoding settings and hardware fixed, the choice among five engines moved scores by up to 16.6 points (DeepSeek-R1-Distill-Qwen-7B on GSM8K). Almost all of it was Ollama's defaults: the other engines were within 0.2 points of each other, except LMDeploy, which added its own start token | [1] Table 1, §6.1 |
+| Setting Ollama's repetition penalty to 1.0 recovered 11.7 points on that model (1.7 on Llama 3.1 8B); removing the start token Ollama adds even in raw mode recovered 7–8 points | [1] §6.1 |
+| In bf16 under greedy decoding, batch size and the number and type of GPUs changed DeepSeek-R1-Distill-Qwen-7B's accuracy by up to 9%; fp16 varied less, fp32 least | [2] |
+| In a study of three ~1B models on one GPU, the variance between engines under deterministic decoding was roughly 39% of the variance seen with each engine's own defaults; the authors call this an approximation, not a causal decomposition | [3] §3.6 |
+| Among 2,257 papers that ran models and released no code, 820 (36%) named the inference engine | [1] §7 |
+| With 32 questions in flight, vLLM and SGLang changed 78–91% of answers and 6–20% of verdicts between repeats of the same run; their deterministic modes made ten repeats byte-identical (run-to-run determinism; we did not test whether they give the same answers at other batch sizes) | ours, GPU |
+| With one question at a time, only reused work (llama.cpp's prompt cache, vLLM's prefix cache at 1.5B, an Ollama model kept loaded) made answers change between repeats; turning it off made every answer repeat | ours, GPU |
+| Ollama's default repetition penalty changed a third of its answers and a fifth of its verdicts against llama.cpp on the same weights (score −3.0 points, not significant on 500 questions; [1] found 11.7 on a reasoning model); set to 1.0 and reloaded per question, Ollama gave llama.cpp's answers byte for byte | ours, GPU |
+| Across engines and precisions, no score difference was distinguishable on 500 questions (paired 95% intervals up to −6.6 to +1.4 points; a difference needed about 4 points to be significant here, and about 6 to be found reliably), while 2–21% of verdicts differed. The vLLM and SGLang runs used bf16 weights and the llama.cpp runs fp16, so engine and precision are not separated | ours, GPU |
 | The same chat template, applied by hermeval, gave the same 46,328 prompt tokens on all four engines | ours, GPU |
 | Run again on a second RTX 4090 (another data center, driver and CPU) from the 0.3.0 tag, five of six setups gave byte-identical answers (13,500 answers); batching without a deterministic mode reproduced its disagreement rate (91%), not its answers | ours, GPU |
 
-Our findings come from 30 runs on one RTX 4090: Qwen2.5 1.5B and 7B, 500
-GSM8K questions, llama.cpp, Ollama, vLLM and SGLang. They show the tool
-working on real engines; a second GPU type, model family and benchmark
-would be needed to generalise them. See the
-[GPU results](experiments/feasibility/GPU-RESULTS.md) and the earlier
-[CPU feasibility runs](experiments/feasibility/README.md).
+Our findings come from 30 runs on one RTX 4090 and six repeated on a
+second: Qwen2.5 1.5B and 7B (a model family whose template has no start
+token), 500 GSM8K questions scored zero-shot by the last number, answers
+of about 275 tokens, with llama.cpp, Ollama, vLLM and SGLang. They show the
+tool working on real engines; they are not general findings. A second GPU
+architecture, a second model family, a reasoning model, the same precision
+on every engine and a second benchmark are needed before they generalise.
+See the [GPU results](experiments/feasibility/GPU-RESULTS.md) and the
+earlier [CPU feasibility runs](experiments/feasibility/README.md).
+
+### What is verified and what is only declared
+
+*Verified* means hermeval compares the spec with what the engine or the
+file reports, and stops or warns on a difference. *Declared* means the
+spec states it and the manifest records it, but nothing checks it.
+*Recorded* means hermeval observes it and stores it, without a spec value
+to compare with. *Not covered* means neither.
+
+| Input | Status | How |
+|---|---|---|
+| Dataset | verified | the file's hash |
+| Weights, llama.cpp and Ollama | verified | the file (llama.cpp `/props`) or blob (Ollama `/api/show`) the engine reports, hashed on this machine; an order-independent GGUF hash, so llama.cpp and Ollama match on the same weights |
+| Weights, vLLM and SGLang | verified | the directory the engine reports (`/v1/models`, `/get_model_info`), hashed on this machine |
+| Weights, hosted services | not covered | the service does not expose them |
+| What the engine does to the weights when loading (dtype conversion, quantisation on load, adapters, context overrides) | declared | `engine.flags`; SGLang's options are compared when it reports them |
+| Engine on another machine | not covered | the reported path must exist on the machine hermeval runs on |
+| Chat template | verified | read from the model file and hashed; `prompt.chat_template_sha256` |
+| Rendered prompt | verified | as tokens where the engine reports them (llama.cpp, vLLM); as finished text with `render = "hermeval"` on every engine; prompt token counts compared between runs |
+| Engine version | verified | against the version the engine reports about itself |
+| Engine build | recorded | the Nix commit of hermeval's shell (llama.cpp, Ollama from it), the uv lock file and its hash (vLLM, SGLang); the running binary is not checked |
+| Sampling settings | sent | sent with every request, so the engine cannot use its own |
+| Engine defaults | recorded | what the engine would apply; Ollama's repetition penalty is checked |
+| Context length, slots, prefix cache | verified where reported | llama.cpp `/props`, vLLM `/v1/models` and `/metrics`, SGLang `/server_info` |
+| vLLM's batch-invariant mode, SGLang's deterministic mode | declared | looked for in `engine.flags` (vLLM's is an environment variable no endpoint reports) |
+| Compute precision, attention kernels, CUDA graphs | not covered (SGLang: verified when declared) | SGLang reports its options and they are compared with `engine.flags`; the other engines do not report them |
+| Hardware: GPU, driver, CUDA | recorded | in the manifest; not part of the spec hash, not compared |
+| Order of the questions, questions in flight | declared | file order and `batching.concurrency` |
+| hermeval and its environment | recorded | version, commit, Nix environment, repository state |
 
 ### How hermeval maps to the recommendations
 
-| Recommended in [1, 3] | In hermeval |
-|---|---|
-| Report engine, version, precision, hardware, decoding | The spec declares them; the manifest records what was observed |
-| Release pinned environments | A Nix shell at one nixpkgs commit; hash-locked installs for vLLM and SGLang; the commit in every manifest |
-| Say how templates are handled; apply the chat template outside the engine [1, 2] | `render = "hermeval"` applies the model's own template and sends finished text; the rendered prompt is hashed (text and tokens) and can be pinned |
-| Same weights across engines | The weights the engine loaded are hashed, in a way that holds across engines' file layouts |
-| Publish per-sample outputs for paired tests | Every raw response is stored; the report gives paired comparisons |
-| Separate repeat variance from differences between setups | Repeats per spec; answers changed across repeats are reported |
-| Control caching and batching | `cache_prompt`, `cold_start` and `batching.concurrency` are spec inputs; vLLM's prefix cache is read from the engine and warned about |
-| Align hidden engine defaults (repetition penalty, added start token) | The engine's own defaults are recorded; unexplained prompt tokens are reported; a check warns about Ollama's repetition penalty |
-| Report disagreement, length and token-level divergence, not only the score | The report gives all of them when token probabilities are recorded |
-| Report throughput, time to first token and inter-token latency [1] | Every answer is timed; streamed runs add the first-token and between-token times |
-| Hosted services: provider, exact model, date, API parameters, system fingerprints; routers: routing, provider per request, fallbacks [1] | Recorded for `hosted` runs; the report flags a fingerprint that changed |
-| Report mean accuracy, answer length and error bars over several runs [2] | Several seeds and repeats per spec; spread of score and of length |
+| Recommendation | Source | In hermeval |
+|---|---|---|
+| Report engine and version, model artefact and precision, hardware, decoding, template handling, optimisation settings, environment | [1] §8.1; [3] | The spec declares them; the manifest records what was observed; [the table above](#what-is-verified-and-what-is-only-declared) says which are checked |
+| Release pinned environments | [1] §8.1 | A Nix shell at one nixpkgs commit; hash-locked installs for vLLM and SGLang; the commit in every manifest |
+| Say how templates are handled ([1] applies the chat template outside the engine in its experiments, §4.2) | [1] | `render = "hermeval"` applies the model's own template and sends finished text; the rendered prompt is hashed (text and tokens) and can be pinned |
+| Report the model artefact | [1] §8.1 | The weights file the engine reports is hashed; for GGUF, in a way that holds across llama.cpp's and Ollama's file layouts. bf16 safetensors and fp16 GGUF of the same model have different hashes |
+| Report per-sample scores, for paired tests | [1] §8.1 | Every raw response is stored; the report gives paired comparisons |
+| Report variance within an engine separately from differences between engines | [1] §8.1 | Repeats per spec; answers changed across repeats are reported |
+| Report optimisation settings (caching, batching) | [1] §8.1 | `cache_prompt`, `cold_start` and `batching.concurrency` are spec inputs; vLLM's prefix cache is read from the engine and warned about |
+| Disclose the full generation configuration; align hidden defaults | [1] §6.1, [3] | The engine's own defaults are recorded; unexplained prompt tokens are reported; a check warns about Ollama's repetition penalty |
+| Use deterministic decoding for comparisons between engines | [3] | The checklist warns when temperature is above 0 |
+| Quantify backend sensitivity against a reference engine | [1] §8.1 | Not covered yet: hermeval has no reference engine (such as Hugging Face transformers) |
+| Engine developers: provide deterministic modes | [1] §8.1 | hermeval uses vLLM's and SGLang's and checks whether repeats are identical |
+| Hosted services: provider, exact model, date, API parameters, system fingerprints; routers: routing, provider per request, fallbacks | [1] §8.1 | Recorded for `hosted` runs; the report flags a fingerprint that changed |
+| With sampling, report mean accuracy, answer length and error bars over several runs; for a single greedy run, use fp32 | [2] | Several seeds and repeats per spec; spread of score and of length. Precision is declared, not controlled |
+
+The report's measures come from the same studies: disagreement rate,
+divergence score, log-probability error, top-5 overlap and answer length
+from [1]; the spread measures across runs from [2]; paired tests with
+Benjamini-Hochberg correction, Cohen's kappa and the 5% "severe" share
+from [3]; agreement across repeats is what [9] calls TARr and TARa. [1]
+also measures time to first token, inter-token latency and throughput
+(its Appendix B), which hermeval records for streamed runs.
 
 ## Related tools
 
 hermeval is narrow on purpose: it checks and records the setup an
 evaluation runs on, and compares setups. Broad evaluation frameworks run
-many benchmarks and are complementary to it:
+many benchmarks and already record much of their own setup:
 
-| Tool | Focus | What hermeval adds |
-|---|---|---|
-| [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) (EleutherAI) | hundreds of benchmark tasks (MMLU, HellaSwag, ARC, GSM8K, IFEval, ...), multiple choice and generative, on many backends | verifying the weights the engine loaded, hidden engine defaults, one chat template for every engine, answer-by-answer and token-level comparison of engines |
-| [HELM](https://github.com/stanford-crfm/helm), [Inspect](https://github.com/UKGovernmentBEIS/inspect_ai), [lighteval](https://github.com/huggingface/lighteval), [OpenCompass](https://github.com/open-compass/opencompass) | benchmark breadth, scoring, agentic and safety evaluations | the same: control and verification of the inference setup, rather than more benchmarks |
+| | Seeds | Per-sample outputs | Response cache | Version and model recorded | Chat template | Asks the engine what it loaded |
+|---|---|---|---|---|---|---|
+| [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) | `--seed` (Python, NumPy, torch, few-shot) | `--log_samples` | `--use_cache`, `--cache_requests` | harness commit, model revision and sha, task hashes, per-sample prompt hashes | `--apply_chat_template`, its hash recorded | no |
+| [Inspect](https://github.com/UKGovernmentBEIS/inspect_ai) | in the generate config | full sample transcripts | per generate call | task, model, generate config, package versions | applied by the model provider | no |
+| [HELM](https://github.com/stanford-crfm/helm)\* | fixed for in-context examples | per instance | request cache | run specs | per model deployment | no |
+| [lighteval](https://github.com/huggingface/lighteval)\* | yes | per-sample details | – | model configuration and revision | yes | no |
+| [OpenCompass](https://github.com/open-compass/opencompass)\* | yes | prediction files | – | configuration files | per model configuration | no |
+
+\* From the projects' documentation, not checked field by field.
+
+What hermeval adds is the last column, and what follows from it: the
+weights file the engine reports is hashed and the run refused on a
+mismatch, the engine's defaults and startup options are read and compared,
+one chat template is applied for every engine and the rendered prompts
+compared, and runs are compared answer by answer and token by token. As
+far as we found, no other tool asks a running engine what it loaded, or
+pins the engines themselves (llama.cpp and Ollama with Nix, vLLM and
+SGLang with hash-locked installs). Related work on reproducible evaluation
+includes the harness's own account [10] and a shared schema for
+evaluation results [11].
 
 hermeval runs the common kinds of task those frameworks run: generated
 answers scored by a number, exact match, a regular expression, token F1,
@@ -417,8 +484,7 @@ few-shot prompts, and other metrics. For the full catalogue, the harness
 itself remains the tool; hermeval brings its checks to the tasks you care
 most about. It does not run generated code, use a model as judge, or run
 agentic tasks. The studies it builds on [1, 2, 3] describe their own
-experiments rather than a general tool; as far as we found, no other tool
-verifies the served weights or pins the engines themselves with Nix.
+experiments rather than a general tool.
 
 ## Documentation
 
@@ -429,6 +495,7 @@ verifies the served weights or pins the engines themselves with Nix.
 | [The spec and what a run records](docs/outputs.md) | every spec key, output field and report measure, with its source |
 | [Licences](docs/licences.md) | the licences of all dependencies, tools, data and models |
 | [Changelog](CHANGELOG.md) and [releasing](docs/releasing.md) | what changed in each version, and how a release is made |
+| [Contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md) | how to report a problem or propose a change |
 | [The GPU results](experiments/feasibility/GPU-RESULTS.md) | 30 runs on an RTX 4090: four engines, two model sizes, batching, caches, hidden defaults |
 | [The first experiment](experiments/feasibility/README.md) | the CPU runs it began with, and the GPU plan |
 
@@ -520,9 +587,16 @@ below; they are listed in `CITATION.cff` as well.
 8. "Towards Deterministic Inference in SGLang and Reproducible RL Training."
    LMSYS blog, 2025
    (https://www.lmsys.org/blog/2025-09-22-sglang-deterministic).
+9. B. Atil et al. "Non-Determinism of 'Deterministic' LLM Settings."
+   arXiv:2408.04667, 2024.
+10. S. Biderman et al. "Lessons from the Trenches on Reproducible Evaluation
+    of Language Models." arXiv:2405.14782, 2024.
+11. J. Batzner et al. "Every Eval Ever: A Unifying Schema and Community
+    Repository for AI Evaluation Results." arXiv:2606.14516, 2026.
 
-hermeval uses the deterministic modes of [7] and [8] and checks what they
-achieve; it does not implement deterministic kernels [4, 5, 6].
+hermeval uses the deterministic modes of [7] and [8] and checks whether
+repeats come out identical; it does not implement deterministic kernels
+[4, 5, 6].
 
 ## Licence
 

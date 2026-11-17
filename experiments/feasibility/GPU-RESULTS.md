@@ -6,10 +6,21 @@ deterministic modes. [GPU-PLAN.md](GPU-PLAN.md) is the plan and runbook,
 including what had to be found out on the machine to get each engine
 running. This page is what came out.
 
-Every run passed hermeval's checklist and is recorded as hermetic: the
-weights each engine loaded, the dataset, the rendered prompt and the
-engine's version and settings were checked against the spec before the
-first question, and recorded with every answer.
+Every run passed hermeval's checklist and is recorded as hermetic, in the
+narrow sense hermeval uses ([Hermetic](../../docs/outputs.md#hermetic)):
+the weights file each engine reported loading, the dataset and the
+engine's version were checked against the spec before the first question,
+and the settings were sent with every request. The rendered prompts were
+hashed and recorded but not pinned in these specs (each checklist lists
+the prompt as open); their hashes were compared afterwards and matched on
+every engine (below). The GPU
+type, driver, compute precision and the deterministic modes (vLLM's is an
+environment variable) were recorded or declared, not checked.
+
+These specs predate `[dataset] licence`, so their checklists list it as
+open. They are left unchanged on purpose: adding the key would change
+their spec hashes, which the results directories and the reproduction
+depend on. GSM8K is MIT-licensed.
 
 ## Setup
 
@@ -74,7 +85,7 @@ run's manifest and summary are in `results/rtx4090/` (1.5B) and
 
 ## Findings
 
-### 1. Batching makes answers unrepeatable; the deterministic modes fix it
+### 1. Batching makes answers unrepeatable; the deterministic modes make repeats identical
 
 With 32 questions in flight, repeats of the same spec gave different text
 for most questions and different verdicts for up to one in five:
@@ -87,12 +98,31 @@ for most questions and different verdicts for up to one in five:
 | SGLang, deterministic (11) | 0 / 0 | 0 / 0 |
 | llama.cpp, 8 at once (04) | 5.0% / 0.2% | 3.8% / 0.2% |
 
+*Changed* counts a question if its answer differs in any of the repeats,
+so it grows with the number of repeats: the vLLM and SGLang rows had ten
+repeats with 32 questions in flight, the llama.cpp row three repeats with
+8 in flight. The rows show the size of the effect on each engine; they are
+not a like-for-like comparison of engines.
+
 Over ten repeats, run 07's score moved between 66.2% and 69.2% at 1.5B.
-Both deterministic modes made all ten repeats byte-identical, at the same
-speed as without them (10.1 against 10.2 seconds per answer for vLLM).
-They give *a* repeatable answer, not *the* unbatched one: at 1.5B the
-batch-invariant vLLM scored 66.6% and deterministic SGLang 70.6%, and each
-differs from llama.cpp on 21% and 14% of verdicts.
+Both deterministic modes made all ten repeats byte-identical. That is
+run-to-run determinism under one pattern of requests (the same questions,
+in the same order, 32 at a time). It does not show batch invariance, that
+an answer is the same whatever else is in the batch: no run compared a
+deterministic mode at another concurrency, and the single-stream vLLM run
+(06c) did not use the batch-invariant kernels, so it cannot serve as the
+comparison. They give *a* repeatable answer, not necessarily *the*
+unbatched one: at 1.5B the batch-invariant vLLM scored 66.6% and
+deterministic SGLang 70.6%, and each differs from llama.cpp on 21% and 14%
+of verdicts.
+
+Seconds per answer were about the same with and without the modes (10.1
+against 10.2 for vLLM), but that is the latency of each answer with 32 in
+flight, not throughput, and it was measured on one machine. SGLang reports
+an average slowdown of 34% for its deterministic mode on H100 GPUs, and
+vLLM's documentation says batch invariance may cost performance
+(references 7 and 8 of the [README](../../README.md#references)); these runs
+do not show otherwise.
 
 ### 2. Caches decide whether a single stream repeats itself
 
@@ -111,8 +141,10 @@ reused work. Kept loaded, Ollama behaved exactly like llama.cpp with its
 prompt cache on (the same 2.8% and 0.6%). The cache also changes the first
 pass: vLLM with and without its prefix cache, first pass against first
 pass, gave different text for 14.2% of questions and different verdicts
-for 6.8%, with the same score. The order of requests is therefore an input
-to an evaluation.
+for 6.8%, with the same score. What is reused depends on which questions
+came before, so the order of requests is probably an input to an
+evaluation too; these runs kept the file order throughout and did not test
+another.
 
 At 7B, vLLM repeated itself with the prefix cache on; the cache is a risk,
 not a certainty, and hermeval warns about it either way.
@@ -122,7 +154,7 @@ Turning the caches off cost nothing measurable for llama.cpp (1.70 against
 before each question did: 20.9 against 5.7 seconds per answer, almost all
 of it loading.
 
-### 3. Ollama's hidden repetition penalty is the largest single setting
+### 3. Ollama's hidden repetition penalty changes the most answers
 
 On the same weights as llama.cpp (the same `weights_sha256`):
 
@@ -133,8 +165,16 @@ On the same weights as llama.cpp (the same `weights_sha256`):
 
 With the penalty aligned and nothing reused, Ollama gave llama.cpp's
 answers byte for byte at both sizes (71.4% and 89.8%). With its default
-left on, a third of the answers and a fifth of the verdicts changed. This
-reproduces the largest effect in reference 1 of the [README](../../README.md#references).
+left on, a third of the answers and a fifth of the verdicts changed, the
+largest share of any single setting at 1.5B (vLLM bf16 against llama.cpp
+fp16 is close: 33.4% and 20.6%). The score fell by 3.0 points (paired 95%
+interval −6.8 to +0.8; McNemar p = 0.155, 0.31 adjusted), which 500
+questions cannot tell from chance.
+
+This reproduces the direction and the mechanism of the largest effect in
+reference 1 of the [README](../../README.md#references), not its size: there,
+setting the penalty to 1.0 recovered 11.7 points on DeepSeek-R1-Distill-Qwen-7B,
+a reasoning model with much longer answers, and 1.7 on Llama 3.1 8B.
 
 ### 4. Engines and precision: scores agree, answers do not
 
@@ -147,17 +187,26 @@ Against llama.cpp fp16, first pass against first pass:
 | vLLM bf16 (06) | −2.6 | 20.6% | −0.4 | 5.2% |
 | SGLang bf16 (09) | +0.2 | 15.4% | +0.4 | 6.4% |
 
-No difference in score is larger than chance (every adjusted McNemar
-p ≥ 0.15), and every one is smaller than the width of a score's own 95%
-interval (about 8 points at 1.5B and 5 at 7B). Yet the engines get
+No difference in score can be told from chance (every adjusted McNemar
+p ≥ 0.15). That is not the same as the scores being equal: the paired 95%
+intervals are as wide as −6.6 to +1.4 points (vLLM at 1.5B), and with
+about a hundred questions answered differently, a test on 500 questions
+needs a net difference of about 4 points to reach significance, and about
+6 to find one reliably (80% power). Yet the engines get
 different questions right: at 1.5B, a fifth of verdicts differ between
-llama.cpp and vLLM. Across all seven 1.5B batching-set runs, the scores
-spanned 5.8 points and 34.8% of questions got a different verdict from at
-least one of them. The smaller model is more sensitive at every step.
+llama.cpp and vLLM. Part of that is vLLM's own variation (its prefix cache
+changed 7.2% of its verdicts between its own repeats), the rest is the
+difference between the setups. Across all seven 1.5B batching-set runs, the
+scores spanned 5.8 points and 34.8% of questions got a different verdict
+from at least one of the seven (a share that grows with the number of
+runs). The smaller model is more sensitive at every step.
 
-The vLLM and SGLang comparisons change the weight format with the engine
-(bf16 safetensors against fp16 GGUF); that confound is recorded, not
-removed.
+The vLLM and SGLang comparisons change the weight format and precision
+with the engine (bf16 safetensors against fp16 GGUF). Reference 2 of the
+README finds bf16 much less stable than fp16 under greedy decoding, so
+these rows cannot say how much of the difference is the engine and how
+much the precision. The confound is recorded, not removed; separating them
+needs vLLM and SGLang run in fp16, or llama.cpp in bf16.
 
 ### 5. Where the engines part, token by token
 
@@ -239,7 +288,20 @@ each earlier run's own results; no tracked file had changed (hermeval
 - **One GPU type and one model family.** The reproduction used a second
   RTX 4090, not a second type of GPU; a different GPU type and a second
   model family would separate hardware and model effects from these;
-  reference 2 covers hardware.
+  reference 2 covers hardware. Qwen2.5's template has no start token, so
+  the start token Ollama adds (reference 1) never came up, and the
+  *unexplained prompt tokens* check was never seen to fire on real engines.
+- **Engine and precision together.** Every comparison of vLLM or SGLang
+  with llama.cpp or Ollama also compares bf16 with fp16 (finding 4).
+- **No reference engine.** References 1 and 3 compare every engine with
+  Hugging Face transformers; these runs have no such reference, so they
+  show where engines differ, not which is right.
+- **Short answers, one way of scoring.** About 275 tokens per answer,
+  2.4–3.6% cut off at 512; GSM8K scored zero-shot by the last number, not
+  by the usual few-shot protocol, so the scores are not comparable with
+  published ones. Reasoning models, with much longer answers, diverge more
+  (reference 2).
+- **Batch invariance and request order untested** (findings 1 and 2).
 - **One benchmark.** GSM8K's numeric answers; multiple-choice scoring is
   hermeval 0.3.0's, and a first run of it on vLLM and SGLang (50 MMLU
   questions, same GPU and model) is in [mc-live](../mc-live/README.md).
