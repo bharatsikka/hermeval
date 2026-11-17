@@ -504,7 +504,11 @@ That is six passes: two for each seed.
 hermeval report results/baseline results/other
 ```
 
-The first run is the baseline. `--format json` and `--format csv` give the
+The first run is the baseline. The report starts with warnings when a run
+is unfinished (fewer passes than its spec asks for; it is measured on its
+complete passes), when a run read another dataset file than the baseline,
+or when it scores answers differently. A run with no complete pass is
+refused, with how far it got. `--format json` and `--format csv` give the
 same numbers for other programs. `--margin POINTS` adds an equivalence test
 to each comparison (see below).
 
@@ -564,7 +568,8 @@ The second, about answers and verdicts:
 
 | Column | Meaning |
 |---|---|
-| Answers differ | share of questions where the two runs give a different answer value, right or wrong (the "disagreement rate" of [1]) |
+| Extracted answers differ | share of questions where the value read from the answer (the number, the label, the choice) differs, right or wrong (the "disagreement rate" of [1]). Only between runs that score the same way and record the value; otherwise "–", and the report says why |
+| Texts differ | share of questions whose answer texts are not byte-identical; two answers can differ in text and agree in value |
 | Verdicts differ, Severe | share where one is right and the other wrong; severe above 5%, the convention of [3] |
 | Within-run verdict changes | how often the baseline, and this run, change verdicts between their own repeats, per pair of repeats (– without repeats). Verdicts differ by at least about this much from each run's own noise, so a run that is not repeatable shows differences from the baseline that are not differences of setup |
 | Agreement, Kappa | the share of questions with the same verdict, and that agreement beyond chance (Cohen's kappa, as in [3]); 1 is full agreement. Kappa falls when nearly every answer is right (or wrong) even if agreement stays high, so read the two together |

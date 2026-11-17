@@ -85,7 +85,35 @@ def analyse(
     for one, p_value in zip(compared, adjusted, strict=True):
         one["p_adjusted"] = p_value
     scores = [one["score"] for one in measured]
+    warnings = []
+    for run, one in zip(runs, measured, strict=True):
+        if not one["finished"]:
+            warnings.append(
+                f"{one['name']} is unfinished: {one['passes']} of "
+                f"{one['expected_passes'] or '?'} passes complete; it is measured "
+                "on those, and its comparisons are not final."
+            )
+    base = runs[0]["manifest"]
+    for run in runs[1:]:
+        other = run["manifest"]
+        if (base.get("dataset") or {}).get("sha256_observed") != (
+            other.get("dataset") or {}
+        ).get("sha256_observed"):
+            warnings.append(
+                f"{run['name']} read another dataset file than the baseline "
+                "(their hashes differ)."
+            )
+        task_a, task_b = base.get("task") or {}, other.get("task") or {}
+        if task_a.get("method") != task_b.get("method") or task_a.get(
+            "name"
+        ) != task_b.get("name"):
+            warnings.append(
+                f"{run['name']} scores answers differently from the baseline "
+                f"({task_a.get('method')} against {task_b.get('method')}): verdicts "
+                "are compared, extracted answers are not."
+            )
     return {
+        "warnings": warnings,
         "runs": measured,
         "comparisons": compared,
         # The family the adjusted p-values are corrected over: every run in
@@ -147,7 +175,10 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
     """The report as Markdown. Scores and shares are percentages."""
     found = analyse(directories, margin)
     runs, compared = found["runs"], found["comparisons"]
-    lines = [
+    lines = [f"Warning: {text}" for text in found["warnings"]]
+    if lines:
+        lines.append("")
+    lines += [
         "Scores (score and its 95% interval from the first pass; mean and its "
         "interval over all passes, resampling questions with their passes; "
         "range over all passes):",
@@ -380,7 +411,8 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
         lines += _table(
             [
                 "Run",
-                "Answers differ",
+                "Extracted answers differ",
+                "Texts differ",
                 "Verdicts differ",
                 "Within-run verdict changes",
                 "Severe",
@@ -391,6 +423,7 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
                 [
                     c["name"],
                     _points(c["disagreement"], "%"),
+                    _points(c.get("texts_differ"), "%"),
                     _points(c["verdicts_differ"], "%"),
                     f"{_points(c.get('verdicts_changed_within_baseline'), '%')} / "
                     f"{_points(c.get('verdicts_changed_within'), '%')}",
@@ -401,6 +434,11 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
                 for c in compared
             ],
         )
+        notes = sorted(
+            {c["disagreement_note"] for c in compared if c.get("disagreement_note")}
+        )
+        if notes:
+            lines += ["", "Extracted answers " + "; ".join(notes) + "."]
         lines += [
             "",
             "Within-run verdict changes: how often the baseline and this run "
