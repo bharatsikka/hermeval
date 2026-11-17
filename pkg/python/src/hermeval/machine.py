@@ -257,9 +257,10 @@ GGUF_TYPES = {
 
 
 def weights_precision(path: str | Path | None) -> dict[str, Any] | None:
-    """The number formats a model's weights are stored in, by how many
-    values use each: a GGUF file's tensor types, or a model directory's
-    safetensors dtypes. None when the file cannot be read."""
+    """The number formats a model's weights are stored in: a GGUF file's
+    file type and its tensor types' shares of the bytes, or a model
+    directory's safetensors dtypes by their shares of the values. None when
+    the file cannot be read."""
     if not path:
         return None
     path = Path(path)
@@ -300,13 +301,33 @@ def _safetensors_precision(directory: Path) -> dict[str, Any] | None:
     return _summary(counts, "safetensors")
 
 
+# llama.cpp's file types (`general.file_type`), for the common ones.
+FILE_TYPES = {
+    0: "F32", 1: "F16", 2: "Q4_0", 3: "Q4_1", 7: "Q8_0", 8: "Q5_0", 9: "Q5_1",
+    10: "Q2_K", 11: "Q3_K_S", 12: "Q3_K_M", 13: "Q3_K_L", 14: "Q4_K_S",
+    15: "Q4_K_M", 16: "Q5_K_S", 17: "Q5_K_M", 18: "Q6_K", 32: "BF16",
+}  # fmt: skip
+
+
 def _gguf_precision(file: Path) -> dict[str, Any] | None:
+    """A GGUF file's precision: its file type as the file names it (for a
+    quantised file, Q4_K_M rather than the commonest tensor type), and each
+    tensor type's share of the weights' bytes."""
     from hermeval import gguf
 
     counts: Counter = Counter()
     for tensor in gguf.tensor_infos(file):
-        size = 1
-        for dimension in tensor["shape"]:
-            size *= dimension
+        size = gguf.tensor_bytes(tensor["type"], tensor["shape"])
+        if size is None:  # a type whose layout is not known: count values
+            size = 1
+            for dimension in tensor["shape"]:
+                size *= dimension
         counts[GGUF_TYPES.get(tensor["type"], f"type {tensor['type']}")] += size
-    return _summary(counts, "gguf")
+    found = _summary(counts, "gguf")
+    if found is None:
+        return None
+    kind = gguf.metadata(file, {"general.file_type"}).get("general.file_type")
+    if isinstance(kind, int):
+        found["main"] = FILE_TYPES.get(kind, f"file type {kind}")
+        found["file_type"] = kind
+    return found

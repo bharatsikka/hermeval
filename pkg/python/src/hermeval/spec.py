@@ -75,6 +75,8 @@ SCHEMA: dict[str, dict[str, str]] = {
         "chat_template_path": "text",
         "chat_template_sha256": "text",
         "text_sha256": "text",
+        # The date a chat template that prints one sees (YYYY-MM-DD).
+        "date": "text",
         "tokens_sha256": "text",
         # Worked examples before each question: the first `fewshot` items of
         # local.fewshot_path, pinned by `fewshot_sha256`.
@@ -459,6 +461,45 @@ def sha256_path(path: str | Path) -> str:
     if not path.is_dir():
         return sha256_file(path)
     files = sorted(p for p in path.rglob("*") if p.is_file())
+    lines = [f"{p.relative_to(path).as_posix()}\t{sha256_file(p)}" for p in files]
+    return sha256_text("\n".join(lines))
+
+
+# The files of a model directory that decide what the model computes: its
+# weights, configuration and tokenizer. Caches, READMEs, licences and a
+# .git folder are left out, so the same model in two download folders has
+# the same hash.
+MODEL_FILES = (
+    "*.safetensors", "*.bin", "*.pt", "*.pth", "*.gguf", "*.json",
+    "*.model", "*.tiktoken", "*.jinja", "merges.txt", "vocab.txt",
+)  # fmt: skip
+
+
+def model_directory_files(path: str | Path) -> list[Path]:
+    """The files of a model directory that its hash covers (MODEL_FILES),
+    outside hidden folders."""
+    path = Path(path)
+    found = []
+    for file in sorted(p for p in path.rglob("*") if p.is_file()):
+        relative = file.relative_to(path)
+        if any(part.startswith(".") for part in relative.parts):
+            continue
+        if any(
+            relative.match(pattern) or file.name == pattern for pattern in MODEL_FILES
+        ):
+            found.append(file)
+    return found
+
+
+def sha256_model_directory(path: str | Path) -> str:
+    """SHA-256 of a model directory's weights, configuration and tokenizer
+    files (`model_directory_files`): each file's path and hash, sorted. A
+    file is hashed as with `sha256_path`; before 0.4.0 the directory hash
+    covered every file (`sha256_path`), which still verifies."""
+    path = Path(path)
+    if not path.is_dir():
+        return sha256_file(path)
+    files = model_directory_files(path)
     lines = [f"{p.relative_to(path).as_posix()}\t{sha256_file(p)}" for p in files]
     return sha256_text("\n".join(lines))
 

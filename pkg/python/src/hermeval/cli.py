@@ -12,7 +12,14 @@ import urllib.error
 from pathlib import Path
 
 from hermeval import gguf, guide, preflight, report, runner
-from hermeval.spec import load_spec, sha256_file, sha256_path, spec_hash, unpinned
+from hermeval.spec import (
+    load_spec,
+    sha256_file,
+    sha256_model_directory,
+    sha256_path,
+    spec_hash,
+    unpinned,
+)
 
 
 EPILOG = """\
@@ -207,9 +214,10 @@ def _main(arguments: list[str] | None = None) -> None:
 
     options = parser.parse_args(arguments)
     if options.command is None:
-        # No command: the help, which points to `hermeval guide`.
+        # No command: the help, which points to `hermeval guide`. Asking for
+        # it is not a mistake, so the exit status is 0.
         parser.print_help()
-        sys.exit(2)
+        sys.exit(0)
     if options.command == "guide":
         print(guide.as_text())
     elif options.command == "run":
@@ -272,14 +280,20 @@ def _main(arguments: list[str] | None = None) -> None:
         )
     elif options.command == "weights":
         if Path(options.file).is_dir():
-            # The hash `check` and the manifest use for a model directory.
-            print(f"sha256          {sha256_path(options.file)}")
+            # The hash `check` and the manifest use for a model directory:
+            # its weights, configuration and tokenizer files.
+            print(f"sha256          {sha256_model_directory(options.file)}")
+            everything = sha256_path(options.file)
+            print(f"all files       {everything}  (the hash before 0.4.0)")
         else:
             print(f"sha256          {sha256_file(options.file)}")
             if gguf.is_gguf(options.file):
                 hashes = gguf.weights_hashes(options.file)
                 print(f"weights_sha256  {hashes['weights_sha256']}")
-                if hashes["weights_sha256_legacy"] != hashes["weights_sha256"]:
+                if hashes["weights_sha256_padded"] != hashes["weights_sha256"]:
+                    padded = hashes["weights_sha256_padded"]
+                    print(f"padded          {padded}  (the hash of 0.1.3 to 0.3)")
+                if hashes["weights_sha256_legacy"] != hashes["weights_sha256_padded"]:
                     # Only for a file with split.* keys; specs pinned with it
                     # by hermeval 0.1.2 or earlier still verify.
                     legacy = hashes["weights_sha256_legacy"]

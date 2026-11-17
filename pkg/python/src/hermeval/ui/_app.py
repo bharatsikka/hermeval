@@ -1479,7 +1479,10 @@ def server_with_runs(
             directories = chosen()
             if not directories:
                 return tags.div(
-                    "No runs found in the results folder yet.", class_="hv-empty"
+                    "Choose a baseline run, and the runs to compare with it."
+                    if runs()
+                    else "No runs found in the results folder yet.",
+                    class_="hv-empty",
                 )
             try:
                 return _report_table(report.table(directories))

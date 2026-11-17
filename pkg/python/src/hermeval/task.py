@@ -170,6 +170,18 @@ class Task:
         return found
 
 
+def suggested_method(spec: dict[str, Any]) -> str | None:
+    """A better scoring method than the default for this dataset, when
+    `[scoring]` names none: `gsm8k` for GSM8K (by the dataset's name), which
+    reads the number after `####` or in `\\boxed{}` before falling back to
+    the last number. The default itself stays `last_number`, so that a spec
+    written before keeps its meaning under the same hash."""
+    if (spec.get("scoring") or {}).get("method") or "task" in spec:
+        return None
+    name = str((spec.get("dataset") or {}).get("name", "")).lower()
+    return "gsm8k" if "gsm8k" in name else None
+
+
 def from_spec(spec: dict[str, Any], spec_path: Path | None = None) -> Task:
     """The task a spec declares. Raises TaskError when it cannot be run."""
     if "task" in spec:

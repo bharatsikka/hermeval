@@ -262,6 +262,16 @@ def _task(spec, spec_path, add):
         return None
     name = spec["engine"]["name"]
     render = spec["prompt"].get("render", "engine")
+    better = tasks.suggested_method(spec)
+    if better:
+        add(
+            "task",
+            WARNING,
+            f"answers are scored by the last number in them (the default); for "
+            f"this dataset {better} reads the answer more reliably",
+            f'Add to [scoring]: method = "{better}"',
+            [("scoring", "method", better)],
+        )
     if task.harness:
         info = task.harness
         declared = spec["task"].get("sha256")
@@ -897,6 +907,17 @@ def _hidden_defaults(spec, add, task=None) -> None:
             )
 
 
+# Hashes earlier versions computed, which still verify, and what they are.
+OLDER_HASHES = {
+    "weights_sha256_padded": "the weights hash of hermeval 0.1.3 to 0.3, "
+    "which counted each tensor's alignment padding",
+    "weights_sha256_legacy": "the weights hash of hermeval 0.1.2 and earlier, "
+    "which also covers the file's split.* keys",
+    "sha256_all_files": "the directory hash of hermeval before 0.4.0, over "
+    "every file in it",
+}
+
+
 def _weights(spec, add) -> None:
     model = spec["model"]
     name = spec["engine"]["name"]
@@ -937,13 +958,12 @@ def _weights(spec, add) -> None:
             f'Add to [model]: {field} = "{observed}"',
             [("model", field, observed)],
         )
-    elif manifest.weights_match(model, served) == "weights_sha256_legacy":
+    elif (matched := manifest.weights_match(model, served)) in OLDER_HASHES:
         add(
             "weights",
             OK,
-            "the engine loaded the declared weights (the declared hash is the "
-            "legacy weights hash, which also covers the file's split.* keys; "
-            f"the current one is {observed})",
+            f"the engine loaded the declared weights (the declared hash is "
+            f"{OLDER_HASHES[matched]}; the current one is {observed})",
         )
     elif manifest.model_verified(model, served):
         add("weights", OK, "the engine loaded the declared weights")
@@ -980,6 +1000,7 @@ def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
     if task is not None and task.kind == "loglikelihood":
         _probe(spec, add, task, items[0], found["bodies"][0])
     if mode == "hermeval":
+        _template_date(spec, spec_path, add)
         template = found["template"]
         add(
             "chat template",
@@ -1013,6 +1034,32 @@ def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
         sha256_text("\n".join(prompt["tokens_sha256"] for prompt in rendered)),
         f"{_count(len(rendered), 'prompt')} render{'s' if len(rendered) == 1 else ''} to {tokens} tokens",
         "The template, the model's chat template or its tokenizer changed.",
+    )
+
+
+def _template_date(spec, spec_path, add) -> None:
+    """A chat template that prints today's date makes a different prompt
+    every day; `prompt.date` fixes the date it sees."""
+    from hermeval import template
+
+    try:
+        found = template.find(spec, Path(spec_path))
+    except (OSError, ValueError, KeyError):
+        return
+    if not template.prints_date(found):
+        return
+    declared = spec["prompt"].get("date")
+    if declared:
+        add("prompt date", OK, f"the chat template prints a date; it sees {declared}")
+        return
+    today = template.prompt_date(spec)
+    add(
+        "prompt date",
+        WARNING,
+        "the chat template prints today's date into the prompt, so the prompt "
+        "changes from one day to the next",
+        f'Add to [prompt]: date = "{today}"',
+        [("prompt", "date", today)],
     )
 
 
@@ -1256,8 +1303,9 @@ def _precision(spec, spec_path, add, configuration) -> None:
         add(
             "precision",
             OK,
-            f"the weights are stored as {found['main']} ({shares}; read from "
-            "the model file)",
+            f"the weights are stored as {found['main']} ("
+            + ("of the bytes: " if found.get("source") == "gguf" else "")
+            + f"{shares}; read from the model file)",
             basis="verified",
         )
     reported = (configuration or {}).get("reported") or {}
@@ -1498,14 +1546,14 @@ def _token_detail(spec, add, task=None) -> None:
                 "speed",
                 WARNING,
                 (
-                    "llama.cpp generates far more slowly when token probabilities "
-                    "are asked for: 8.5 against 164 tokens per second (build 9190, "
-                    "RTX 4090)"
+                    "llama.cpp can generate far more slowly when token "
+                    "probabilities are asked for (19 times slower in one "
+                    "measurement on a GPU; on a laptop's CPU it made little "
+                    "difference)"
                     if name == "llama.cpp"
-                    else "Ollama runs models with llama.cpp's library, which "
-                    "generates far more slowly when token probabilities are asked "
-                    "for (8.5 against 164 tokens per second in llama.cpp build "
-                    "9190 on an RTX 4090)"
+                    else "Ollama runs models with llama.cpp's library, which can "
+                    "generate far more slowly when token probabilities are asked "
+                    "for (19 times slower in one measurement on a GPU)"
                 ),
                 "For a long run, consider logprobs = false, and a run on a few "
                 "questions with logprobs = true for the token-level comparisons.",

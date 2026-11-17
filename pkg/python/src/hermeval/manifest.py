@@ -20,7 +20,13 @@ from pathlib import Path
 from typing import Any
 
 from hermeval import gguf, machine
-from hermeval.spec import sha256_file, sha256_path, spec_hash, unpinned
+from hermeval.spec import (
+    sha256_file,
+    sha256_model_directory,
+    sha256_path,
+    spec_hash,
+    unpinned,
+)
 
 
 def portable_path(path: str | Path | None, base: str | Path) -> str | None:
@@ -190,7 +196,14 @@ def _get_json(url: str, body: dict | None = None) -> Any:
 
 @functools.lru_cache(maxsize=32)
 def _hashes_of(path: str, signature: tuple) -> dict[str, Any]:
-    hashes = {"path": path, "sha256": sha256_path(path), "weights_sha256": None}
+    hashes = {
+        "path": path,
+        "sha256": sha256_model_directory(path),
+        "weights_sha256": None,
+    }
+    if Path(path).is_dir():
+        # Before 0.4.0, a directory's hash covered every file in it.
+        hashes["sha256_all_files"] = sha256_path(path)
     if Path(path).is_file() and gguf.is_gguf(path):
         hashes.update(gguf.weights_hashes(path))
     return hashes
@@ -366,20 +379,27 @@ def file_model_facts(path: str) -> dict[str, Any]:
 
 def weights_match(model: dict[str, Any], served: dict[str, Any]) -> str | None:
     """Which of the served model's hashes matches the declared one, if any:
-    "weights_sha256", "weights_sha256_legacy" or "sha256".
+    "weights_sha256", "weights_sha256_padded", "weights_sha256_legacy",
+    "sha256" or "sha256_all_files".
 
     `weights_sha256` is compared when declared (it holds across engines);
-    otherwise the file hash is. A declared `weights_sha256` also matches the
-    legacy weights hash (hermeval 0.1.2 and earlier, which covered the split
-    bookkeeping keys), so that specs pinned before still verify.
+    otherwise the file or directory hash is. Hashes earlier versions computed
+    also match (see `gguf.weights_hashes`; a directory's hash over every
+    file, before 0.4.0), so that specs pinned before still verify.
     """
     if model.get("weights_sha256"):
-        for field in ("weights_sha256", "weights_sha256_legacy"):
+        for field in (
+            "weights_sha256",
+            "weights_sha256_padded",
+            "weights_sha256_legacy",
+        ):
             if served.get(field) and served[field] == model["weights_sha256"]:
                 return field
         return None
-    if model.get("sha256") and served.get("sha256") == model["sha256"]:
-        return "sha256"
+    if model.get("sha256"):
+        for field in ("sha256", "sha256_all_files"):
+            if served.get(field) and served[field] == model["sha256"]:
+                return field
     return None
 
 

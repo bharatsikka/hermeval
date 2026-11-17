@@ -14,7 +14,7 @@ from hermeval import engines, gguf, manifest, preflight, run
 from hermeval.cli import main
 from hermeval.preflight import flag_values
 from hermeval.runner import prepare
-from hermeval.spec import sha256_file, sha256_path
+from hermeval.spec import sha256_file, sha256_model_directory, sha256_path
 
 VLLM_METRICS = """\
 # HELP vllm:cache_config_info Information of the LLMEngine CacheConfig
@@ -234,7 +234,8 @@ def test_logprobs_on_llama_cpp_and_ollama_warn_about_speed(engine, write_spec):
         )
         (speed,) = named(preflight.preflight(spec), "speed")
         assert speed.status == "warning"
-        assert "8.5 against 164 tokens per second" in speed.message
+        assert "19 times slower in one measurement on a GPU" in speed.message
+        assert "RTX 4090" not in speed.message
         assert "logprobs = false" in speed.fix
     vllm = write_spec("v", engine_name="vllm", settings="logprobs = true")
     assert not named(preflight.preflight(vllm), "speed")
@@ -260,18 +261,19 @@ def test_split_keys_do_not_change_the_weights_hash(tmp_path):
     copy = write_gguf(
         tmp_path / "copy.gguf", {"general.name": "tiny"}, {"b": b"22", "a": b"1"}
     )
-    assert gguf.weights_hash(merged) == gguf.weights_hash(copy) == PLAIN
+    # PLAIN is the hash of hermeval 0.1.3 to 0.3, which counted each
+    # tensor's padding; it is kept as weights_sha256_padded.
+    assert gguf.weights_hash(merged) == gguf.weights_hash(copy)
+    assert gguf.weights_hashes(merged)["weights_sha256_padded"] == PLAIN
     assert gguf.weights_hashes(merged)["weights_sha256_legacy"] == MERGED_LEGACY
-    # Without split keys the two hashes are the same, as before.
-    assert gguf.weights_hashes(copy) == {
-        "weights_sha256": PLAIN,
-        "weights_sha256_legacy": PLAIN,
-    }
+    # Without split keys the padded and legacy hashes are the same, as before.
+    hashes = gguf.weights_hashes(copy)
+    assert hashes["weights_sha256_padded"] == hashes["weights_sha256_legacy"] == PLAIN
     # Any other metadata still counts.
     other = write_gguf(
         tmp_path / "other.gguf", {"general.name": "tinier"}, {"a": b"1", "b": b"22"}
     )
-    assert gguf.weights_hash(other) != PLAIN
+    assert gguf.weights_hash(other) != gguf.weights_hash(copy)
 
 
 def test_a_legacy_pin_still_verifies_and_says_so(engine, write_spec, tmp_path):
@@ -286,17 +288,21 @@ def test_a_legacy_pin_still_verifies_and_says_so(engine, write_spec, tmp_path):
     )
     (weights,) = named(preflight.preflight(spec), "weights")
     assert weights.status == "ok"
-    assert "legacy weights hash" in weights.message and PLAIN in weights.message
+    current_hash = gguf.weights_hash(merged)
+    assert "0.1.2 and earlier" in weights.message and current_hash in weights.message
 
     engine.answer = lambda question, count: "5"
     directory = run(spec, tmp_path / "results")
     model = json.loads((directory / "manifest.json").read_text())["model"]
     assert model["verified"] is True
     assert model["matched"] == "weights_sha256_legacy"
-    assert model["served"]["weights_sha256"] == PLAIN
+    assert model["served"]["weights_sha256"] == current_hash
 
     current = write_spec(
-        "now", engine_name="llama.cpp", model_sha256="", model_weights_sha256=PLAIN
+        "now",
+        engine_name="llama.cpp",
+        model_sha256="",
+        model_weights_sha256=current_hash,
     )
     (weights,) = named(preflight.preflight(current), "weights")
     assert weights.message == "the engine loaded the declared weights"
@@ -314,9 +320,13 @@ def test_hermeval_weights_prints_both_hashes_only_when_they_differ(tmp_path, cap
     )
     main(["weights", str(merged)])
     lines = capsys.readouterr().out.splitlines()
-    assert lines[1] == f"weights_sha256  {PLAIN}"
-    assert lines[2].startswith(f"legacy          {MERGED_LEGACY}")
-    plain = write_gguf(tmp_path / "plain.gguf", {"general.name": "tiny"}, {"a": b"1"})
+    assert lines[1] == f"weights_sha256  {gguf.weights_hash(merged)}"
+    assert lines[2].startswith(f"padded          {PLAIN}")
+    assert lines[3].startswith(f"legacy          {MERGED_LEGACY}")
+    # A file with no padding and no split keys: one weights hash.
+    plain = write_gguf(
+        tmp_path / "plain.gguf", {"general.name": "tiny"}, {"a": b"1" * 32}
+    )
     main(["weights", str(plain)])
     assert len(capsys.readouterr().out.splitlines()) == 2
 
@@ -329,8 +339,12 @@ def test_hermeval_weights_hashes_a_model_directory(tmp_path, capsys):
     (model / "sub").mkdir(parents=True)
     (model / "config.json").write_text("{}")
     (model / "sub" / "weights.safetensors").write_bytes(b"\0\1")
+    (model / "README.md").write_text("not part of the model")
     main(["weights", str(model)])
-    assert capsys.readouterr().out == f"sha256          {sha256_path(model)}\n"
+    assert capsys.readouterr().out == (
+        f"sha256          {sha256_model_directory(model)}\n"
+        f"all files       {sha256_path(model)}  (the hash before 0.4.0)\n"
+    )
 
 
 # ---- each prompt rendered once
