@@ -13,6 +13,9 @@ that produced it.
 
 ## [Unreleased]
 
+These changes alter report columns and JSON fields, so the next release is
+0.4.0. Results written by earlier versions still read.
+
 ### Added
 
 - A reproduction of six 1.5B GPU runs on a second RTX 4090 from the 0.3.0
@@ -27,6 +30,22 @@ that produced it.
 - README: a table of what is verified against the engine, what is only
   declared or recorded, and what is not covered; a comparison with what
   lm-evaluation-harness, Inspect, HELM, lighteval and OpenCompass record.
+- Report: the score over every pass, with a bootstrap interval that
+  resamples questions with their passes; the difference over every pass
+  likewise.
+- Report: *Detectable difference*, the smallest difference a paired test on
+  the questions would find with 80% power; `hermeval report --margin POINTS`
+  tests equivalence within a margin (two one-sided tests, 90% interval).
+- Report: repeat agreement per pair of repeats beside the existing *changed
+  in any repeat* (which grows with the number of repeats), with the number
+  of repeats; *verdicts differ* across all runs per pair of runs likewise.
+- Report: each run's own verdict changes between repeats beside its
+  differences from the baseline; raw agreement beside kappa; 95% intervals
+  for where answers part and for the log-probability error; the family the
+  Benjamini-Hochberg correction is over (`p_adjustment` in JSON).
+- Report: throughput, answer tokens per second of wall-clock time, which
+  counts answers produced in parallel. Each answer now records when it
+  arrived (`finished_at`).
 
 ### Changed
 
@@ -42,6 +61,13 @@ that produced it.
   differences as not distinguishable rather than equal, and the
   deterministic modes as giving identical repeats, with speed and batch
   invariance not measured.
+- Report: *Larger than the baseline interval's width* (and
+  `exceeds_interval_width`) is replaced by *Interval excludes 0*: the old
+  column compared a paired difference with the full width of an unpaired
+  interval, a test too strict to mean anything. The comparison is split
+  into a table about the score and one about answers and verdicts.
+- Report: pass@k is left out for runs whose passes give identical verdicts,
+  and labelled as measuring nondeterminism at temperature 0.
 
 ## [0.3.3] - 2026-11-17
 

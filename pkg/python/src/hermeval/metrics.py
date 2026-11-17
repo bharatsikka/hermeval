@@ -204,11 +204,27 @@ def measure(run: dict) -> dict[str, Any]:
     correct = [[r["correct"] for r in one["records"]] for one in passes]
     score, low, high = stats.accuracy_interval(correct[0])
     scores = [sum(verdicts) / items for verdicts in correct]
+    # Over every pass, resampling questions with their passes: for a run
+    # whose answers change between passes, the first pass is one draw.
+    if len(passes) > 1:
+        _, mean_low, mean_high = stats.clustered_interval(correct)
+    else:
+        mean_low, mean_high = low, high
 
     # Repeats of the same seed should give the same answers.
     groups = _repeat_groups(run)
     changed = verdicts_changed = parted_share = parted_at = top1_spread = None
+    pairwise_answers = pairwise_verdicts = None
+    repeats_compared = max((len(group) for group in groups), default=None)
     if groups:
+        answer_rates, verdict_rates = [], []
+        for group in groups:
+            texts = [[r["text"] for r in one["records"]] for one in group]
+            verdicts = [[r["correct"] for r in one["records"]] for one in group]
+            answer_rates.append(stats.pairwise_changed(texts))
+            verdict_rates.append(stats.pairwise_changed(verdicts))
+        pairwise_answers = _mean(answer_rates)
+        pairwise_verdicts = _mean(verdict_rates)
         text_changed = [False] * items
         verdict_changed = [False] * items
         indices, probability_spreads = [], []
@@ -252,6 +268,27 @@ def measure(run: dict) -> dict[str, Any]:
         (output_tokens(r), r.get("seconds")) for one in passes for r in one["records"]
     ]
     timed = [(n, s) for n, s in timed if n is not None and s]
+    # Throughput: answer tokens per second of wall-clock time, per pass, from
+    # when the first request of the pass started to when its last answer
+    # arrived. Unlike tokens per second of each answer, it counts answers
+    # produced in parallel. Needs `finished_at` (hermeval 0.4.0 and later).
+    throughputs = []
+    for one in passes:
+        records = one["records"]
+        if not all(r.get("finished_at") and r.get("seconds") for r in records):
+            throughputs = []
+            break
+        span = max(r["finished_at"] for r in records) - min(
+            r["finished_at"] - r["seconds"] for r in records
+        )
+        counted = [output_tokens(r) for r in records]
+        if span > 0 and all(c is not None for c in counted):
+            throughputs.append(sum(counted) / span)
+    settings = (run["manifest"].get("spec") or {}).get("settings") or {}
+    temperature = settings.get("temperature")
+    # pass@k over passes that all give the same verdicts says nothing; at
+    # temperature 0 it measures how much answers change, not ability.
+    identical_passes = all(len(set(verdicts)) == 1 for verdicts in zip(*correct))
     rendered = [
         r
         for r in first
@@ -269,12 +306,22 @@ def measure(run: dict) -> dict[str, Any]:
         "interval_high": high,
         "interval_width": high - low,
         "score_mean": sum(scores) / len(scores),
+        "score_mean_low": mean_low,
+        "score_mean_high": mean_high,
         **pass_at_k(correct),
+        "temperature": temperature,
+        "pass_at_k_informative": len(passes) > 1 and not identical_passes,
         "score_spread": _spread(scores),
         "score_min": min(scores),
         "score_max": max(scores),
+        # Changed in any of N repeats (grows with N; 1 minus it is TARr@N
+        # and TARa@N in reference 9), and the mean over pairs of repeats
+        # (independent of N).
+        "repeats_compared": repeats_compared,
         "answers_changed": changed,
         "verdicts_changed": verdicts_changed,
+        "answers_changed_pairwise": pairwise_answers,
+        "verdicts_changed_pairwise": pairwise_verdicts,
         "answers_parted": parted_share,
         "parted_at_token": parted_at,
         "top1_probability_spread": top1_spread,
@@ -291,6 +338,7 @@ def measure(run: dict) -> dict[str, Any]:
         "tokens_per_second": (
             sum(n for n, _ in timed) / sum(s for _, s in timed) if timed else None
         ),
+        "throughput": _mean(throughputs) if throughputs else None,
         # Streamed runs only ([1], Appendix B): seconds to the first token,
         # seconds between tokens, and tokens per second after the first.
         **_streaming([r for one in passes for r in one["records"]]),
@@ -361,8 +409,27 @@ def kappa(a: list[bool], b: list[bool]) -> float | None:
     return None if chance == 1 else (agree - chance) / (1 - chance)
 
 
-def compare(baseline: dict, run: dict) -> dict[str, Any]:
-    """A run against the baseline, on the first pass of each."""
+def _within(run: dict) -> float | None:
+    """How often a run's own verdicts change between repeats of one seed,
+    over pairs of repeats: the noise floor for its differences from
+    another run. None without repeats."""
+    rates = [
+        stats.pairwise_changed(
+            [[r["correct"] for r in one["records"]] for one in group]
+        )
+        for group in _repeat_groups(run)
+    ]
+    return _mean(rates)
+
+
+def compare(baseline: dict, run: dict, margin: float | None = None) -> dict[str, Any]:
+    """A run against the baseline, on the first pass of each, and on every
+    pass where either has several.
+
+    `margin`, a share (0.02 for 2 points), asks for an equivalence test: the
+    two scores are equivalent within it when the paired 90% interval of the
+    difference lies inside plus and minus the margin (two one-sided tests at
+    the 5% level)."""
     base, other = baseline["passes"][0]["records"], run["passes"][0]["records"]
     if len(base) != len(other):
         raise ValueError(
@@ -379,6 +446,23 @@ def compare(baseline: dict, run: dict) -> dict[str, Any]:
     b = [r["correct"] for r in other]
     difference, low, high, p_value = stats.paired_difference(a, b)
     flips = sum(x != y for x, y in zip(a, b, strict=True)) / items
+    all_a = [[r["correct"] for r in one["records"]] for one in baseline["passes"]]
+    all_b = [[r["correct"] for r in one["records"]] for one in run["passes"]]
+    if len(all_a) > 1 or len(all_b) > 1:
+        mean_difference, mean_low, mean_high = stats.paired_mean_difference(
+            all_a, all_b
+        )
+    else:
+        mean_difference, mean_low, mean_high = difference, low, high
+    equivalence = {}
+    if margin is not None:
+        _, low90, high90, _ = stats.paired_difference(a, b, level=0.90)
+        equivalence = {
+            "equivalence_margin": margin,
+            "equivalence_low": low90,
+            "equivalence_high": high90,
+            "equivalent": -margin < low90 and high90 < margin,
+        }
     disagreement = (
         sum(prediction(x) != prediction(y) for x, y in zip(base, other, strict=True))
         / items
@@ -392,6 +476,9 @@ def compare(baseline: dict, run: dict) -> dict[str, Any]:
     drift = [prefix_drift(x, y) for x, y in zip(base, other, strict=True)]
     drift = [d for d in drift if d is not None]
     detail = all(p is not None for p in parted)
+    parted_positions = [p[0] for p in parted if p and p[1] < 1.0] if detail else []
+    parted_interval = stats.interval_of_mean(parted_positions)
+    rmse_interval = stats.interval_of_mean([d[0] for d in drift])
     prompts = [
         (x.get("prompt_tokens"), y.get("prompt_tokens"))
         for x, y in zip(base, other, strict=True)
@@ -403,10 +490,28 @@ def compare(baseline: dict, run: dict) -> dict[str, Any]:
         "difference": difference,
         "interval_low": low,
         "interval_high": high,
+        # Whether the paired 95% interval leaves out 0: a difference this
+        # design can tell from chance.
+        "interval_excludes_zero": low > 0 or high < 0,
+        # Over every pass (the same as the first pass for single passes).
+        "difference_mean": mean_difference,
+        "difference_mean_low": mean_low,
+        "difference_mean_high": mean_high,
         "p_value": p_value,
+        # The smallest difference a paired test on these questions would
+        # detect with 80% power at the 5% level, given the share of
+        # verdicts that differ.
+        "minimum_detectable_difference": stats.minimum_detectable(flips, items),
+        **equivalence,
         "disagreement": disagreement,
         "verdicts_differ": flips,
+        # Each run's own verdict changes between its repeats, over pairs of
+        # repeats: the part of "verdicts differ" each run shows against
+        # itself.
+        "verdicts_changed_within_baseline": _within(baseline),
+        "verdicts_changed_within": _within(run),
         "severe": flips > SEVERE,
+        "agreement": 1 - flips,
         "kappa": kappa(a, b),
         "length_bias": _mean(lengths),
         "length_magnitude": _mean([abs(v) for v in lengths]),
@@ -419,8 +524,12 @@ def compare(baseline: dict, run: dict) -> dict[str, Any]:
         "parted_at_token": _mean([p[0] for p in parted if p[1] < 1.0])
         if detail
         else None,
+        "parted_at_token_low": parted_interval[0] if parted_interval else None,
+        "parted_at_token_high": parted_interval[1] if parted_interval else None,
         "divergence_score": _mean([p[1] for p in parted]) if detail else None,
         "logprob_rmse": _mean([d[0] for d in drift]) if drift else None,
+        "logprob_rmse_low": rmse_interval[0] if rmse_interval else None,
+        "logprob_rmse_high": rmse_interval[1] if rmse_interval else None,
         "top5_overlap": _mean([d[1] for d in drift]) if drift else None,
         "prompt_tokens_differ": sum(x != y for x, y in counted) if counted else None,
         **choice_drift(base, other),
@@ -548,10 +657,15 @@ def across(runs: list[dict]) -> dict[str, Any] | None:
         # Avg_Std@top1_prob: before they part, how much the chosen token's
         # probability varies across runs.
         "top1_probability_spread": _mean(probability_spreads) if detail else None,
+        # In at least one of the runs: grows with the number of runs.
         "verdicts_differ": sum(
             len({f[i]["correct"] for f in firsts}) > 1 for i in range(items)
         )
         / items,
+        # The mean over pairs of runs: independent of how many are given.
+        "verdicts_differ_pairwise": stats.pairwise_changed(
+            [[r["correct"] for r in f] for f in firsts]
+        ),
     }
 
 

@@ -52,3 +52,109 @@ def test_report_compares_two_runs(engine, write_spec, tmp_path):
     report = table([first, second])
     assert f"Against {first.name}" in report
     assert f"| {first.name} | 4 | 2 | 25.0% |" in report
+
+
+def test_clustered_interval_keeps_a_questions_passes_together():
+    # Identical passes: the same mean as one pass.
+    one = [True] * 70 + [False] * 30
+    mean, low, high = stats.clustered_interval([one, one, one])
+    assert mean == pytest.approx(0.7) and low < 0.7 < high
+    # Passes that disagree on some questions: the mean is over every answer.
+    other = [True] * 60 + [False] * 40
+    mean, low, high = stats.clustered_interval([one, other])
+    assert mean == pytest.approx(0.65) and low < 0.65 < high
+
+
+def test_paired_mean_difference_over_every_pass():
+    base = [[True] * 50 + [False] * 50] * 2
+    other = [[True] * 60 + [False] * 40, [True] * 70 + [False] * 30]
+    difference, low, high = stats.paired_mean_difference(base, other)
+    assert difference == pytest.approx(0.15) and 0 < low < 0.15 < high
+    with pytest.raises(ValueError):
+        stats.paired_mean_difference(base, [[True] * 10])
+
+
+def test_minimum_detectable_difference():
+    # A fifth of 500 verdicts differ: about 5.7 points at 80% power.
+    assert stats.minimum_detectable(0.206, 500) == pytest.approx(0.0569, abs=5e-4)
+    # More questions, smaller detectable difference.
+    assert stats.minimum_detectable(0.206, 2000) < stats.minimum_detectable(0.206, 500)
+    assert stats.minimum_detectable(0.0, 500) is None
+
+
+def test_pairwise_changed_does_not_grow_with_repeats():
+    # Each pair differs on one of three items: the union grows, the pairs do not.
+    three = [[1, 1, 1], [0, 1, 1], [1, 0, 1]]
+    assert stats.changed_share(three) == pytest.approx(2 / 3)
+    assert stats.pairwise_changed(three) == pytest.approx((1 / 3 + 1 / 3 + 2 / 3) / 3)
+    assert stats.pairwise_changed([[1, 2]]) is None
+
+
+def test_interval_of_mean():
+    low, high = stats.interval_of_mean([1.0, 2.0, 3.0, 4.0, 5.0] * 20)
+    assert low < 3.0 < high
+    assert stats.interval_of_mean([1.0]) is None
+    assert stats.interval_of_mean([1.0, float("nan")]) is None
+
+
+def test_report_gives_equivalence_detectable_difference_and_within_run_noise(
+    engine, write_spec, tmp_path
+):
+    engine.answer = lambda question, count: "5"
+    first = run(write_spec("first", repeats=2), tmp_path / "results")
+    again = run(
+        write_spec("again", repeats=2, engine_version="2"), tmp_path / "results"
+    )
+    engine.answer = lambda question, count: str(count)
+    noisy = run(
+        write_spec("noisy", repeats=3, engine_version="3"), tmp_path / "results"
+    )
+
+    found = analyse([first, again, noisy], margin=0.02)
+    same, other = found["comparisons"]
+    # The same answers: equivalent within 2 points, nothing detectable.
+    assert same["equivalent"] is True and same["interval_excludes_zero"] is False
+    assert same["minimum_detectable_difference"] is None
+    assert same["agreement"] == 1.0
+    assert same["verdicts_changed_within_baseline"] == 0.0
+    assert "exceeds_interval_width" not in same
+    # A run that never repeats itself shows its own noise.
+    assert other["verdicts_changed_within"] is not None
+    assert found["p_adjustment"] == {
+        "method": "Benjamini-Hochberg",
+        "family": "each run against the baseline, in this report",
+        "comparisons": 2,
+    }
+    runs = {r["name"]: r for r in found["runs"]}
+    assert runs[first.name]["repeats_compared"] == 2
+    assert runs[noisy.name]["repeats_compared"] == 3
+    assert runs[noisy.name]["answers_changed_pairwise"] == 1.0
+    # Identical passes: pass@k says nothing and is left out of the table.
+    assert runs[first.name]["pass_at_k_informative"] is False
+    assert runs[first.name]["temperature"] == 0.0
+    # Answers carry when they arrived, so throughput is known.
+    assert runs[first.name]["throughput"] is not None
+
+    text = table([first, again, noisy], margin=0.02)
+    assert "Equivalent within the margin" in text and "±2 points" in text
+    assert "Larger than the baseline interval's width" not in text
+    assert "Benjamini-Hochberg over the 2 comparisons" in text
+    assert "Within-run verdict changes" in text
+    assert "Verdicts changed, per pair" in text
+    pass_k = text.split("Pass@k over the passes of each run:")
+    assert len(pass_k) == 1 or first.name not in pass_k[1]
+
+
+def test_reports_still_read_answers_without_arrival_times(engine, write_spec, tmp_path):
+    import json
+
+    engine.answer = lambda question, count: "5"
+    directory = run(write_spec("old", repeats=2), tmp_path / "results")
+    path = directory / "responses.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    for record in records:
+        record.pop("finished_at")
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    found = analyse([directory])
+    assert found["runs"][0]["throughput"] is None
+    assert "Throughput (tokens/s)" in table([directory])

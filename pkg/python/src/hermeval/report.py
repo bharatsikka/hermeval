@@ -16,8 +16,13 @@ from typing import Any
 from hermeval import metrics
 
 
-def analyse(directories: list[str | Path]) -> dict[str, Any]:
-    """Every measure for the runs in `directories`; the first is the baseline."""
+def analyse(
+    directories: list[str | Path], margin: float | None = None
+) -> dict[str, Any]:
+    """Every measure for the runs in `directories`; the first is the baseline.
+
+    `margin` (a share: 0.02 for 2 points) adds an equivalence test to each
+    comparison."""
     runs = [metrics.load(directory) for directory in directories]
     # The same spec run in two places has the same directory name.
     names = [run["name"] for run in runs]
@@ -26,17 +31,22 @@ def analyse(directories: list[str | Path]) -> dict[str, Any]:
             path = Path(run["directory"])
             run["name"] = f"{path.parent.name}/{path.name}"
     measured = [metrics.measure(run) for run in runs]
-    compared = [metrics.compare(runs[0], run) for run in runs[1:]]
+    compared = [metrics.compare(runs[0], run, margin) for run in runs[1:]]
     adjusted = metrics.adjust([one["p_value"] for one in compared])
     for one, p_value in zip(compared, adjusted, strict=True):
         one["p_adjusted"] = p_value
-        one["exceeds_interval_width"] = (
-            abs(one["difference"]) > measured[0]["interval_width"]
-        )
     scores = [one["score"] for one in measured]
     return {
         "runs": measured,
         "comparisons": compared,
+        # The family the adjusted p-values are corrected over: every run in
+        # this report against the baseline, and nothing else. A different
+        # set of runs gives different adjusted p-values.
+        "p_adjustment": {
+            "method": "Benjamini-Hochberg",
+            "family": "each run against the baseline, in this report",
+            "comparisons": len(compared),
+        },
         "across": metrics.across(runs),
         # The largest gap between any two runs.
         "score_range": max(scores) - min(scores),
@@ -60,11 +70,32 @@ def _table(header: list[str], rows: list[list[str]]) -> list[str]:
     return lines + ["| " + " | ".join(row) + " |" for row in rows]
 
 
-def table(directories: list[str | Path]) -> str:
+def _range(low: float | None, high: float | None, digits: int = 1) -> str:
+    """An interval of shares, in points."""
+    if low is None or high is None:
+        return "–"
+    return f"{100 * low:.{digits}f} to {100 * high:.{digits}f}"
+
+
+def _with_interval(value, low, high, digits: int = 1) -> str:
+    """A number with its 95% interval in brackets, when there is one."""
+    if value is None:
+        return "–"
+    if low is None or high is None:
+        return f"{value:.{digits}f}"
+    return f"{value:.{digits}f} ({low:.{digits}f}–{high:.{digits}f})"
+
+
+def table(directories: list[str | Path], margin: float | None = None) -> str:
     """The report as Markdown. Scores and shares are percentages."""
-    found = analyse(directories)
+    found = analyse(directories, margin)
     runs, compared = found["runs"], found["comparisons"]
-    lines = ["Scores (95% interval from the first pass; range over all passes):", ""]
+    lines = [
+        "Scores (score and its 95% interval from the first pass; mean and its "
+        "interval over all passes, resampling questions with their passes; "
+        "range over all passes):",
+        "",
+    ]
     lines += _table(
         [
             "Run",
@@ -73,6 +104,8 @@ def table(directories: list[str | Path]) -> str:
             "Score",
             "95% interval",
             "Width",
+            "Mean over passes",
+            "Its 95% interval",
             "Score range",
             "Spread",
             "Hermetic",
@@ -85,6 +118,8 @@ def table(directories: list[str | Path]) -> str:
                 _points(r["score"], "%"),
                 f"{_points(r['interval_low'], '%')} to {_points(r['interval_high'], '%')}",
                 _points(r["interval_width"]),
+                _points(r["score_mean"], "%"),
+                _range(r.get("score_mean_low"), r.get("score_mean_high")),
                 f"{_points(r['score_min'])} to {_points(r['score_max'])}",
                 _points(r["score_spread"]),
                 _yes(r["hermetic"]),
@@ -92,12 +127,21 @@ def table(directories: list[str | Path]) -> str:
             for r in runs
         ],
     )
-    lines += ["", "Repeatability (repeats of the same seed) and answers:", ""]
+    lines += [
+        "",
+        "Repeatability (repeats of the same seed: changed in any of the N "
+        "repeats, which grows with N, and the mean over pairs of repeats) and "
+        "answers:",
+        "",
+    ]
     lines += _table(
         [
             "Run",
+            "Repeats",
             "Answers changed",
             "Verdicts changed",
+            "Answers changed, per pair",
+            "Verdicts changed, per pair",
             "Parted at token",
             "Top-1 probability spread",
             "Output tokens",
@@ -108,8 +152,13 @@ def table(directories: list[str | Path]) -> str:
         [
             [
                 r["name"],
+                "–"
+                if r.get("repeats_compared") is None
+                else str(r["repeats_compared"]),
                 _points(r["answers_changed"], "%"),
                 _points(r["verdicts_changed"], "%"),
+                _points(r.get("answers_changed_pairwise"), "%"),
+                _points(r.get("verdicts_changed_pairwise"), "%"),
                 _number(r["parted_at_token"]),
                 _number(r["top1_probability_spread"], 5),
                 _number(r["output_tokens_mean"]),
@@ -129,7 +178,12 @@ def table(directories: list[str | Path]) -> str:
                 for r in runs
             ],
         )
-    lines += ["", "Timing (first token and between tokens: streamed runs only):", ""]
+    lines += [
+        "",
+        "Timing (first token and between tokens: streamed runs only; seconds "
+        "per answer is latency, throughput counts answers made in parallel):",
+        "",
+    ]
     lines += _table(
         [
             "Run",
@@ -140,6 +194,7 @@ def table(directories: list[str | Path]) -> str:
             "Between tokens (ms)",
             "Tokens per second",
             "After the first token",
+            "Throughput (tokens/s)",
         ],  # fmt: skip
         [
             [
@@ -153,6 +208,7 @@ def table(directories: list[str | Path]) -> str:
                 else f"{1000 * r['between_tokens_mean']:.1f}",
                 _number(r["tokens_per_second"]),
                 _number(r["decoding_tokens_per_second"]),
+                _number(r.get("throughput")),
             ]  # fmt: skip
             for r in runs
         ],
@@ -191,36 +247,93 @@ def table(directories: list[str | Path]) -> str:
         ]
     if compared:
         base = runs[0]["name"]
-        lines += ["", f"Against {base} (first pass of each, same items):", ""]
+        header = [
+            "Run",
+            "Difference",
+            "95% interval",
+            "Interval excludes 0",
+            "McNemar p",
+            "Adjusted p",
+            "Detectable difference",
+        ]
+        if margin is not None:
+            header += ["Equivalent within the margin", "90% interval"]
+        header += ["Difference over all passes", "Its 95% interval"]
+        rows = []
+        for c in compared:
+            row = [
+                c["name"],
+                _points(c["difference"]),
+                f"{_points(c['interval_low'])} to {_points(c['interval_high'])}",
+                _yes(c["interval_excludes_zero"]),
+                f"{c['p_value']:.3f}",
+                f"{c['p_adjusted']:.3f}",
+                _points(c["minimum_detectable_difference"]),
+            ]
+            if margin is not None:
+                row += [
+                    _yes(c["equivalent"]),
+                    _range(c["equivalence_low"], c["equivalence_high"]),
+                ]
+            row += [
+                _points(c["difference_mean"]),
+                _range(c["difference_mean_low"], c["difference_mean_high"]),
+            ]
+            rows.append(row)
+        lines += [
+            "",
+            f"Against {base}, the score (first pass of each, same items):",
+            "",
+        ]
+        lines += _table(header, rows)
+        family = found["p_adjustment"]
+        lines += [
+            "",
+            f"Adjusted p: {family['method']} over the {family['comparisons']} "
+            f"comparison{'s' if family['comparisons'] != 1 else ''} in this report "
+            "(each run against the baseline); another set of runs gives other "
+            "values. Detectable difference: the smallest difference a paired "
+            "test on these questions would find with 80% power at the 5% level. "
+            "A difference that is not significant is not shown to be zero"
+            + (
+                f"; equivalence within the margin of ±{100 * margin:g} points holds "
+                "when the 90% interval lies inside it."
+                if margin is not None
+                else "; `--margin` tests equivalence."
+            ),
+        ]
+        lines += ["", f"Against {base}, answers and verdicts (first pass of each):", ""]
         lines += _table(
             [
                 "Run",
-                "Difference",
-                "95% interval",
-                "McNemar p",
-                "Adjusted p",
-                "Larger than the baseline interval's width",
                 "Answers differ",
                 "Verdicts differ",
+                "Within-run verdict changes",
                 "Severe",
+                "Agreement",
                 "Kappa",
             ],  # fmt: skip
             [
                 [
                     c["name"],
-                    _points(c["difference"]),
-                    f"{_points(c['interval_low'])} to {_points(c['interval_high'])}",
-                    f"{c['p_value']:.3f}",
-                    f"{c['p_adjusted']:.3f}",
-                    _yes(c["exceeds_interval_width"]),
                     _points(c["disagreement"], "%"),
                     _points(c["verdicts_differ"], "%"),
+                    f"{_points(c.get('verdicts_changed_within_baseline'), '%')} / "
+                    f"{_points(c.get('verdicts_changed_within'), '%')}",
                     _yes(c["severe"]),
+                    _points(c["agreement"], "%"),
                     _number(c["kappa"], 2),
                 ]  # fmt: skip
                 for c in compared
             ],
         )
+        lines += [
+            "",
+            "Within-run verdict changes: how often the baseline and this run "
+            "change verdicts between their own repeats, per pair of repeats "
+            "(– without repeats). Verdicts differ by at least that much from "
+            "noise alone.",
+        ]
         token_keys = (
             "answers_parted", "parted_at_token", "divergence_score", "logprob_rmse",
             "top5_overlap", "length_bias", "length_magnitude", "length_within_zone",
@@ -230,7 +343,11 @@ def table(directories: list[str | Path]) -> str:
         # token-level measures; leave the table out rather than print dashes.
         generated = any(c[k] is not None for c in compared for k in token_keys)
         if generated:
-            lines += ["", f"Token level, against {base}:", ""]
+            lines += [
+                "",
+                f"Token level, against {base} (95% intervals in brackets):",
+                "",
+            ]
             lines += _table(
                 [
                     "Run",
@@ -248,9 +365,18 @@ def table(directories: list[str | Path]) -> str:
                     [
                         c["name"],
                         _points(c["answers_parted"], "%"),
-                        _number(c["parted_at_token"]),
+                        _with_interval(
+                            c["parted_at_token"],
+                            c.get("parted_at_token_low"),
+                            c.get("parted_at_token_high"),
+                        ),
                         _number(c["divergence_score"], 3),
-                        _number(c["logprob_rmse"], 4),
+                        _with_interval(
+                            c["logprob_rmse"],
+                            c.get("logprob_rmse_low"),
+                            c.get("logprob_rmse_high"),
+                            4,
+                        ),
                         _number(c["top5_overlap"], 3),
                         _number(c["length_bias"]),
                         _number(c["length_magnitude"]),
@@ -289,14 +415,17 @@ def table(directories: list[str | Path]) -> str:
     if whole:
         lines += [
             "",
-            f"Across all {whole['runs']} runs (first pass of each, as reference 2 measures):",
+            f"Across all {whole['runs']} runs (first pass of each, as reference 2 "
+            "measures; *in any run* grows with the number of runs, *per pair* "
+            "does not):",
             "",
         ]
         lines += _table(
             [
                 "Score spread",
                 "Score range",
-                "Verdicts differ",
+                "Verdicts differ in any run",
+                "Verdicts differ, per pair",
                 "Answers parted",
                 "Parted at token",
                 "Top-1 probability spread",
@@ -307,6 +436,7 @@ def table(directories: list[str | Path]) -> str:
                     _points(whole["score_spread"]),
                     _points(whole["score_range"]),
                     _points(whole["verdicts_differ"], "%"),
+                    _points(whole.get("verdicts_differ_pairwise"), "%"),
                     _points(whole["answers_parted"], "%"),
                     _number(whole["parted_at_token"]),
                     _number(whole["top1_probability_spread"], 5),
@@ -314,26 +444,42 @@ def table(directories: list[str | Path]) -> str:
                 ]  # fmt: skip
             ],
         )
-    with_k = [r for r in runs if sum(k.startswith("pass@") for k in r) > 1]
+    # pass@k only where passes differ: over identical passes it equals the
+    # score, and at temperature 0 it measures how much answers change.
+    with_k = [
+        r
+        for r in runs
+        if sum(k.startswith("pass@") for k in r) > 1
+        and r.get("pass_at_k_informative", True)
+    ]
     if with_k:
         keys = [k for k in with_k[0] if k.startswith("pass@")]
+        greedy = [r["name"] for r in with_k if r.get("temperature") == 0]
         lines += ["", "Pass@k over the passes of each run:", ""]
         lines += _table(
             ["Run", *keys],
             [[r["name"], *[_points(r.get(k)) for k in keys]] for r in with_k],
         )
+        if greedy:
+            lines += [
+                "",
+                "At temperature 0 ("
+                + ", ".join(greedy)
+                + "), pass@k above 1 counts answers that change between passes: "
+                "it measures nondeterminism, not ability.",
+            ]
     return "\n".join(lines)
 
 
-def as_json(directories: list[str | Path]) -> str:
-    return json.dumps(analyse(directories), indent=2)
+def as_json(directories: list[str | Path], margin: float | None = None) -> str:
+    return json.dumps(analyse(directories, margin), indent=2)
 
 
-def as_csv(directories: list[str | Path]) -> str:
+def as_csv(directories: list[str | Path], margin: float | None = None) -> str:
     """Tables one after the other: the runs, the comparisons, and the
     measures across all runs.
     A list (the fingerprints a run saw) is joined with semicolons."""
-    found = analyse(directories)
+    found = analyse(directories, margin)
     output = io.StringIO()
     blocks = [found["runs"], found["comparisons"]]
     if found["across"]:

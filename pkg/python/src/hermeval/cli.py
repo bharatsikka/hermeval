@@ -150,6 +150,13 @@ def _main(arguments: list[str] | None = None) -> None:
         default="markdown",
         help="markdown to read, json or csv for other programs",
     )
+    table.add_argument(
+        "--margin",
+        type=float,
+        metavar="POINTS",
+        help="test whether each run's score is equivalent to the baseline's "
+        "within this many points (two one-sided tests at the 5%% level)",
+    )
 
     hashing = commands.add_parser(
         "hash",
@@ -245,7 +252,13 @@ def _main(arguments: list[str] | None = None) -> None:
             "json": report.as_json,
             "csv": report.as_csv,
         }[options.format]
-        print(render(options.runs), end="" if options.format == "csv" else "\n")
+        if options.margin is not None and not 0 < options.margin < 100:
+            raise SystemExit("hermeval: --margin is in points, above 0 and below 100")
+        margin = None if options.margin is None else options.margin / 100
+        print(
+            render(options.runs, margin),
+            end="" if options.format == "csv" else "\n",
+        )
         if options.format == "markdown":
             print("\n" + guide.report_legend())
     else:

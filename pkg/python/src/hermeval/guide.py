@@ -66,8 +66,10 @@ SECTIONS: list[tuple[str, list[str]]] = [
         [
             "One pass cannot show whether the engine answers the same way "
             "twice. With several passes (determinism.repeats) the report gives "
-            "Answers changed and Verdicts changed between passes, and the range "
-            "of the score over them. A repeatable setup shows 0% for both.",
+            "Answers changed and Verdicts changed between passes (in any of "
+            "them, which grows with the number of repeats, and per pair of "
+            "repeats, which does not), and the range of the score over them. A "
+            "repeatable setup shows 0% for all of them.",
         ],
     ),
     (
@@ -76,20 +78,25 @@ SECTIONS: list[tuple[str, list[str]]] = [
             "Score and its 95% interval: the interval is how far the score "
             "could move by chance with this many questions. A difference "
             "between two runs that the paired test (McNemar, adjusted p) does "
-            "not find significant is not evidence that one setup is better.",
+            "not find significant is not evidence that one setup is better, "
+            "nor that the two are equal. Detectable difference says how large "
+            "a difference the test could find; hermeval report --margin tests "
+            "whether two scores are equivalent within a margin you choose.",
             "Verdicts differ: the share of questions one run got right and the "
             "other wrong. It can be large when the scores are equal: the two "
             "setups then get different questions right. Above 5% it is marked "
-            "severe. Kappa is the same agreement beyond chance; 1 means the "
-            "same verdicts.",
+            "severe. Within-run verdict changes show how much of it each run "
+            "shows against itself. Agreement is the share with the same verdict; "
+            "kappa is that agreement beyond chance (1 means the same verdicts).",
             "Answers differ: the share of questions where the answers "
             "themselves differ, right or wrong. With token probabilities "
             "recorded, the token-level table shows where two runs' answers "
             "part.",
             "For example, in hermeval's GPU runs, llama.cpp and vLLM scored "
-            "71.4% and 68.8% on the same 500 questions, a difference within "
-            "chance, yet one in five questions was right in one and wrong in "
-            "the other.",
+            "71.4% and 68.8% on the same 500 questions, a difference the test "
+            "cannot tell from chance (it could reliably find about 6 points), "
+            "yet one in five questions was right in one and wrong in the "
+            "other.",
         ],
     ),
 ]
@@ -108,7 +115,8 @@ HERMETIC_SHORT = (
 
 COMPARE_HINT = (
     "Read the score with its 95% interval: a difference the adjusted p does "
-    "not find significant is not evidence that one setup is better. Then "
+    "not find significant is not evidence that one setup is better, nor that "
+    "they are equal. Then "
     "Verdicts differ: two setups with the same score can still get different "
     "questions right. Hover a column's name for what it means; Start here "
     "explains more."
@@ -117,7 +125,8 @@ COMPARE_HINT = (
 REPORT_LEGEND = (
     "How to read this: a score's 95% interval is how far it could move by "
     "chance; a difference the adjusted p does not find significant is not "
-    "evidence that one setup is better. Verdicts differ is the share of "
+    "evidence that one setup is better, nor that they are equal (see "
+    "Detectable difference, and --margin). Verdicts differ is the share of "
     "questions one run got right and the other wrong; it can be large when "
     "scores are equal. Answers changed (repeats of one run) is 0% when a setup "
     "repeats itself. `hermeval guide` explains more."
