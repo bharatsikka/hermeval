@@ -12,12 +12,13 @@ Output, in `<out>/<run name>-<first 12 characters of the spec hash>/`:
 A run that stops part-way continues from where it stopped when started again.
 """
 
+import itertools
 import json
 import threading
 import time
 import urllib.request
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any
 
@@ -429,20 +430,71 @@ def _prompts_summary(spec: dict[str, Any], prompts: list) -> dict[str, Any]:
     return found
 
 
+def setup_differences(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
+    """What differs between the setup a run started on (its stored
+    manifest) and the one it would continue on: the engine's version and
+    configuration, the weights it serves, the GPUs and driver, and CUDA.
+    Counters that grow while an engine runs (vLLM's prefix-cache counts) are
+    left out."""
+
+    def configuration(record: dict) -> dict:
+        reported = (record.get("engine_configuration") or {}).get("reported") or {}
+        return {
+            k: v
+            for k, v in reported.items()
+            if not k.startswith("prefix_cache_") and k != "launch_command"
+        }
+
+    def gpus(record: dict) -> list:
+        return [
+            ",".join(p.strip() for p in g.split(",")[:2])
+            for g in record.get("gpus") or []
+        ]
+
+    def weights(record: dict) -> tuple:
+        served = (record.get("model") or {}).get("served") or {}
+        return served.get("sha256"), served.get("weights_sha256")
+
+    checks = [
+        ("engine version", lambda r: (r.get("engine_observed") or {}).get("version")),
+        ("engine configuration", configuration),
+        ("weights served", weights),
+        ("GPUs and driver", gpus),
+        ("CUDA", lambda r: r.get("cuda")),
+    ]
+    found = []
+    for what, read in checks:
+        old, new = read(before), read(now)
+        if old != new:
+            found.append(f"{what}: {old} then, {new} now")
+    return found
+
+
 def _same_build(path: Path, now: dict[str, Any], anyway: bool) -> None:
-    """Refuse to add answers to a run that another build of hermeval started.
+    """Refuse to add answers to a run that another build of hermeval, or
+    another setup, started.
 
     The stored manifest describes the run, so every answer in it must come
-    from the hermeval revision and the environment it records. When they
-    differ, the run continues only with `anyway`, and the manifest then
-    lists, under `resumed_anyway`, each revision and environment that
-    added answers after the first.
+    from the hermeval revision and the environment it records, and from the
+    same engine, weights and hardware (see `setup_differences`). When any of
+    them differ, the run continues only with `anyway`, and the manifest then
+    lists, under `resumed_anyway`, each revision, environment and difference
+    that added answers after the first.
     """
     record = json.loads(path.read_text())
     before = (record.get("hermeval_revision"), record.get("environment"))
     after = (now.get("hermeval_revision"), now.get("environment"))
-    if before == after:
+    differences = setup_differences(record, now)
+    if before == after and not differences:
         return
+    if before == after and not anyway:
+        raise ValueError(
+            f"{path.parent} was started on another setup: "
+            + "; ".join(differences)
+            + ". To add answers to it anyway, use --resume-anyway (in the UI: "
+            "Continue a run another hermeval build started), or another results "
+            "folder"
+        )
     if not anyway:
         what = "hermeval revision" if before[0] != after[0] else "environment"
         old, new = (
@@ -465,6 +517,7 @@ def _same_build(path: Path, now: dict[str, Any], anyway: bool) -> None:
         {
             "hermeval_revision": after[0],
             "environment": after[1],
+            "differences": differences,
             "at": datetime.now(UTC).isoformat(timespec="seconds"),
         }
     )
@@ -474,9 +527,13 @@ def _same_build(path: Path, now: dict[str, Any], anyway: bool) -> None:
 class Stopped(RuntimeError):
     """The run was asked to stop. The answers stored so far are kept."""
 
-    def __init__(self, directory: Path):
-        super().__init__(f"stopped; the answers so far are in {directory}")
+    def __init__(self, directory: Path, stored: int | None = None):
+        told = f"stopped after {stored} answers" if stored is not None else "stopped"
+        super().__init__(
+            f"{told}; they are kept in {directory}: run the same command to continue"
+        )
         self.directory = directory
+        self.stored = stored
 
 
 def run(
@@ -716,26 +773,57 @@ def run(
 
     if on_start:
         on_start(directory, stored, total)
+    # Questions are sent lazily, at most `concurrency` in flight: on a stop
+    # (the UI's Stop, an engine that fails, or Ctrl-C) nothing more is sent,
+    # and only the requests already in flight are waited for.
+    pending: set = set()
     with (
         open(responses_path, "a", encoding="utf-8") as file,
         ThreadPoolExecutor(max_workers=concurrency) as pool,
     ):
-        for seed in seeds:
-            for repeat in range(repeats):
-                todo = sorted(
-                    (i for i in range(len(items)) if (seed, repeat, i) not in done),
-                    key=position.__getitem__,
-                )
-                # Each answer is stored as soon as it arrives, so with several
-                # requests in flight the file's order is the order of arrival.
-                futures = [pool.submit(ask, seed, repeat, i) for i in todo]
-                for future in as_completed(futures):
-                    record = future.result()
+        try:
+            for seed in seeds:
+                for repeat in range(repeats):
+                    todo = iter(
+                        sorted(
+                            (
+                                i
+                                for i in range(len(items))
+                                if (seed, repeat, i) not in done
+                            ),
+                            key=position.__getitem__,
+                        )
+                    )
+                    for index in itertools.islice(todo, concurrency):
+                        pending.add(pool.submit(ask, seed, repeat, index))
+                    while pending:
+                        finished, pending = wait(pending, return_when=FIRST_COMPLETED)
+                        # Each answer is stored as soon as it arrives, so with
+                        # several requests in flight the file's order is the
+                        # order of arrival.
+                        for future in finished:
+                            record = future.result()
+                            file.write(json.dumps(record, ensure_ascii=False) + "\n")
+                            file.flush()
+                            stored += 1
+                            if progress:
+                                progress(stored, total, record)
+                        for index in itertools.islice(todo, len(finished)):
+                            pending.add(pool.submit(ask, seed, repeat, index))
+        except KeyboardInterrupt:
+            stopped.set()
+            for future in pending:
+                future.cancel()
+            # The answers in flight are kept as they arrive.
+            for future in pending:
+                if not future.cancelled():
+                    try:
+                        record = future.result()
+                    except BaseException:  # noqa: BLE001 - the run is stopping anyway
+                        continue
                     file.write(json.dumps(record, ensure_ascii=False) + "\n")
-                    file.flush()
                     stored += 1
-                    if progress:
-                        progress(stored, total, record)
+            raise Stopped(directory, stored) from None
 
     # What the run amounted to, for a reader who does not want every answer.
     from hermeval import metrics
