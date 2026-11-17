@@ -326,14 +326,14 @@ lm-evaluation-harness task file as the task:
 
 ```toml
 [local]
-task_path = "arc_easy.yaml"    # from lm_eval/tasks/; the dataset is still local
+task_path = "mmlu_elementary_mathematics.yaml"  # from lm_eval/tasks/mmlu/; the dataset is still local
 
 [prompt]
 render = "plain"               # the prompt as text, without a chat template
 
 [task]
 source = "lm-evaluation-harness"
-name = "arc_easy"
+name = "mmlu_elementary_mathematics"
 sha256 = ""                    # from `hermeval check`
 ```
 

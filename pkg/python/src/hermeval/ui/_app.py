@@ -382,8 +382,13 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
         ),
         tags.h6("Or a task file of lm-evaluation-harness", class_="mt-3"),
         tags.div(
-            text("local", "task_path", "Task file (YAML)", "arc_easy.yaml"),
-            text("task", "name", "Task name", "arc_easy"),
+            text(
+                "local",
+                "task_path",
+                "Task file (YAML)",
+                "mmlu_elementary_mathematics.yaml",
+            ),
+            text("task", "name", "Task name", "mmlu_elementary_mathematics"),
             text("task", "version", "Task version", "1.0"),
             number(
                 "task", "num_fewshot", "Examples before each question", min=0, max=0

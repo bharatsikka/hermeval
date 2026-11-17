@@ -1,23 +1,25 @@
 # Written by make-specs.py; change that file, not this one.
+# bf16, since fp32 7B does not fit 24 GB.
 
 [run]
-name = "l3-vllm-bf16"
+name = "m4-reference-bf16"
 
 [local]
-endpoint = "http://127.0.0.1:8000/v1"
+endpoint = "http://127.0.0.1:8100/v1"
 dataset_path = "../../data/gsm8k-test.jsonl"
-model_path = "../../models/Llama-3.1-8B-Instruct"
+model_path = "../../models/Mistral-7B-Instruct-v0.3"
 
 [engine]
-name = "vllm"
-version = "0.33.0"
-flags = "VLLM_USE_FLASHINFER_SAMPLER=0 --max-model-len 4096 --seed 0 --dtype bfloat16 --no-enable-prefix-caching"
+name = "transformers"
+version = "hermeval-reference-0.4.0"
+flags = "hermeval reference-server --dtype bfloat16"
 
 [model]
-name = "Llama-3.1-8B-Instruct"
-served_name = "llama-3.1-8b-instruct"
+name = "Mistral-7B-Instruct-v0.3"
+served_name = "mistral-7b-instruct-v0.3"
 format = "safetensors"
 quantisation = "bf16"
+revision = "c170c708c41dac9275d15a8fff4eca08d52bab71"
 sha256 = ""   # fill in: the model directory's hash, from `check`
 
 [dataset]
@@ -47,7 +49,7 @@ top_logprobs = 5
 method = "last_number"
 
 [determinism]
-repeats = 3
+repeats = 1
 
 [batching]
 concurrency = 1
