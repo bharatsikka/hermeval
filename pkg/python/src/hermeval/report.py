@@ -491,7 +491,7 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
             "",
             f"Across all {whole['runs']} runs (first pass of each, as reference 2 "
             "measures; *in any run* grows with the number of runs, *per pair* "
-            "does not):",
+            "does not; *variance between runs* uses every pass):",
             "",
         ]
         lines += _table(
@@ -500,6 +500,7 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
                 "Score range",
                 "Verdicts differ in any run",
                 "Verdicts differ, per pair",
+                "Variance between runs",
                 "Answers parted",
                 "Parted at token",
                 "Top-1 probability spread",
@@ -511,6 +512,7 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
                     _points(whole["score_range"]),
                     _points(whole["verdicts_differ"], "%"),
                     _points(whole.get("verdicts_differ_pairwise"), "%"),
+                    _points(whole.get("share_between_runs"), "%"),
                     _points(whole["answers_parted"], "%"),
                     _number(whole["parted_at_token"]),
                     _number(whole["top1_probability_spread"], 5),
