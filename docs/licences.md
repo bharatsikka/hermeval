@@ -107,6 +107,12 @@ network endpoint. The ones it is tested with:
 | vLLM | 0.33.0 | Apache-2.0 | by uv, from `engines/vllm/uv.lock` |
 | SGLang | 0.5.23 | Apache-2.0 | by uv, from `engines/sglang/uv.lock` |
 
+hermeval's own reference engine (`hermeval reference-server`) uses PyTorch
+(BSD-3-Clause) and Hugging Face transformers (Apache-2.0), which hermeval
+does not install: `pip install "hermeval[reference]"` adds them. On a GPU,
+PyTorch's wheels bring NVIDIA's CUDA libraries, under NVIDIA's licence, as
+below.
+
 vLLM and SGLang depend on PyTorch (BSD-3-Clause), Triton (MIT), FlashInfer
 (Apache-2.0) and other permissively licensed packages. **They also download
 NVIDIA's CUDA libraries** (the `nvidia-*` packages in the lock files, such

@@ -83,6 +83,12 @@ These changes alter report columns and JSON fields, so the next release is
   that differs between runs rather than within each run's repeats.
 - vLLM runs record the prefix cache's counters at the end as well as at
   the start (`prefix_cache_at_end` in `summary.json`).
+- A reference engine: `hermeval reference-server MODEL` serves a model
+  directory with Hugging Face transformers, one request at a time,
+  greedily, in fp32 by default, on vLLM's routes, and says its precision
+  and device at `/reference/info`, which the checklist verifies. Specs use
+  `engine.name = "transformers"`; `pip install "hermeval[reference]"` adds
+  PyTorch and transformers. Tested against a fake model so far.
 
 ### Changed
 

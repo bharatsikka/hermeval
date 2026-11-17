@@ -31,6 +31,9 @@ Documentation = "https://github.com/bharatsikka/hermeval/tree/main/docs"
 [project.optional-dependencies]
 # The browser UI (`hermeval ui`): Shiny for Python, MIT licence.
 ui = ["shiny>=1.5"]
+# The reference engine (`hermeval reference-server`): PyTorch (BSD-3-Clause)
+# and transformers (Apache-2.0).
+reference = ["torch", "transformers"]
 
 [project.scripts]
 hermeval = "hermeval.cli:main"

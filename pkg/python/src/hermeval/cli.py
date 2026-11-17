@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Bharat Sikka
 # SPDX-License-Identifier: Apache-2.0
 
-"""Command line: `hermeval guide|run|check|ui|report|parity|hash|weights`."""
+"""Command line: `hermeval guide|run|check|ui|report|parity|reference-server|hash|weights`."""
 
 import argparse
 import http.client
@@ -158,6 +158,25 @@ def _main(arguments: list[str] | None = None) -> None:
         "within this many points (two one-sided tests at the 5%% level)",
     )
 
+    reference = commands.add_parser(
+        "reference-server",
+        help="serve a model with Hugging Face transformers, as a reference engine",
+        description="Serve a model directory with transformers, one request at a "
+        "time, greedy, by default in fp32: the reference engine the published "
+        "studies compare other engines with. Specs use engine.name = "
+        '"transformers". Needs pip install "hermeval[reference]".',
+    )
+    reference.add_argument("model", help="the model directory (safetensors)")
+    reference.add_argument("--port", type=int, default=8100)
+    reference.add_argument("--host", default="127.0.0.1")
+    reference.add_argument(
+        "--dtype", choices=["float32", "bfloat16", "float16"], default="float32"
+    )
+    reference.add_argument("--device", help="cuda or cpu (default: cuda if present)")
+    reference.add_argument(
+        "--served-name", help="the model's name in requests (default: the folder's)"
+    )
+
     parity = commands.add_parser(
         "parity",
         help="compare a run with lm-evaluation-harness, question by question",
@@ -260,6 +279,17 @@ def _main(arguments: list[str] | None = None) -> None:
                     # by hermeval 0.1.2 or earlier still verify.
                     legacy = hashes["weights_sha256_legacy"]
                     print(f"legacy          {legacy}  (with the split.* keys)")
+    elif options.command == "reference-server":
+        from hermeval import reference
+
+        reference.serve(
+            options.model,
+            options.served_name or Path(options.model).resolve().name.lower(),
+            options.host,
+            options.port,
+            options.dtype,
+            options.device,
+        )
     elif options.command == "parity":
         from hermeval import parity
 
