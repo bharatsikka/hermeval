@@ -189,8 +189,8 @@ status box says the same; every manifest records `level`.
 |---|---|
 | **declared** | the spec is complete and nothing in the checklist blocks the run |
 | **verified** | also: the dataset, the weights the engine reports it loaded, and the prompt as rendered (`prompt.text_sha256` or `prompt.tokens_sha256`) are pinned by hash and match |
-| **hermetic** | also: the hardware is pinned (`[hardware]`) and matches; the engine's build is identified (it runs from the Nix store, or from the environment installed from hermeval's lock file); hermeval's own environment is pinned (its Nix shell); nothing in the settings makes answers unrepeatable; a deterministic mode needed for batching is seen running, not only declared in `engine.flags`; and, once the run is finished, its repeats gave identical answers |
-| **reproduced** | awarded by `hermeval report`: two hermetic runs of the same spec, from two installations of hermeval (in practice two machines; see `machine` in [manifest.json](#manifestjson)), gave byte-identical answers in every pass |
+| **hermetic** | also: the hardware is pinned (`[hardware]`) and matches; the engine's build is identified (it runs from the Nix store, or from the environment installed from hermeval's lock file); hermeval's own environment is pinned (its Nix shell); nothing in the settings makes answers unrepeatable; a deterministic mode needed for batching is seen running, not only declared in `engine.flags`; each seed is asked at least twice (`determinism.repeats = 2` or more), and, once the run is finished, its repeats gave identical answers |
+| **reproduced** | awarded by `hermeval report`: two hermetic runs of the same spec, from two installations of hermeval (their random ids differ; see `machine` in [manifest.json](#manifestjson)), gave byte-identical answers in every pass. Two installations can share a machine (another cache folder, another user, a container made again), so the report says *on another machine* only when the manifests record different hardware (GPU model or driver, processor model, memory) and *on another installation (same hardware type)* otherwise, with both runs' hardware beside it. None of those fields identifies a machine |
 
 A finished run's level is in `summary.json` (`level`, and `level_reason`
 when it is lower than its checklist's: no seed was repeated, or the
@@ -254,7 +254,7 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 |---|---|---|
 | `manifest.json` | what was declared and what was observed about the environment | when the run starts |
 | `responses.jsonl` | one line per answer, with the engine's full reply | as each answer arrives |
-| `summary.json` | the run's scores, lengths and timing (`seconds_total` is the sum of the answers' latencies, `wall_seconds` the time the run took), its level, and for vLLM the prefix cache's counters at the end (`prefix_cache_at_end`; the manifest has them at the start) | when the run completes |
+| `summary.json` | the run's scores, lengths and timing (`seconds_total` is the sum of the answers' latencies, `wall_seconds` the time some request was in flight, which leaves out a pause between a stop and a continuation), its level, and for vLLM the prefix cache's counters at the end (`prefix_cache_at_end`; the manifest has them at the start) | when the run completes |
 
 ## manifest.json
 
@@ -381,7 +381,8 @@ The weights check hashes the file or directory the engine names (llama.cpp's
 
 Then what the engine says about the model it serves is compared with the
 file: llama.cpp's `/v1/models` gives the number of parameters, the
-vocabulary, the width and the trained context, and Ollama's `/api/show`
+vocabulary, the width, the trained context and the weights' size in bytes
+(which tells two quantisations of one model apart), and Ollama's `/api/show`
 gives the parameters, width and context; hermeval reads the same from the
 GGUF file. Any difference stops the run: the file hashed is not the model
 the engine serves. vLLM and SGLang report nothing comparable, so for them
@@ -578,7 +579,7 @@ the reasoning follows Miller (2024), "Adding Error Bars to Evals"
 | Mean graded score | `token_f1`, `rouge_l`, `bleu`: the mean of each answer's value from 0 to 1 (the score is the share at or above `threshold`) |
 | Score by probability per character | `choice_logprob`: the share right when each choice's log-probability is divided by its length in characters (the harness's acc_norm; the score is its acc) |
 | Seconds per answer, 95th percentile, Tokens per second, per answer | timing as seen from hermeval: the latency of each answer, and answer tokens per second of each answer's own time (with several requests in flight, not the engine's throughput: see Throughput) |
-| Throughput (tokens/s) | answer tokens per second of wall-clock time over each pass (from the start of its first request to its last answer), averaged over passes: it counts answers produced in parallel, which seconds per answer does not. Needs each answer's arrival time (`finished_at`, recorded from 0.4.0); a pass that was stopped and continued counts the pause |
+| Throughput (tokens/s) | answer tokens per second of wall-clock time over each pass (from the start of its first request to its last answer), averaged over passes: it counts answers produced in parallel, which seconds per answer does not. Needs each answer's arrival time (`finished_at`, recorded from 0.4.0). Only the time some request was in flight counts, so a pass that was stopped and continued does not count the pause |
 | First token, 95th percentile | streamed runs: seconds until the first token arrived ("TTFT" in [1]); `--format json` also gives the median and the 99th percentile |
 | Between tokens | streamed runs: average time between tokens ("ITL" in [1]) |
 | After the first token | streamed runs: tokens per second once the first has arrived |

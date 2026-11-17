@@ -256,6 +256,7 @@ def test_report_awards_reproduced_to_identical_answers_on_another_machine(
     assert two["hardware_differs"] is True
     text = report.table([first, second])
     assert "is reproduced: the same spec on another machine" in text
+    assert "driver 595.112.07" in text
     assert "Different hardware from the baseline" in text
 
     # The same machine twice is not a reproduction.
@@ -301,7 +302,7 @@ def test_a_run_records_its_level_and_the_machine(engine, write_spec, tmp_path):
     assert summary["level"] == "declared"
 
 
-@pytest.mark.parametrize("name", ["hardware", "engine build", "environment"])
+@pytest.mark.parametrize("name", ["hardware", "engine build", "environment", "repeats"])
 def test_each_hermetic_need_is_named_when_missing(name):
     checks = [
         preflight.Check(n, "ok", "")
@@ -312,6 +313,7 @@ def test_each_hermetic_need_is_named_when_missing(name):
             "hardware",
             "engine build",
             "environment",
+            "repeats",
         )
         if n != name
     ]
@@ -343,3 +345,50 @@ def test_no_installation_id_is_pointed_out(engine, write_spec, tmp_path, monkeyp
     monkeypatch.setattr(machine, "fingerprint", lambda: None)
     (found,) = by_name(preflight.preflight(write_spec()))["installation id"]
     assert found.status == "warning" and "reproduced" in found.message
+
+
+def test_two_installations_on_one_machine_are_not_another_machine(
+    engine, write_spec, tmp_path
+):
+    engine.answer = lambda question, count: "5"
+    spec = write_spec(repeats=2)
+    first = run(spec, tmp_path / "one")
+    second = run(spec, tmp_path / "two")
+    # Another installation id, the same hardware: another cache folder.
+    _as_hermetic(first, "aaaa")
+    _as_hermetic(second, "bbbb")
+    one, two = report.analyse([first, second])["runs"]
+    assert one["level"] == two["level"] == "reproduced"
+    assert one["reproduced_on"] == "another installation (same hardware type)"
+    text = report.table([first, second])
+    assert "on another installation (same hardware type)" in text
+    assert "on another machine" not in text
+
+
+def test_the_executable_is_a_full_path_on_macos(monkeypatch):
+    """`ps -o comm=` gives only the name a program was started by; lsof's
+    text file is its full path."""
+    calls = []
+
+    def fake(*arguments):
+        calls.append(arguments)
+        if arguments[0] == "lsof":
+            return "p123\nftxt\nn/nix/store/abc-llama-cpp-9190/bin/llama-server\nn/usr/lib/dyld"
+        return "llama-server"
+
+    monkeypatch.setattr(machine, "_run", fake)
+    monkeypatch.setattr(
+        machine.os, "readlink", lambda path: (_ for _ in ()).throw(OSError())
+    )
+    assert machine.executable(123) == "/nix/store/abc-llama-cpp-9190/bin/llama-server"
+    assert calls[0][:5] == ("lsof", "-a", "-p", "123", "-d")
+
+
+def test_ps_is_the_last_resort(monkeypatch):
+    monkeypatch.setattr(
+        machine, "_run", lambda *a: None if a[0] == "lsof" else "llama-server"
+    )
+    monkeypatch.setattr(
+        machine.os, "readlink", lambda path: (_ for _ in ()).throw(OSError())
+    )
+    assert machine.executable(1) == "llama-server"

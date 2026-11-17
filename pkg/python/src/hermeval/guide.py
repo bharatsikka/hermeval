@@ -59,9 +59,12 @@ SECTIONS: list[tuple[str, list[str]]] = [
             "hermeval's environment is pinned, nothing in the settings makes "
             "answers unrepeatable, a deterministic mode needed for batching is "
             "seen running (not only declared in engine.flags), and the run's "
-            "repeats gave identical answers. Reproduced: hermeval report "
-            "finds the same spec, run hermetically on another machine, with "
-            "byte-identical answers.",
+            "repeats gave identical answers (so it needs 2 repeats or more). "
+            "Reproduced: hermeval report finds the same spec, run hermetically "
+            "by another installation of hermeval, with byte-identical answers; "
+            "it says on another machine when the recorded hardware differs "
+            "(GPU, driver, processor, memory), and on another installation of "
+            "the same hardware type otherwise.",
             "Some inputs can only be declared: an engine that does not report "
             "a setting is taken at its spec's word, and the checklist says "
             '"declared, not verified".',
@@ -125,8 +128,9 @@ HERMETIC_SHORT = (
     "Levels: declared (the spec is complete), verified (dataset, weights and "
     "prompt pinned and matching what the engine reports), hermetic (also the "
     "hardware, the engine's build and hermeval's environment pinned, settings "
-    "for repeatable answers, and the repeats identical), reproduced (the same "
-    "answers on another machine, found by hermeval report). None of them says "
+    "for repeatable answers, and at least 2 repeats identical), reproduced (the "
+    "same answers from another installation, found by hermeval report, which "
+    "says whether its hardware differs). None of them says "
     "the score is right."
 )
 

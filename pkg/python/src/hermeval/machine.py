@@ -90,12 +90,20 @@ def listening_pid(endpoint: str) -> int | None:
 
 
 def executable(pid: int) -> str | None:
-    """The process's executable: /proc on Linux, `ps` elsewhere."""
+    """The process's executable, as a full path: /proc on Linux; elsewhere
+    (macOS) the process's text file from `lsof`, since `ps` gives only the
+    name a program was started by when it was found on PATH; `ps` last."""
     link = Path(f"/proc/{pid}/exe")
     try:
         return os.readlink(link)
     except OSError:
         pass
+    output = _run("lsof", "-a", "-p", str(pid), "-d", "txt", "-Fn")
+    for line in (output or "").splitlines():
+        # The first text file lsof lists is the program itself; libraries
+        # come after it.
+        if line.startswith("n/"):
+            return line[1:]
     output = _run("ps", "-p", str(pid), "-o", "comm=")
     return output or None
 

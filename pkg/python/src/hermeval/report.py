@@ -25,12 +25,17 @@ def _answers(run: dict) -> dict[tuple, str]:
 
 
 def _reproduced(runs: list[dict], measured: list[dict]) -> None:
-    """Award *reproduced* to hermetic runs of the same spec, made on
-    different machines, that gave byte-identical answers in every pass.
-    Also note, for each run, the runs whose hardware differs from the
-    baseline's."""
+    """Award *reproduced* to hermetic runs of the same spec, made by two
+    installations of hermeval (their random ids differ), that gave
+    byte-identical answers in every pass. Two installations can be on one
+    machine (another cache folder, another user), so what the manifests show
+    decides the words: "on another machine" when the recorded hardware
+    differs (GPU model, driver, processor, memory), otherwise "on another
+    installation (same hardware type)". Also note, for each run, whether its
+    hardware differs from the baseline's."""
     for one in measured:
         one["reproduced_with"] = []
+        one["reproduced_on"] = None
     for i, first in enumerate(runs):
         for j in range(i + 1, len(runs)):
             second = runs[j]
@@ -44,24 +49,47 @@ def _reproduced(runs: list[dict], measured: list[dict]) -> None:
                 and a["machine"] != b["machine"]
                 and _answers(first) == _answers(second)
             ):
+                where = (
+                    "another machine"
+                    if _hardware(a) != _hardware(b)
+                    else "another installation (same hardware type)"
+                )
                 for one, other in ((i, j), (j, i)):
                     measured[one]["level"] = "reproduced"
                     measured[one]["hermetic"] = True
                     measured[one]["reproduced_with"].append(measured[other]["name"])
+                    # Another machine wins over another installation when a
+                    # run is reproduced by several.
+                    if measured[one]["reproduced_on"] != "another machine":
+                        measured[one]["reproduced_on"] = where
     base = runs[0]["manifest"]
     for run, one in zip(runs, measured, strict=True):
+        one["hardware"] = _describe_hardware(run["manifest"])
         one["hardware_differs"] = run is not runs[0] and (
             _hardware(run["manifest"]) != _hardware(base)
         )
 
 
+def _describe_hardware(manifest: dict) -> str:
+    gpus, cpu, memory = _hardware(manifest)
+    parts = [", ".join(g.replace(",", " driver ") for g in gpus) or "no NVIDIA GPU"]
+    if cpu:
+        parts.append(cpu)
+    if memory:
+        parts.append(f"{round(memory / 1024)} GiB")
+    return "; ".join(parts)
+
+
 def _hardware(manifest: dict) -> tuple:
-    """GPUs (name and driver) and processor, as the manifest recorded them."""
+    """The hardware as the manifest recorded it: GPUs (model and driver),
+    processor model and memory. None of these identifies a machine; two
+    machines of one type look the same."""
     gpus = tuple(
         ",".join(part.strip() for part in line.split(",")[:2])
         for line in manifest.get("gpus") or []
     )
-    return gpus, (manifest.get("host") or {}).get("cpu")
+    host = manifest.get("host") or {}
+    return gpus, host.get("cpu"), host.get("memory_mib")
 
 
 def analyse(
@@ -217,10 +245,17 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
     )
     for r in runs:
         if r.get("reproduced_with"):
+            others = {o["name"]: o for o in runs}
             lines += [
                 "",
-                f"{r['name']} is reproduced: the same spec on another machine "
-                f"({', '.join(r['reproduced_with'])}) gave byte-identical answers.",
+                f"{r['name']} is reproduced: the same spec on {r['reproduced_on']} "
+                f"({', '.join(r['reproduced_with'])}) gave byte-identical answers. "
+                f"Hardware: {r['hardware']}; "
+                + "; ".join(
+                    f"{name}: {others[name]['hardware']}"
+                    for name in r["reproduced_with"]
+                )
+                + ".",
             ]
         elif r.get("level_reason"):
             lines += ["", f"{r['name']} is {r['level']}: {r['level_reason']}."]

@@ -64,7 +64,7 @@ LEVELS = ("declared", "verified", "hermetic", "reproduced")
 # What each level needs beyond the one below it: checklist items that must
 # be ok (present, and with no warning under the same name).
 VERIFIED_NEEDS = ("dataset", "weights", "prompt")
-HERMETIC_NEEDS = ("hardware", "engine build", "environment")
+HERMETIC_NEEDS = ("hardware", "engine build", "environment", "repeats")
 # Items that must have no warning for *hermetic*.
 HERMETIC_CLEAN = (
     "repeatability",
@@ -229,6 +229,7 @@ def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
         _kernels(spec, add, configuration, process)
         _engine_build(spec, spec_path, add, process)
     _hardware(spec, add)
+    _repeats(spec, add)
     if machine.fingerprint() is None:
         add(
             "installation id",
@@ -1218,7 +1219,11 @@ def _repeatability(spec, add, configuration=None, task=None, process=None) -> No
                     "engine.flags.",
                 )
             )
-    if name in ("llama.cpp", "ollama", "hosted") and concurrency > 1:
+    slots = ((configuration or {}).get("reported") or {}).get("total_slots")
+    # llama.cpp with one slot (-np 1) answers one request at a time and
+    # queues the others: nothing is batched.
+    queued = name == "llama.cpp" and slots == 1
+    if name in ("llama.cpp", "ollama", "hosted") and concurrency > 1 and not queued:
         # llama.cpp and Ollama batch requests from several slots together,
         # with no mode that makes the result independent of the batch (GPU
         # run 04: 8 in flight changed 5% of answers between repeats); a
@@ -1408,9 +1413,11 @@ def _engine_build(spec, spec_path, add, process) -> None:
         WARNING,
         f"the engine runs {executable}, which is not from the Nix store or "
         "hermeval's lock file, so its build is not pinned",
-        "Run the engine from `nix develop github:bharatsikka/hermeval#gpu` "
-        "(llama.cpp, Ollama) or from engines/<engine> after `uv sync --locked` "
-        "(vLLM, SGLang).",
+        (
+            "Run llama.cpp or Ollama from `nix develop github:bharatsikka/hermeval` "
+            "(on a Linux machine with an NVIDIA GPU, `#gpu`), or vLLM and SGLang "
+            "from engines/<engine> after `uv sync --locked`."
+        ),
     )
 
 
@@ -1495,6 +1502,28 @@ def _hardware(spec, add) -> None:
         )
 
 
+def _repeats(spec, add) -> None:
+    """The hermetic level needs the answers seen to repeat, so each seed must
+    be asked at least twice."""
+    repeats = spec.get("determinism", {}).get("repeats", 1)
+    if repeats >= 2:
+        add(
+            "repeats",
+            OK,
+            f"each seed is asked {repeats} times, so the run shows whether "
+            "the answers repeat",
+        )
+    else:
+        add(
+            "repeats",
+            WARNING,
+            "each seed is asked once, so the run cannot show that its answers "
+            "repeat; the hermetic level needs 2 repeats or more",
+            "Add to [determinism]: repeats = 2",
+            [("determinism", "repeats", 2)],
+        )
+
+
 def _hosted(spec, add) -> None:
     """What a hosted service or router needs declared, following the
     reporting the published studies ask for: the provider, the exact model,
@@ -1559,13 +1588,14 @@ def _token_detail(spec, add, task=None) -> None:
                 "questions with logprobs = true for the token-level comparisons.",
             )
     else:
+        # Information, not something to fix: token probabilities are slow on
+        # some engines, and the Quick start leaves them off.
         add(
             "token detail",
-            WARNING,
-            "answers are stored as text only, so runs cannot be compared token "
-            "by token",
-            "Add to [settings]: logprobs = true and top_logprobs = 5",
-            [("settings", "logprobs", True), ("settings", "top_logprobs", 5)],
+            OK,
+            "answers are stored as text: runs are compared answer by answer; "
+            "for token-level comparison, add logprobs = true and top_logprobs = 5 "
+            "(slow on llama.cpp and Ollama; a few questions are enough)",
         )
 
 
@@ -1616,7 +1646,7 @@ def summary_line(checks: list[Check]) -> str:
         missing = missing_for(checks, following)
         note += f" (for {following}: {', '.join(missing)})"
     elif reached == "hermetic":
-        note += " (if the repeats give identical answers)"
+        note += " (if its repeats give identical answers)"
     declared = sorted(
         {c.name for c in checks if c.status == OK and c.basis == "declared"}
     )

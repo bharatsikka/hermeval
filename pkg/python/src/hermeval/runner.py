@@ -495,7 +495,7 @@ def _same_build(path: Path, now: dict[str, Any], anyway: bool) -> None:
             f"{path.parent} was started on another setup: "
             + "; ".join(differences)
             + ". To add answers to it anyway, use --resume-anyway (in the UI: "
-            "Continue a run another hermeval build started), or another results "
+            "Continue a run started on another setup), or another results "
             "folder"
         )
     if not anyway:
@@ -511,7 +511,7 @@ def _same_build(path: Path, now: dict[str, Any], anyway: bool) -> None:
         raise ValueError(
             f"{path.parent} was started by {what} {old or 'unknown'}, this is "
             f"{new or 'unknown'}; to add answers to it anyway, use --resume-anyway "
-            "(in the UI: Continue a run another hermeval build started), or "
+            "(in the UI: Continue a run started on another setup), or "
             "another results folder"
         )
     from datetime import UTC, datetime

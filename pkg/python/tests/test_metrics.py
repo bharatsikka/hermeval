@@ -185,8 +185,11 @@ def test_hidden_defaults_are_pointed_out(engine, write_spec):
 
 
 def test_token_detail_is_offered(engine, write_spec):
+    # Information only: the Quick start leaves token probabilities off.
     checks = by_name(preflight.preflight(write_spec("a")))
-    assert ("settings", "logprobs", True) in checks["token detail"].apply
+    assert checks["token detail"].status == "ok"
+    assert not checks["token detail"].apply
+    assert "logprobs = true" in checks["token detail"].message
     checks = by_name(preflight.preflight(write_spec("b", settings=LOGPROBS)))
     assert checks["token detail"].status == "ok"
 
