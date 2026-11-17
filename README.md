@@ -462,7 +462,7 @@ direct pushes once per checkout: `git config core.hooksPath .githooks`.
 | `tools/install-nix.sh` | installs Nix on a container machine (rented GPUs) |
 | `flake.nix` | packages, shells, overlay and checks |
 
-Status: early (0.3.0). Tested live on llama.cpp and Ollama (CPU and GPU) and
+Status: early (0.3.1). Tested live on llama.cpp and Ollama (CPU and GPU) and
 on vLLM and SGLang (an NVIDIA RTX 4090; see the
 [GPU results](experiments/feasibility/GPU-RESULTS.md)), including multiple
 choice by probability on vLLM and SGLang
@@ -479,7 +479,7 @@ repository" button reads [CITATION.cff](CITATION.cff); in BibTeX:
   author  = {Sikka, Bharat},
   title   = {hermeval: hermetic {LLM} evaluation},
   year    = {2026},
-  version = {0.3.0},
+  version = {0.3.1},
   url     = {https://github.com/bharatsikka/hermeval},
   license = {Apache-2.0}
 }
