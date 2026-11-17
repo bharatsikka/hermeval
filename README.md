@@ -223,6 +223,7 @@ is right ([more](docs/outputs.md#hermetic)).
 | `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv` |
 | `hermeval ui [SPEC]` | edits, checks and runs a spec (default `run.toml`), and compares runs, in the browser | `--port` (default 8765), `--no-browser` |
 | `hermeval weights PATH` | prints a model file's hash, and for GGUF its order-independent weights hash; for a model directory (vLLM, SGLang), the directory's hash | |
+| `hermeval parity RUN SAMPLES` | compares a run with lm-evaluation-harness's `--log_samples` output for the same task, question by question ([how](docs/parity.md)) | `--metric`, `--json` |
 | `hermeval hash SPEC` | prints the spec's hash and what it leaves unpinned | |
 | `hermeval --version` | prints the version | |
 
@@ -437,7 +438,7 @@ to compare with. *Not covered* means neither.
 | Attention kernels, CUDA graphs | verified where reported, else not covered | SGLang's `/server_info`; `VLLM_ATTENTION_BACKEND` in vLLM's process environment |
 | Hardware: GPU, driver, processor | verified with `[hardware]`, else recorded | `[hardware]` against `nvidia-smi` and the processor's name; a different machine stops the run |
 | Memory, the model's storage | recorded | they change timing (an Ollama reload took 17.2 s on one machine and 3.0 s on another), not answers |
-| Order of the questions, questions in flight | declared | file order and `batching.concurrency` |
+| Order of the questions, questions in flight | declared and recorded | `determinism.order` (file order, or shuffled with a seed) and `batching.concurrency`; the manifest records the order's hash |
 | hermeval and its environment | recorded | version, commit, Nix environment, repository state |
 
 ### How hermeval maps to the recommendations
@@ -500,7 +501,9 @@ ROUGE-L or BLEU, and multiple choice by letter or by answer probability
 task, for the common subset of its features (multiple choice by
 probability; generate-until with exact match and regex filters), and
 refuses the rest with the reason: tasks that run the harness's Python,
-few-shot prompts, and other metrics. For the full catalogue, the harness
+few-shot prompts, and other metrics. Few-shot examples from a pinned file
+work for tasks defined in `[scoring]`, and `hermeval parity` compares a
+run with the harness's own, question by question. For the full catalogue, the harness
 itself remains the tool; hermeval brings its checks to the tasks you care
 most about. It does not run generated code, use a model as judge, or run
 agentic tasks. The studies it builds on [1, 2, 3] describe their own
@@ -513,6 +516,7 @@ experiments rather than a general tool.
 | [hermeval, explained simply](docs/explained.md) | an introduction for LLM users without technical background |
 | [The UI guide](docs/ui.md) | the browser UI, screen by screen |
 | [The spec and what a run records](docs/outputs.md) | every spec key, output field and report measure, with its source |
+| [Parity with lm-evaluation-harness](docs/parity.md) | running the same task through both tools and comparing them question by question |
 | [Licences](docs/licences.md) | the licences of all dependencies, tools, data and models |
 | [Changelog](CHANGELOG.md) and [releasing](docs/releasing.md) | what changed in each version, and how a release is made |
 | [Contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md) | how to report a problem or propose a change |

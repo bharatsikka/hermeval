@@ -32,6 +32,7 @@ relative to the spec file.
 | `model_path` | text | optional: the model file or directory, so hermeval can hash it and read its chat template |
 | `api_key_env` | text | hosted services: the name of the environment variable holding the key |
 | `task_path` | text | with `[task]`: the lm-evaluation-harness task file (YAML); see [Tasks](#tasks) |
+| `fewshot_path` | text | with `prompt.fewshot`: the file of worked examples (JSON Lines, like the dataset); see [Few-shot examples](#few-shot-examples) |
 
 **`[engine]`** (required)
 
@@ -72,6 +73,8 @@ relative to the spec file.
 | `chat_template_path`, `chat_template_sha256` | text | with `render = "hermeval"`: a template file to use instead of the model's own, and the template's hash |
 | `tokens_sha256` | text | pins the rendered prompts as tokens, where the engine reports them (llama.cpp, vLLM) |
 | `text_sha256` | text | pins the finished prompt text, with `render = "hermeval"` |
+| `fewshot` | whole number, 0 or more | how many worked examples come before each question: the first N of `local.fewshot_path` |
+| `fewshot_sha256` | text | pins the examples file; a different file stops the run |
 
 **`[settings]`** (required): sent with every request, except
 `context_length`.
@@ -126,6 +129,8 @@ task instead of `[scoring]`; see [Tasks](#tasks). Needs `local.task_path`.
 | `seeds` | list of whole numbers | run the dataset once per seed |
 | `cold_start` | true/false | Ollama: unload the model before every request |
 | `required` | true/false | `true`: a setting that makes answers unrepeatable stops the run instead of being a warning |
+| `order` | `file` or `shuffled` | the order the questions are asked in: the file's (the default), or shuffled with `order_seed`; every pass uses the same order. What an engine reuses between requests depends on what came before, so the order is an input |
+| `order_seed` | whole number | the seed of a shuffled order (0 by default) |
 
 **`[batching]`** (optional)
 
@@ -248,7 +253,7 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 |---|---|---|
 | `manifest.json` | what was declared and what was observed about the environment | when the run starts |
 | `responses.jsonl` | one line per answer, with the engine's full reply | as each answer arrives |
-| `summary.json` | the run's scores, lengths and timing | when the run completes |
+| `summary.json` | the run's scores, lengths and timing, its level, and for vLLM the prefix cache's counters at the end (`prefix_cache_at_end`; the manifest has them at the start) | when the run completes |
 
 ## manifest.json
 
@@ -568,6 +573,17 @@ answers are not identical in every run and where they first part
 varies before that ("Avg_Std@top1_prob"), and how much each answer's length
 varies ("Avg_Std@Output_Length").
 
+*Variance between runs* splits the verdicts' variation into the part that
+differs between the runs and the part each run shows on its own, over
+every pass: for each question, the variance across runs of each run's
+share right on it (between), and the mean of each run's variance across
+its own passes (within), each averaged over the questions. The column is
+the share between. A setup that is not repeatable shows variation within,
+so comparing it with another shows less between than its raw differences
+suggest. It is a one-way decomposition of the runs given, like reference
+3's comparison of engines with their own variation, not a fit of several
+crossed factors (engine, precision, batching) at once.
+
 ## Tasks
 
 A task says what each item asks, what its choices are, what its reference
@@ -724,7 +740,8 @@ Refused, with the reason:
 - anything that runs the harness's Python (`!function`: `process_docs`,
   custom `process_results`, utility functions), and `unsafe_code`;
 - few-shot examples: a file that asks for them runs only with
-  `task.num_fewshot = 0` (zero-shot);
+  `task.num_fewshot = 0` (zero-shot); `prompt.fewshot` is for tasks
+  defined in `[scoring]` (see [Few-shot examples](#few-shot-examples));
 - other output types (`loglikelihood`, `loglikelihood_rolling`), other
   metrics (`f1`, `mcc`, `bleu`, `brier_score`, ...), other filters, and
   any key hermeval does not know.
@@ -734,6 +751,37 @@ evaluates.
 
 A dash means the number could not be computed: usually because token
 probabilities were not recorded, or the run has a single pass.
+
+### Few-shot examples
+
+Worked examples can come before each question, as many benchmarks are
+reported (GSM8K with eight, for example):
+
+```toml
+[local]
+fewshot_path = "gsm8k-train.jsonl"   # the examples, like the dataset
+
+[prompt]
+fewshot = 8                          # the first eight examples
+fewshot_sha256 = "..."               # `hermeval check` offers it
+```
+
+The examples are the first `fewshot` items of the file, the same ones in
+the same order before every question, each written with the prompt's
+`template` and followed by its whole reference answer (for GSM8K, the
+worked solution ending in `#### 72`). With a chat template (`render =
+"engine"` or `"hermeval"`) each example is a user message and an
+assistant message before the question; with `render = "plain"` they are
+written out in turn, each followed by its answer after a space, separated
+by blank lines. The checklist pins the file like the dataset (the
+*verified* level needs it pinned when it is used) and warns when an
+example is also among the questions asked.
+
+This is for tasks where the model writes its answer, defined in
+`[scoring]`; multiple choice and lm-evaluation-harness task files run
+zero-shot. lm-evaluation-harness's own few-shot prompts sample examples
+and format them per task, so for parity with it, write the same examples
+in the same format (see [parity](parity.md)).
 
 ## Hosted services and routers
 

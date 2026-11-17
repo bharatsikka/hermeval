@@ -618,6 +618,45 @@ def pass_at_k(passes: list[list[bool]]) -> dict[str, float]:
     return found
 
 
+def variance_components(runs: list[dict]) -> dict[str, Any] | None:
+    """How the verdicts' variation splits between runs and within them.
+
+    For each question, its verdicts (1 right, 0 wrong) over every pass of
+    every run: the variance *within* runs is the mean, over runs, of the
+    variance of that question's verdicts across one run's passes; the
+    variance *between* runs is the variance, across runs, of each run's
+    share right on that question. Both are averaged over the questions. The
+    share between runs is the part of the variation that comes from what
+    differs between the runs (engine, precision, settings), against the
+    part each run shows on its own when repeated (a one-way decomposition,
+    as in reference 3's comparison of engines with their own variation;
+    not a fit of several crossed factors). None with fewer than two runs."""
+    if len(runs) < 2:
+        return None
+    items = len(runs[0]["passes"][0]["records"])
+    if any(len(one["records"]) != items for run in runs for one in run["passes"]):
+        return None
+    within, between = [], []
+    for i in range(items):
+        means, variances = [], []
+        for run in runs:
+            verdicts = [float(one["records"][i]["correct"]) for one in run["passes"]]
+            centre = sum(verdicts) / len(verdicts)
+            means.append(centre)
+            variances.append(sum((v - centre) ** 2 for v in verdicts) / len(verdicts))
+        overall = sum(means) / len(means)
+        between.append(sum((m - overall) ** 2 for m in means) / len(means))
+        within.append(sum(variances) / len(variances))
+    between_mean, within_mean = sum(between) / items, sum(within) / items
+    total = between_mean + within_mean
+    return {
+        "variance_between_runs": between_mean,
+        "variance_within_runs": within_mean,
+        "share_between_runs": between_mean / total if total else None,
+        "runs_with_repeats": sum(len(run["passes"]) > 1 for run in runs),
+    }
+
+
 def across(runs: list[dict]) -> dict[str, Any] | None:
     """How much the same questions vary across every run given, taking the
     first pass of each: the measures reference 2 computes across its runtime
@@ -671,6 +710,7 @@ def across(runs: list[dict]) -> dict[str, Any] | None:
             len({f[i]["correct"] for f in firsts}) > 1 for i in range(items)
         )
         / items,
+        **(variance_components(runs) or {}),
         # The mean over pairs of runs: independent of how many are given.
         "verdicts_differ_pairwise": stats.pairwise_changed(
             [[r["correct"] for r in f] for f in firsts]
