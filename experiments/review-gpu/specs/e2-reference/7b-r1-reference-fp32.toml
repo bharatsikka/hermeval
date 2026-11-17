@@ -1,0 +1,59 @@
+# Written by make-specs.py; change that file, not this one.
+# fp32 7B needs about 30 GB: on the A100 (80 GB), not the RTX 4090.
+
+[run]
+name = "7b-r1-reference-fp32"
+
+[local]
+endpoint = "http://127.0.0.1:8100/v1"
+dataset_path = "../../data/gsm8k-test.jsonl"
+model_path = "../../models/Qwen2.5-7B-Instruct"
+
+[engine]
+name = "transformers"
+version = "hermeval-reference-0.4.0"
+flags = "hermeval reference-server --dtype float32"
+
+[model]
+name = "Qwen2.5-7B-Instruct"
+served_name = "qwen2.5-7b-instruct"
+format = "safetensors"
+quantisation = "fp32"
+revision = "a09a35458c702b33eeacc393d103063234e8bc28"
+sha256 = "ad4115753b94872528d36fa6f44b5d6c9760b98248ee1b0b1327c7e2a36c9217"
+
+[dataset]
+name = "gsm8k"
+split = "test"
+items = 500
+sha256 = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+licence = "MIT"
+
+[prompt]
+system = "Solve the problem step by step. End with the final number alone on the last line."
+template = "{question}"
+render = "hermeval"
+text_sha256 = ""   # fill in from `hermeval check`; the same on every engine
+
+[settings]
+temperature = 0.0
+seed = 0
+top_p = 1.0
+max_tokens = 512
+context_length = 4096
+stream = true
+logprobs = true
+top_logprobs = 5
+
+[scoring]
+method = "last_number"
+
+[determinism]
+repeats = 2
+
+[batching]
+concurrency = 1
+
+[hardware]
+gpu = "A100"
+gpu_count = 1

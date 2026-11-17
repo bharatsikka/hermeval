@@ -530,6 +530,7 @@ experiments rather than a general tool.
 | [Contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md) | how to report a problem or propose a change |
 | [The GPU results](experiments/feasibility/GPU-RESULTS.md) | 30 runs on an RTX 4090: four engines, two model sizes, batching, caches, hidden defaults |
 | [The first experiment](experiments/feasibility/README.md) | the CPU runs it began with, and the GPU plan |
+| [The next GPU experiments](experiments/review-gpu/README.md) | the runs a review asked for (precision, a reference engine, other models, batch invariance, order, a second architecture), with hypotheses and costs; not run yet |
 
 ## Development
 
