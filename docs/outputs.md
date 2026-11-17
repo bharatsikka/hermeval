@@ -754,21 +754,22 @@ its Jinja templates the way the harness does, in Jinja's sandbox.
 
 ```toml
 [local]
-task_path = "arc_easy.yaml"     # copied from lm_eval/tasks/arc/
-dataset_path = "arc_easy-test.jsonl"
+task_path = "mmlu_elementary_mathematics.yaml"  # copied from lm_eval/tasks/mmlu/default/,
+                                # with the _default_template_yaml it includes
+dataset_path = "mmlu_elementary_mathematics-test.jsonl"
 
 [dataset]
-name = "allenai/ai2_arc ARC-Easy"
+name = "cais/mmlu elementary_mathematics"
 split = "test"
-licence = "CC-BY-SA-4.0"
+licence = "MIT"
 sha256 = "..."
 
 [task]
 source = "lm-evaluation-harness"
-name = "arc_easy"
-version = "1.0"
+name = "mmlu_elementary_mathematics"
+version = "..."                 # the file's metadata.version
 harness_version = "0.4.9"
-sha256 = "..."                  # `hermeval check` offers it
+sha256 = "..."                  # `hermeval check` offers it (the file and what it includes)
 
 [prompt]
 render = "plain"                # the harness sends a base model plain text
@@ -776,8 +777,8 @@ render = "plain"                # the harness sends a base model plain text
 
 The dataset is not downloaded: it is still a local JSON Lines file pinned
 by its hash, one row of the task's dataset per line (for example, saved
-with the `datasets` library: `load_dataset("allenai/ai2_arc", "ARC-Easy",
-split="test").to_json("arc_easy-test.jsonl")`). Record the dataset's own
+with the `datasets` library: `load_dataset("cais/mmlu",
+"elementary_mathematics", split="test").to_json("mmlu_elementary_mathematics-test.jsonl")`). Record the dataset's own
 licence in `[dataset] licence`; the harness's MIT licence covers the
 harness, not the datasets its tasks name.
 

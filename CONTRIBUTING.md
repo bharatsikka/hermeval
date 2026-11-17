@@ -43,6 +43,12 @@ A result that looks wrong is worth reporting too: attach the run's
   declared.
 - Results written by earlier versions still read, in every report format.
 - New spec keys are refused when misspelt, like the existing ones.
+- Models and datasets used in the experiments, examples and tests are
+  openly downloadable (not gated behind a licence agreement, such as
+  Meta's Llama models) and licensed for commercial use: Apache-2.0, MIT,
+  BSD or CC-BY. Share-alike data (CC-BY-SA) only with a reason given; no
+  non-commercial or research-only licences. Check the licence on the model
+  or dataset card and add it to [docs/licences.md](docs/licences.md).
 
 ## Licence
 

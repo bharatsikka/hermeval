@@ -145,13 +145,22 @@ under the same NVIDIA licence, for the kernels SGLang compiles.
 ## Data and models used in the experiments
 
 hermeval does not ship any model. The experiments in `experiments/`
-download these:
+download these. Every one is openly downloadable (not gated) and licensed
+for commercial use, as [CONTRIBUTING](../CONTRIBUTING.md) requires; each
+was checked on its Hugging Face card.
 
-| | Licence |
-|---|---|
-| GSM8K (grade-school maths questions, OpenAI) | MIT |
-| Qwen2.5-0.5B-Instruct (GGUF, Alibaba's Qwen team) | Apache-2.0 |
-| Qwen2.5-1.5B-Instruct (GGUF and safetensors) | Apache-2.0 |
+| | Licence | Used in |
+|---|---|---|
+| GSM8K (grade-school maths questions, OpenAI; `openai/gsm8k`) | MIT | all GSM8K runs |
+| MMLU (`cais/mmlu`) | MIT | `experiments/mc-live`; the planned parity run (E9) |
+| Qwen2.5-0.5B-Instruct (GGUF, Alibaba's Qwen team) | Apache-2.0 | the CPU runs |
+| Qwen2.5-1.5B-Instruct (GGUF and safetensors) | Apache-2.0 | the GPU runs |
+| Qwen2.5-7B-Instruct (GGUF and safetensors) | Apache-2.0 | the GPU runs |
+| Mistral-7B-Instruct-v0.3 (Mistral AI) | Apache-2.0 | planned GPU runs (E3) |
+| DeepSeek-R1-Distill-Qwen-7B (DeepSeek) | MIT | planned GPU runs (E3) |
+
+Models whose download is gated behind a licence agreement (such as Meta's
+Llama models) and data that do not allow commercial use are not used.
 
 The experiments' result files, and the screenshots in `docs/images/`,
 contain questions and reference answers from GSM8K. Its MIT licence and

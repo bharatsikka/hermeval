@@ -1,25 +1,25 @@
 # Written by make-specs.py; change that file, not this one.
-# bf16, since fp32 8B does not fit 24 GB.
+# The Modelfile sets repeat_penalty 1.0; raw mode, as reference 1 ran it.
 
 [run]
-name = "l4-reference-bf16"
+name = "m2-ollama-fp16"
 
 [local]
-endpoint = "http://127.0.0.1:8100/v1"
+endpoint = "http://127.0.0.1:11434/v1"
 dataset_path = "../../data/gsm8k-test.jsonl"
-model_path = "../../models/Llama-3.1-8B-Instruct"
+model_path = "../../models/mistral-7b-instruct-v0.3-fp16.gguf"
 
 [engine]
-name = "transformers"
-version = "hermeval-reference-0.4.0"
-flags = "hermeval reference-server --dtype bfloat16"
+name = "ollama"
+version = "0.32.3"
+flags = "OLLAMA_NUM_PARALLEL=1"
 
 [model]
-name = "Llama-3.1-8B-Instruct"
-served_name = "llama-3.1-8b-instruct"
-format = "safetensors"
-quantisation = "bf16"
-sha256 = ""   # fill in: the model directory's hash, from `check`
+name = "Mistral-7B-Instruct-v0.3"
+served_name = "mistral-7b-instruct-v0.3"
+format = "gguf"
+quantisation = "fp16"
+weights_sha256 = ""   # fill in: hermeval weights <file>
 
 [dataset]
 name = "gsm8k"
@@ -49,6 +49,7 @@ method = "last_number"
 
 [determinism]
 repeats = 1
+cold_start = true
 
 [batching]
 concurrency = 1

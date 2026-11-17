@@ -1,12 +1,12 @@
 # Written by make-specs.py; change that file, not this one.
 
 [run]
-name = "l1-llamacpp-fp16"
+name = "m1-llamacpp-fp16"
 
 [local]
 endpoint = "http://127.0.0.1:8080/v1"
 dataset_path = "../../data/gsm8k-test.jsonl"
-model_path = "../../models/llama-3.1-8b-instruct-fp16.gguf"
+model_path = "../../models/mistral-7b-instruct-v0.3-fp16.gguf"
 
 [engine]
 name = "llama.cpp"
@@ -14,8 +14,8 @@ version = "9190"
 flags = "-c 4096 -np 1 -ngl 99"
 
 [model]
-name = "Llama-3.1-8B-Instruct"
-served_name = "llama-3.1-8b-instruct"
+name = "Mistral-7B-Instruct-v0.3"
+served_name = "mistral-7b-instruct-v0.3"
 format = "gguf"
 quantisation = "fp16"
 weights_sha256 = ""   # fill in: hermeval weights <file>

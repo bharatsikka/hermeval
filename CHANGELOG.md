@@ -95,7 +95,7 @@ These changes alter report columns and JSON fields, so the next release is
   `engine.name = "transformers"`; `pip install "hermeval[reference]"` adds
   PyTorch and transformers. Tested against a fake model so far.
 - `experiments/review-gpu/`: the plan for the GPU runs a review of the
-  first ones asked for (precision, the reference engine, Llama 3.1 and a
+  first ones asked for (precision, the reference engine, Mistral-7B-Instruct-v0.3 and a
   reasoning model, batch invariance, request order, a second GPU
   architecture, misconfigurations caught, parity with
   lm-evaluation-harness), with hypotheses and decision rules written
@@ -103,6 +103,11 @@ These changes alter report columns and JSON fields, so the next release is
 
 ### Changed
 
+- Only models and data that are not gated and are licensed for commercial
+  use, in the experiments and examples (CONTRIBUTING, `docs/licences.md`):
+  the GPU plan uses Mistral-7B-Instruct-v0.3 (Apache-2.0) instead of Llama
+  3.1 8B, which is gated behind Meta's licence, and MMLU (MIT) instead of
+  ARC (CC-BY-SA) for the parity run and the parity guide's example.
 - The option that continues a stopped run on a different setup is now
   described as such everywhere: in the UI, **Continue a run started on
   another setup** (it was "another hermeval build"), and in

@@ -36,8 +36,16 @@ QWEN = {
     },
     # Converted on the machine from the safetensors (revision pinned in
     # README.md when downloaded); their hashes are filled in there.
-    "llama-8b": {"name": "Llama-3.1-8B-Instruct"},
-    "r1-7b": {"name": "DeepSeek-R1-Distill-Qwen-7B"},
+    # Mistral: Apache-2.0, not gated; its tokenizer adds a start token (<s>).
+    "mistral-7b": {
+        "name": "Mistral-7B-Instruct-v0.3",
+        "revision": "c170c708c41dac9275d15a8fff4eca08d52bab71",
+    },
+    # MIT, not gated.
+    "r1-7b": {
+        "name": "DeepSeek-R1-Distill-Qwen-7B",
+        "revision": "916b56a44061fd5cd7d6a8fb632557ed4f724f60",
+    },
 }
 ENGINES = {
     "llama.cpp": ("9190", "http://127.0.0.1:8080/v1"),
@@ -217,25 +225,26 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
         note="fp32 7B needs about 30 GB: on the A100 (80 GB), not the RTX 4090.",
     ))  # fmt: skip
 
-    # E3, other models (W3): Llama 3.1 8B, whose template starts with a BOS
-    # token (the case reference 1 found Ollama adding a second one), and
+    # E3, other models (W3): Mistral-7B-Instruct-v0.3, whose prompts start
+    # with a start token (the case reference 1 found Ollama adding a second
+    # one; it used Llama 3.1, which is gated, so Mistral stands in), and
     # DeepSeek-R1-Distill-Qwen-7B, a reasoning model with long answers (the
     # case of reference 1's 16.6 points).
-    add("e3-models", "l1-llamacpp-fp16", spec(
-        "l1-llamacpp-fp16", "llama.cpp", "llama-8b", "fp16", repeats=3, flags=LLAMA,
+    add("e3-models", "m1-llamacpp-fp16", spec(
+        "m1-llamacpp-fp16", "llama.cpp", "mistral-7b", "fp16", repeats=3, flags=LLAMA,
     ))  # fmt: skip
-    add("e3-models", "l2-ollama-fp16", spec(
-        "l2-ollama-fp16", "ollama", "llama-8b", "fp16", flags="OLLAMA_NUM_PARALLEL=1",
+    add("e3-models", "m2-ollama-fp16", spec(
+        "m2-ollama-fp16", "ollama", "mistral-7b", "fp16", flags="OLLAMA_NUM_PARALLEL=1",
         note="The Modelfile sets repeat_penalty 1.0; raw mode, as reference 1 ran it.",
     ))  # fmt: skip
-    add("e3-models", "l3-vllm-bf16", spec(
-        "l3-vllm-bf16", "vllm", "llama-8b", "bf16", repeats=3,
+    add("e3-models", "m3-vllm-bf16", spec(
+        "m3-vllm-bf16", "vllm", "mistral-7b", "bf16", repeats=3,
         flags=f"{VLLM} --dtype bfloat16 --no-enable-prefix-caching",
     ))  # fmt: skip
-    add("e3-models", "l4-reference-bf16", spec(
-        "l4-reference-bf16", "transformers", "llama-8b", "bf16",
+    add("e3-models", "m4-reference-bf16", spec(
+        "m4-reference-bf16", "transformers", "mistral-7b", "bf16",
         flags="hermeval reference-server --dtype bfloat16",
-        note="bf16, since fp32 8B does not fit 24 GB.",
+        note="bf16, since fp32 7B does not fit 24 GB.",
     ))  # fmt: skip
     long = {"items": 300, "max_tokens": 8192, "context": 10240}
     llama_long = "-c 10240 -np 1 -ngl 99"

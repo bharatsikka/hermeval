@@ -38,21 +38,23 @@ The verdict on the harness's side is its metric: `acc`, `exact_match` or
    (`--no-enable-prefix-caching`, one request at a time). Both tools then
    ask the same server.
 
-2. **The same dataset rows.** Save the task's split as JSON Lines with the
+2. **The same dataset rows.** (The example is MMLU's elementary
+   mathematics questions, MIT-licensed, the harness's
+   `mmlu_elementary_mathematics` task.) Save the task's split as JSON Lines with the
    `datasets` library, exactly as the harness loads it, and give that file
    to hermeval as `local.dataset_path`:
 
    ```python
    from datasets import load_dataset
-   load_dataset("allenai/ai2_arc", "ARC-Easy", split="test").to_json("arc_easy-test.jsonl")
+   load_dataset("cais/mmlu", "elementary_mathematics", split="test").to_json("mmlu_elementary_mathematics-test.jsonl")
    ```
 
 3. **hermeval**, with the harness's task file as the task (see
    [lm-evaluation-harness task files](outputs.md#lm-evaluation-harness-task-files)):
 
    ```sh
-   hermeval check arc_easy.toml
-   hermeval run arc_easy.toml --out results
+   hermeval check mmlu_elementary_mathematics.toml
+   hermeval run mmlu_elementary_mathematics.toml --out results
    ```
 
 4. **The harness**, against the same server, logging every sample. For a
@@ -64,7 +66,7 @@ The verdict on the harness's side is its metric: `acc`, `exact_match` or
    ```sh
    lm_eval --model local-completions \
      --model_args model=<served name>,base_url=http://127.0.0.1:8000/v1/completions,tokenizer=<model directory> \
-     --tasks arc_easy --num_fewshot 0 --batch_size 1 \
+     --tasks mmlu_elementary_mathematics --num_fewshot 0 --batch_size 1 \
      --log_samples --output_path harness-out
    ```
 
@@ -73,7 +75,7 @@ The verdict on the harness's side is its metric: `acc`, `exact_match` or
 5. **Compare**:
 
    ```sh
-   hermeval parity results/arc-easy-<hash> harness-out/<model>/samples_arc_easy_<time>.jsonl
+   hermeval parity results/mmlu-elementary-mathematics-<hash> harness-out/<model>/samples_mmlu_elementary_mathematics_<time>.jsonl
    ```
 
 ## Reading it

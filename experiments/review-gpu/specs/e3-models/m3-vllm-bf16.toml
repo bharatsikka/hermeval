@@ -1,25 +1,25 @@
 # Written by make-specs.py; change that file, not this one.
-# The Modelfile sets repeat_penalty 1.0; raw mode, as reference 1 ran it.
 
 [run]
-name = "l2-ollama-fp16"
+name = "m3-vllm-bf16"
 
 [local]
-endpoint = "http://127.0.0.1:11434/v1"
+endpoint = "http://127.0.0.1:8000/v1"
 dataset_path = "../../data/gsm8k-test.jsonl"
-model_path = "../../models/llama-3.1-8b-instruct-fp16.gguf"
+model_path = "../../models/Mistral-7B-Instruct-v0.3"
 
 [engine]
-name = "ollama"
-version = "0.32.3"
-flags = "OLLAMA_NUM_PARALLEL=1"
+name = "vllm"
+version = "0.33.0"
+flags = "VLLM_USE_FLASHINFER_SAMPLER=0 --max-model-len 4096 --seed 0 --dtype bfloat16 --no-enable-prefix-caching"
 
 [model]
-name = "Llama-3.1-8B-Instruct"
-served_name = "llama-3.1-8b-instruct"
-format = "gguf"
-quantisation = "fp16"
-weights_sha256 = ""   # fill in: hermeval weights <file>
+name = "Mistral-7B-Instruct-v0.3"
+served_name = "mistral-7b-instruct-v0.3"
+format = "safetensors"
+quantisation = "bf16"
+revision = "c170c708c41dac9275d15a8fff4eca08d52bab71"
+sha256 = ""   # fill in: the model directory's hash, from `check`
 
 [dataset]
 name = "gsm8k"
@@ -48,8 +48,7 @@ top_logprobs = 5
 method = "last_number"
 
 [determinism]
-repeats = 1
-cold_start = true
+repeats = 3
 
 [batching]
 concurrency = 1

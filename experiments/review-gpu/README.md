@@ -21,7 +21,7 @@ machine, as for the first runs.
 |---|---|---|---|
 | E1 | Is the 15–21% of verdicts that differ between llama.cpp and vLLM/SGLang the engine, or bf16 against fp16? | W1 | RTX 4090 |
 | E2 | Which engine is closest to plain transformers in fp32, the reference of references 1 and 3? | W2 | RTX 4090 (1.5B), A100 (7B) |
-| E3 | Do the findings hold for a model whose template has a start token (Llama 3.1 8B), and for a reasoning model with long answers (DeepSeek-R1-Distill-Qwen-7B)? Does *unexplained prompt tokens* catch a doubled start token? | W3 | RTX 4090 |
+| E3 | Do the findings hold for a model whose prompts start with a start token (Mistral-7B-Instruct-v0.3), and for a reasoning model with long answers (DeepSeek-R1-Distill-Qwen-7B)? Does *unexplained prompt tokens* catch a doubled start token? | W3 | RTX 4090 |
 | E4 | Are the deterministic modes batch-invariant: the same answers at 1, 8 and 32 requests in flight? | W5, C11 | RTX 4090 |
 | E5 | Does the order of the questions change the answers when work is reused, and only then? | W6, C10 | RTX 4090 |
 | E6 | Do the setups give the same answers on another GPU architecture (Ampere instead of Ada)? | §5.5, W3 | A100 SXM 80 GB |
@@ -51,12 +51,17 @@ Benjamini-Hochberg corrections are made within each experiment.
   reference within ±5 points. The verdicts that differ are reported, not
   tested, since no threshold for them is established. If an engine is not
   equivalent, its difference is a finding about that engine.
-- **E3, start token.** For Llama 3.1, which writes `<|begin_of_text|>` in
-  its own template, an engine that adds its own start token shows one
-  unexplained prompt token per question, and hermeval reports it.
-  Reference 1 found Ollama does this even in raw mode, so Ollama is
-  expected to (`l2`). llama.cpp may as well, depending on how it tokenizes
-  finished text. Either outcome is recorded.
+- **E3, start token.** For Mistral-7B-Instruct-v0.3, whose template writes
+  the start token `<s>` and whose tokenizer adds one too, an engine that
+  adds its own start token to finished text shows one unexplained prompt
+  token per question, and hermeval reports it. Reference 1 found Ollama
+  does this even in raw mode (with Llama 3.1), so Ollama is expected to
+  (`m2`). llama.cpp may as well, depending on how it tokenizes finished
+  text. Either outcome is recorded. Reference 1 used Llama 3.1 8B, which is
+  gated behind Meta's licence; this project uses only models that are not
+  gated and are licensed for commercial use, so Mistral stands in. The
+  mechanism is the same, but the size of reference 1's Llama result (1.7
+  points from the repetition penalty) is not directly comparable.
 - **E3, reasoning model.** Ollama's default repetition penalty (`d3`)
   lowers DeepSeek-R1-Distill-Qwen-7B's GSM8K score by 5 points or more
   against the penalty set to 1.0 (`d2`), significant after correction.
@@ -91,7 +96,8 @@ Benjamini-Hochberg corrections are made within each experiment.
   not) on one engine against the four engines on one format. Verdict
   disagreement and score range are reported side by side. There is no
   hypothesis about which is larger.
-- **E9.** On ARC-Easy, hermeval and lm-evaluation-harness against the same
+- **E9.** On MMLU's elementary mathematics questions (MIT; the harness's
+  `mmlu_elementary_mathematics`), hermeval and lm-evaluation-harness against the same
   vLLM server pick the same choice on at least 99% of questions. A lower
   rate is a finding to explain (see [parity](../../docs/parity.md)).
 
@@ -102,13 +108,13 @@ Benjamini-Hochberg corrections are made within each experiment.
 | E1 precision, 1.5B and 7B | 10: `p0`–`p4` at each size, 3 repeats | RTX 4090 | 6 |
 | E2 reference, 1.5B | 3: fp32 (2 repeats), bf16, fp16 | RTX 4090 | 4 |
 | E2 reference, 7B fp32 | 1 (2 repeats) | A100 | 3 |
-| E3 Llama 3.1 8B | 4 (llama.cpp ×3, Ollama, vLLM ×3, reference bf16) | RTX 4090 | 3 |
+| E3 Mistral-7B-Instruct-v0.3 | 4 (llama.cpp ×3, Ollama, vLLM ×3, reference bf16) | RTX 4090 | 3 |
 | E3 DeepSeek-R1-Distill-Qwen-7B | 4 (300 questions, up to 8,192 tokens) | RTX 4090 | 6 |
 | E4 batch invariance | 6: two modes × 3 concurrencies, 2 repeats | RTX 4090 | 4 |
 | E5 order | 6 | RTX 4090 | 3 |
 | E6 architecture | 7, 1.5B | A100 | 4 |
 | E7 errors caught, GPU cases | vLLM prefix cache, a doubled start token | RTX 4090 | 0.5 |
-| E9 parity | ARC-Easy through hermeval and the harness | RTX 4090 | 1 |
+| E9 parity | MMLU elementary mathematics through hermeval and the harness | RTX 4090 | 1 |
 | Setup | Nix, engines, downloads, conversions, on each machine | both | 3 + 2 |
 
 The estimates come from the first runs' timings (`reports/`): about 1.7
@@ -156,11 +162,27 @@ Notes on the choice of machines:
   the same file as the first runs (made by
   [../feasibility/fetch-dataset.sh](../feasibility/fetch-dataset.sh),
   pinned by the same hash). Models go in `models/` here.
-- **Llama 3.1 8B is gated.** The owner accepts Meta's Llama 3.1 Community
-  License on Hugging Face before downloading. Its licence is recorded with
-  the results.
-- **DeepSeek-R1-Distill-Qwen-7B** is MIT-licensed.
-- **GGUF files for both are converted on the machine** from the
+- **Models and data are not gated and are licensed for commercial use**
+  (this project's rule; see [CONTRIBUTING](../../CONTRIBUTING.md)). Each
+  was checked on its Hugging Face card on 18 November 2026:
+
+  | Model or dataset | Licence | Gated | Source |
+  |---|---|---|---|
+  | Qwen2.5-1.5B-Instruct, Qwen2.5-7B-Instruct (and their GGUF repositories) | Apache-2.0 | no | Qwen |
+  | Mistral-7B-Instruct-v0.3 | Apache-2.0 | no | Mistral AI, revision `c170c708` |
+  | DeepSeek-R1-Distill-Qwen-7B | MIT | no | DeepSeek, revision `916b56a4` |
+  | GSM8K (`openai/gsm8k`) | MIT | no | OpenAI |
+  | MMLU (`cais/mmlu`) | MIT | no | Hendrycks et al. |
+
+  ARC (`allenai/ai2_arc`) was the first choice for E9, but it is
+  CC-BY-SA-4.0: commercial use is allowed, but share-alike applies to
+  derived data, so MMLU replaces it.
+- **Mistral's repository holds its weights twice**: as three shards
+  (`model-0000x-of-00003.safetensors`) and as one `consolidated.safetensors`.
+  Download the shards, `config.json`, `generation_config.json`, the
+  tokenizer files and `model.safetensors.index.json`, not the consolidated
+  file, so the model directory is what vLLM, SGLang and the converter read.
+- **GGUF files for Mistral and DeepSeek are converted on the machine** from the
   safetensors, with llama.cpp's `convert_hf_to_gguf.py` at build 9190,
   and their hashes are pinned there. The bf16 GGUF files for E1 are made
   the same way.
