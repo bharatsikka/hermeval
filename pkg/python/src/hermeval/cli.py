@@ -107,8 +107,9 @@ def _main(arguments: list[str] | None = None) -> None:
     run.add_argument(
         "--resume-anyway",
         action="store_true",
-        help="continue a stopped run that another hermeval revision or "
-        "environment started (recorded in its manifest)",
+        help="continue a stopped run that another setup started: another "
+        "hermeval revision or environment, engine configuration, weights or "
+        "GPUs (each difference is recorded in its manifest)",
     )
 
     check = commands.add_parser(

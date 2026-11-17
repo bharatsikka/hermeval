@@ -546,9 +546,7 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
         tags.div(
             ui.input_checkbox(
                 "resume_anyway",
-                _label(
-                    "resume_anyway", "Continue a run another hermeval build started"
-                ),
+                _label("resume_anyway", "Continue a run started on another setup"),
                 value=False,
             ),
             class_="hv-boxes",
