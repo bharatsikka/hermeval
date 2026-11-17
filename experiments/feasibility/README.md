@@ -17,6 +17,9 @@ does its job on real engines:
   leave out (quantisation);
 - it checks what the engines' deterministic modes achieve.
 
+The GPU runs that show this are in [GPU-RESULTS.md](GPU-RESULTS.md) (plan
+and runbook: [GPU-PLAN.md](GPU-PLAN.md)).
+
 ## Layout
 
 - `specs/`: one TOML file per configuration (`example.toml` shows the format)

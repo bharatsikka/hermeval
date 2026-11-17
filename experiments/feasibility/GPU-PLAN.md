@@ -166,11 +166,8 @@ directory is copied back to the Mac and committed.
 - The 7B model's GGUF files are published in parts; see
   `make-gpu-specs.py` for how they are checked and merged.
 
-## Not yet proven
+## Outcome
 
-- vLLM and SGLang have not been started with these flags; the server
-  commands are settled on the machine and written into the specs' `flags`.
-- Whether vLLM's batch-invariant mode and SGLang's deterministic mode are
-  available in the locked versions (0.33.0 and 0.5.23) on these GPUs.
-- Whether the Nix-pinned Python finds the machine's NVIDIA driver libraries
-  (the shells add `/usr/lib/x86_64-linux-gnu` to the library path for this).
+All runs above completed on the RTX 4090 on 15 and 16 November 2026, with
+vLLM 0.33.0 and SGLang 0.5.23 started with the flags in the specs, and both
+deterministic modes available. See [GPU-RESULTS.md](GPU-RESULTS.md).

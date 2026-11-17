@@ -1,0 +1,53 @@
+{
+  "finished_at": "2026-11-16T22:00:19+00:00",
+  "gpu_memory_used_mib": [
+    22500
+  ],
+  "answers": 1500,
+  "seconds_total": 7090.43,
+  "name": "06c-vllm-bf16-no-prefix-cache-f6b250b4b4dc",
+  "items": 500,
+  "seeds": 1,
+  "passes": 3,
+  "score": 0.688,
+  "interval_low": 0.646,
+  "interval_high": 0.73,
+  "interval_width": 0.08399999999999996,
+  "score_mean": 0.6880000000000001,
+  "pass@1": 0.688,
+  "pass@2": 0.688,
+  "pass@3": 0.688,
+  "score_spread": 1.3597399555105182e-16,
+  "score_min": 0.688,
+  "score_max": 0.688,
+  "answers_changed": 0.0,
+  "verdicts_changed": 0.0,
+  "answers_parted": 0.0,
+  "parted_at_token": null,
+  "top1_probability_spread": 2.562317706689182e-17,
+  "output_tokens_mean": 281.326,
+  "output_tokens_spread": 0.0,
+  "truncated": 0.038,
+  "unparsed": 0.0,
+  "seconds_mean": 4.7369658,
+  "seconds_p95": 8.2373,
+  "tokens_per_second": 59.51529956107451,
+  "first_token_mean": 0.1421786,
+  "first_token_p50": 0.1385,
+  "first_token_p95": 0.165,
+  "first_token_p99": 0.1796,
+  "between_tokens_mean": 0.016349513939105612,
+  "between_tokens_p95": 0.01898,
+  "decoding_tokens_per_second": 61.199418379945364,
+  "system_fingerprints": [
+    "vllm-0.33.0-64f0152b"
+  ],
+  "models_reported": [
+    "qwen2.5-1.5b-instruct"
+  ],
+  "providers_reported": [],
+  "prompt_tokens": 46328,
+  "prompt_tokens_unexplained": 0,
+  "token_detail": true,
+  "hermetic": true
+}

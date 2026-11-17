@@ -1,0 +1,53 @@
+{
+  "finished_at": "2026-11-16T00:35:25+00:00",
+  "gpu_memory_used_mib": [
+    4612
+  ],
+  "answers": 1500,
+  "seconds_total": 9157.06,
+  "name": "04-llamacpp-fp16-batch8-2bfacdb4f5fd",
+  "items": 500,
+  "seeds": 1,
+  "passes": 3,
+  "score": 0.712,
+  "interval_low": 0.672,
+  "interval_high": 0.75,
+  "interval_width": 0.07799999999999996,
+  "score_mean": 0.7113333333333333,
+  "pass@1": 0.7113333333333334,
+  "pass@2": 0.712,
+  "pass@3": 0.712,
+  "score_spread": 0.0011547005383792527,
+  "score_min": 0.71,
+  "score_max": 0.712,
+  "answers_changed": 0.05,
+  "verdicts_changed": 0.002,
+  "answers_parted": null,
+  "parted_at_token": null,
+  "top1_probability_spread": null,
+  "output_tokens_mean": 276.258,
+  "output_tokens_spread": 0.6801186171053791,
+  "truncated": 0.024,
+  "unparsed": 0.0,
+  "seconds_mean": 6.2534134,
+  "seconds_p95": 10.2002,
+  "tokens_per_second": 45.237793077139564,
+  "first_token_mean": 0.15884753333333332,
+  "first_token_p50": 0.1416,
+  "first_token_p95": 0.2346,
+  "first_token_p99": 0.6721,
+  "between_tokens_mean": 0.021598255837420276,
+  "between_tokens_p95": 0.03461,
+  "decoding_tokens_per_second": 46.59884084763179,
+  "system_fingerprints": [
+    "b9190-b64739e"
+  ],
+  "models_reported": [
+    "qwen2.5-1.5b-instruct"
+  ],
+  "providers_reported": [],
+  "prompt_tokens": 46328,
+  "prompt_tokens_unexplained": 0,
+  "token_detail": false,
+  "hermetic": true
+}

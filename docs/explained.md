@@ -104,30 +104,46 @@ else can rebuild exactly the same set later.
 
 ## What we found with it
 
-We tried hermeval on a small model and twenty school maths questions, on an
-ordinary laptop. The numbers are small, so treat them as examples rather
-than proof.
+We first tried hermeval on a laptop with a tiny model and twenty school
+maths questions. Then we rented a proper graphics card (an NVIDIA RTX 4090)
+for two days and ran two real models (Qwen2.5, a small 1.5B one and a
+larger 7B one) on 500 maths questions, with four of the programs people
+use to run models: llama.cpp, Ollama, vLLM and SGLang. That came to thirty
+runs. They are still one card, one model family and one kind of question,
+so treat them as strong examples rather than general laws. The details are
+in the [GPU results](../experiments/feasibility/GPU-RESULTS.md).
 
-- **The same program, run twice, gave different answers.** A quarter of the
-  answers changed between two identical runs, because the program reused
-  work from earlier questions to save time. Turning that off made every
-  answer repeat exactly.
-- **The hidden repetition penalty mattered, as the research said.** With
-  Ollama's default left on, 70% of its answers differed from llama.cpp's
-  (on the same model file), and one in five questions flipped between right
-  and wrong. With the penalty switched off, the differences halved and only
-  one in twenty flipped.
-- **Wrapping the question ourselves changed nothing, which is good.** When
-  hermeval wrapped the questions itself instead of letting the program do
-  it, each program gave exactly the same answers as before, word for word,
-  with the same confidence down to four decimal places. That shows hermeval
-  wraps questions exactly as the programs do, so using it removes one
-  source of difference without adding another.
-- **Two programs still differ a little.** Even with everything aligned,
-  llama.cpp and Ollama gave slightly different wording on some answers
-  (but the same right-or-wrong verdicts). That is the arithmetic rounding
-  the research describes, and it cannot be removed from outside the
-  program. hermeval measures it instead of hiding it.
+- **Doing many questions at once makes answers unrepeatable.** Fast
+  programs answer many questions at the same time. With 32 at once, vLLM
+  and SGLang gave different wording for about 80–90% of the questions each
+  time we repeated the very same run, and changed right-or-wrong on up to
+  one question in five. Both have a "deterministic" switch. With it on, ten
+  repeats came out identical, letter for letter, and no slower.
+- **Reused work is the other cause.** With one question at a time, answers
+  only changed when the program reused work from earlier questions
+  (llama.cpp's prompt cache, vLLM's prefix cache, or Ollama keeping the
+  model loaded). With that turned off, every answer repeated exactly. Even
+  the first run differs depending on what was reused, so the order of the
+  questions matters.
+- **The hidden repetition penalty mattered, as the research said.** On the
+  same model file, Ollama's default setting changed a third of its answers
+  and one verdict in five compared with llama.cpp. With the setting
+  switched off and nothing reused, Ollama gave exactly llama.cpp's
+  answers, word for word.
+- **The score hides how much changes.** Across programs and model file
+  sizes, the scores stayed within a few points of each other, which is no
+  more than chance. But underneath, up to one question in five was marked
+  right by one setup and wrong by another. Two setups can have the same
+  score and still not agree on which questions they got right. hermeval
+  shows both.
+- **Wrapping the question ourselves works on every program.** With
+  hermeval wrapping the questions, all four programs received exactly the
+  same prompt, down to the last token.
+- **The checks catch mistakes.** When we deliberately told hermeval to
+  expect the wrong model file or the wrong prompt, it refused to start and
+  said what to fix. It also caught a real case: Ollama's copy of the larger
+  model looked different from the file we gave it, which led us to improve
+  how hermeval recognises the same model in different packaging.
 
 ## Words you will see
 
