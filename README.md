@@ -87,7 +87,7 @@ hermeval is a Nix flake and a Python package.
 | `nix profile install github:bharatsikka/hermeval` | `hermeval` installed in your profile |
 
 Add `/<commit>` or `/<tag>` after the repository name for an exact version
-(for example `github:bharatsikka/hermeval/v0.3.2`). Nix remembers where a
+(for example `github:bharatsikka/hermeval/v0.3.3`). Nix remembers where a
 branch pointed for an hour; add `--refresh` to get the latest commit sooner.
 Everything comes from the NixOS binary cache except hermeval itself, which
 builds in about a minute the first time (and, for the UI, Shiny with two of
@@ -469,7 +469,7 @@ direct pushes once per checkout: `git config core.hooksPath .githooks`.
 | `tools/install-nix.sh` | installs Nix on a container machine (rented GPUs) |
 | `flake.nix` | packages, shells, overlay and checks |
 
-Status: early (0.3.2). Tested live on llama.cpp and Ollama (CPU and GPU) and
+Status: early (0.3.3). Tested live on llama.cpp and Ollama (CPU and GPU) and
 on vLLM and SGLang (an NVIDIA RTX 4090; see the
 [GPU results](experiments/feasibility/GPU-RESULTS.md)), including multiple
 choice by probability on vLLM and SGLang
@@ -486,7 +486,7 @@ repository" button reads [CITATION.cff](CITATION.cff); in BibTeX:
   author  = {Sikka, Bharat},
   title   = {hermeval: hermetic {LLM} evaluation},
   year    = {2026},
-  version = {0.3.2},
+  version = {0.3.3},
   url     = {https://github.com/bharatsikka/hermeval},
   license = {Apache-2.0}
 }
