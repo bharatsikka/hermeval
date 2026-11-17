@@ -302,6 +302,9 @@ each earlier run's own results; no tracked file had changed (hermeval
   published ones. Reasoning models, with much longer answers, diverge more
   (reference 2).
 - **Batch invariance and request order untested** (findings 1 and 2).
+
+The runs that address these points are planned, with their hypotheses and
+costs, in [the next GPU experiments](../review-gpu/README.md).
 - **One benchmark.** GSM8K's numeric answers; multiple-choice scoring is
   hermeval 0.3.0's, and a first run of it on vLLM and SGLang (50 MMLU
   questions, same GPU and model) is in [mc-live](../mc-live/README.md).

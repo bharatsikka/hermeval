@@ -1,0 +1,328 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
+"""Write the specs of the experiments the review asked for (see README.md in
+this folder), one folder per experiment under specs/:
+
+    python experiments/review-gpu/make-specs.py
+
+Each spec changes one thing against the runs it is compared with. Hashes
+left empty are filled in on the machine, after each model is downloaded or
+converted there (`hermeval weights <file>`, `hermeval check <spec>`), as for
+the first GPU runs. Every spec pins the hardware it is meant for, so a spec
+run on another GPU type is refused.
+"""
+
+from pathlib import Path
+
+HERE = Path(__file__).parent
+
+# The first GPU runs' pins (experiments/feasibility/make-gpu-specs.py).
+GSM8K = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+QWEN = {
+    "1.5b": {
+        "name": "Qwen2.5-1.5B-Instruct",
+        "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+        "directory_sha256": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e",
+        "gguf_fp16_sha256": "fc89e330deb3fd8fa560f1c0f35a1e2b8da96d59e13445559ed190307a6f5649",
+        "weights_fp16": "28f5b91966b3878936dfa33b5df1a05468a7897f547283017ee04cfca27d3608",
+    },
+    "7b": {
+        "name": "Qwen2.5-7B-Instruct",
+        "revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+        "directory_sha256": "ad4115753b94872528d36fa6f44b5d6c9760b98248ee1b0b1327c7e2a36c9217",
+        "gguf_fp16_sha256": "9bb32dfcb44385755f0e9118daccfdd655a176e6cfa3735a85afd47666d5e079",
+        "weights_fp16": "4e524d2d5c2985789602f3231012a17972f7fa22643f68027751be4ee7dd8f91",
+    },
+    # Converted on the machine from the safetensors (revision pinned in
+    # README.md when downloaded); their hashes are filled in there.
+    "llama-8b": {"name": "Llama-3.1-8B-Instruct"},
+    "r1-7b": {"name": "DeepSeek-R1-Distill-Qwen-7B"},
+}
+ENGINES = {
+    "llama.cpp": ("9190", "http://127.0.0.1:8080/v1"),
+    "ollama": ("0.32.3", "http://127.0.0.1:11434/v1"),
+    "vllm": ("0.33.0", "http://127.0.0.1:8000/v1"),
+    "sglang": ("0.5.23", "http://127.0.0.1:30000/v1"),
+    "transformers": ("hermeval-reference-0.4.0", "http://127.0.0.1:8100/v1"),
+}
+HARDWARE = {
+    "rtx4090": 'gpu = "RTX 4090"\ngpu_count = 1',
+    "a100": 'gpu = "A100"\ngpu_count = 1',
+}
+LLAMA = "-c 4096 -np 1 -ngl 99"
+VLLM = "VLLM_USE_FLASHINFER_SAMPLER=0 --max-model-len 4096 --seed 0"
+SGLANG = "--context-length 4096 --random-seed 0 --attention-backend triton --sampling-backend pytorch"
+SYSTEM = "Solve the problem step by step. End with the final number alone on the last line."
+
+
+def spec(
+    name: str,
+    engine: str,
+    model: str,
+    precision: str,
+    *,
+    flags: str = "",
+    repeats: int = 1,
+    concurrency: int = 1,
+    items: int = 500,
+    max_tokens: int = 512,
+    context: int = 4096,
+    hardware: str = "rtx4090",
+    order: str = "",
+    cache_prompt: bool = False,
+    cold_start: bool = True,
+    served_suffix: str = "",
+    note: str = "",
+) -> str:
+    version, endpoint = ENGINES[engine]
+    info = QWEN[model]
+    title = info["name"]
+    served = title.lower() + served_suffix
+    if engine in ("llama.cpp", "ollama"):
+        path = f"../../models/{title.lower()}-{precision}.gguf"
+        if engine == "llama.cpp" and precision == "fp16" and "gguf_fp16_sha256" in info:
+            pin = f'sha256 = "{info["gguf_fp16_sha256"]}"'
+        elif engine == "ollama" and precision == "fp16" and "weights_fp16" in info:
+            pin = f'weights_sha256 = "{info["weights_fp16"]}"'
+        else:
+            pin = 'weights_sha256 = ""   # fill in: hermeval weights <file>'
+        form = f'format = "gguf"\nquantisation = "{precision}"'
+    else:
+        path = f"../../models/{title}"
+        form = f'format = "safetensors"\nquantisation = "{precision}"'
+        if "revision" in info:
+            form += f'\nrevision = "{info["revision"]}"'
+        pin = (
+            f'sha256 = "{info["directory_sha256"]}"'
+            if "directory_sha256" in info
+            else 'sha256 = ""   # fill in: the model directory\'s hash, from `check`'
+        )
+    settings = [
+        "temperature = 0.0",
+        "seed = 0",
+        "top_p = 1.0",
+        f"max_tokens = {max_tokens}",
+        f"context_length = {context}",
+        "stream = true",
+    ]
+    if engine != "llama.cpp":
+        settings += ["logprobs = true", "top_logprobs = 5"]
+    if engine == "llama.cpp":
+        settings.append(f"cache_prompt = {'true' if cache_prompt else 'false'}")
+    determinism = [f"repeats = {repeats}"]
+    if engine == "ollama":
+        determinism.append(f"cold_start = {'true' if cold_start else 'false'}")
+    if order:
+        determinism += ['order = "shuffled"', f"order_seed = {order}"]
+    comment = "".join(f"# {line}\n" for line in note.splitlines()) if note else ""
+    return f'''# Written by make-specs.py; change that file, not this one.
+{comment}
+[run]
+name = "{name}"
+
+[local]
+endpoint = "{endpoint}"
+dataset_path = "../../data/gsm8k-test.jsonl"
+model_path = "{path}"
+
+[engine]
+name = "{engine}"
+version = "{version}"
+flags = "{flags}"
+
+[model]
+name = "{title}"
+served_name = "{served}"
+{form}
+{pin}
+
+[dataset]
+name = "gsm8k"
+split = "test"
+items = {items}
+sha256 = "{GSM8K}"
+licence = "MIT"
+
+[prompt]
+system = "{SYSTEM}"
+template = "{{question}}"
+render = "hermeval"
+text_sha256 = ""   # fill in from `hermeval check`; the same on every engine
+
+[settings]
+{chr(10).join(settings)}
+
+[scoring]
+method = "last_number"
+
+[determinism]
+{chr(10).join(determinism)}
+
+[batching]
+concurrency = {concurrency}
+
+[hardware]
+{HARDWARE[hardware]}
+'''
+
+
+def experiments() -> dict[str, list[tuple[str, str]]]:
+    found: dict[str, list[tuple[str, str]]] = {}
+
+    def add(folder: str, name: str, text: str) -> None:
+        found.setdefault(folder, []).append((name, text))
+
+    # E1, precision (W1): the same weights in fp16 on every engine, and
+    # llama.cpp in bf16, to separate the engine from the number format.
+    for size in ("1.5b", "7b"):
+        prefix = "" if size == "1.5b" else "7b-"
+        add("e1-precision", f"{prefix}p1-vllm-fp16", spec(
+            f"{prefix}p1-vllm-fp16", "vllm", size, "fp16", repeats=3,
+            flags=f"{VLLM} --dtype float16 --no-enable-prefix-caching",
+        ))  # fmt: skip
+        add("e1-precision", f"{prefix}p2-sglang-fp16", spec(
+            f"{prefix}p2-sglang-fp16", "sglang", size, "fp16", repeats=3,
+            flags=f"{SGLANG} --dtype float16 --disable-radix-cache",
+            note="Run inside `nix develop .#sglang`.",
+        ))  # fmt: skip
+        add("e1-precision", f"{prefix}p3-llamacpp-bf16", spec(
+            f"{prefix}p3-llamacpp-bf16", "llama.cpp", size, "bf16", repeats=3, flags=LLAMA,
+            note="The bf16 GGUF is converted on the machine from the pinned safetensors\n"
+            "with llama.cpp's convert_hf_to_gguf.py --outtype bf16 (build 9190).",
+        ))  # fmt: skip
+        add("e1-precision", f"{prefix}p0-llamacpp-fp16", spec(
+            f"{prefix}p0-llamacpp-fp16", "llama.cpp", size, "fp16", repeats=3, flags=LLAMA,
+            note="The baseline again, on this machine and hermeval version.",
+        ))  # fmt: skip
+        add("e1-precision", f"{prefix}p4-vllm-bf16", spec(
+            f"{prefix}p4-vllm-bf16", "vllm", size, "bf16", repeats=3,
+            flags=f"{VLLM} --dtype bfloat16 --no-enable-prefix-caching",
+            note="vLLM in bf16 again, with the prefix cache off, beside p1.",
+        ))  # fmt: skip
+
+    # E2, the reference engine (W2): transformers, one request at a time.
+    add("e2-reference", "r1-reference-fp32", spec(
+        "r1-reference-fp32", "transformers", "1.5b", "fp32", repeats=2,
+        flags="hermeval reference-server --dtype float32",
+    ))  # fmt: skip
+    for dtype, short in (("bfloat16", "bf16"), ("float16", "fp16")):
+        add("e2-reference", f"r2-reference-{short}", spec(
+            f"r2-reference-{short}", "transformers", "1.5b", short,
+            flags=f"hermeval reference-server --dtype {dtype}",
+        ))  # fmt: skip
+    add("e2-reference", "7b-r1-reference-fp32", spec(
+        "7b-r1-reference-fp32", "transformers", "7b", "fp32", repeats=2, hardware="a100",
+        flags="hermeval reference-server --dtype float32",
+        note="fp32 7B needs about 30 GB: on the A100 (80 GB), not the RTX 4090.",
+    ))  # fmt: skip
+
+    # E3, other models (W3): Llama 3.1 8B, whose template starts with a BOS
+    # token (the case reference 1 found Ollama adding a second one), and
+    # DeepSeek-R1-Distill-Qwen-7B, a reasoning model with long answers (the
+    # case of reference 1's 16.6 points).
+    add("e3-models", "l1-llamacpp-fp16", spec(
+        "l1-llamacpp-fp16", "llama.cpp", "llama-8b", "fp16", repeats=3, flags=LLAMA,
+    ))  # fmt: skip
+    add("e3-models", "l2-ollama-fp16", spec(
+        "l2-ollama-fp16", "ollama", "llama-8b", "fp16", flags="OLLAMA_NUM_PARALLEL=1",
+        note="The Modelfile sets repeat_penalty 1.0; raw mode, as reference 1 ran it.",
+    ))  # fmt: skip
+    add("e3-models", "l3-vllm-bf16", spec(
+        "l3-vllm-bf16", "vllm", "llama-8b", "bf16", repeats=3,
+        flags=f"{VLLM} --dtype bfloat16 --no-enable-prefix-caching",
+    ))  # fmt: skip
+    add("e3-models", "l4-reference-bf16", spec(
+        "l4-reference-bf16", "transformers", "llama-8b", "bf16",
+        flags="hermeval reference-server --dtype bfloat16",
+        note="bf16, since fp32 8B does not fit 24 GB.",
+    ))  # fmt: skip
+    long = {"items": 300, "max_tokens": 8192, "context": 10240}
+    llama_long = "-c 10240 -np 1 -ngl 99"
+    add("e3-models", "d1-llamacpp-fp16", spec(
+        "d1-llamacpp-fp16", "llama.cpp", "r1-7b", "fp16", flags=llama_long, **long,
+    ))  # fmt: skip
+    add("e3-models", "d2-ollama-fp16", spec(
+        "d2-ollama-fp16", "ollama", "r1-7b", "fp16", flags="OLLAMA_NUM_PARALLEL=1",
+        note="repeat_penalty 1.0 in the Modelfile.", **long,
+    ))  # fmt: skip
+    add("e3-models", "d3-ollama-fp16-default-penalty", spec(
+        "d3-ollama-fp16-default-penalty", "ollama", "r1-7b", "fp16",
+        flags="OLLAMA_NUM_PARALLEL=1", served_suffix="-default-penalty",
+        note="No repeat_penalty line: Ollama's default, reference 1's 11.7 points.", **long,
+    ))  # fmt: skip
+    add("e3-models", "d4-vllm-bf16", spec(
+        "d4-vllm-bf16", "vllm", "r1-7b", "bf16",
+        flags="VLLM_USE_FLASHINFER_SAMPLER=0 --max-model-len 10240 --seed 0 "
+        "--dtype bfloat16 --no-enable-prefix-caching", **long,
+    ))  # fmt: skip
+
+    # E4, batch invariance (W5): each deterministic mode at 1, 8 and 32
+    # requests in flight; batch-invariant answers are the same at all three.
+    for concurrency in (1, 8, 32):
+        add("e4-batch-invariance", f"b-vllm-invariant-c{concurrency}", spec(
+            f"b-vllm-invariant-c{concurrency}", "vllm", "1.5b", "bf16", repeats=2,
+            concurrency=concurrency,
+            flags=f"VLLM_BATCH_INVARIANT=1 {VLLM} --dtype bfloat16 --no-enable-prefix-caching",
+        ))  # fmt: skip
+        add("e4-batch-invariance", f"b-sglang-deterministic-c{concurrency}", spec(
+            f"b-sglang-deterministic-c{concurrency}", "sglang", "1.5b", "bf16", repeats=2,
+            concurrency=concurrency,
+            flags=f"{SGLANG} --dtype bfloat16 --enable-deterministic-inference",
+            note="Run inside `nix develop .#sglang`.",
+        ))  # fmt: skip
+
+    # E5, request order (W6): shuffled orders with and without reuse.
+    for seed in (1, 2):
+        add("e5-order", f"o-vllm-prefix-cache-shuffled-{seed}", spec(
+            f"o-vllm-prefix-cache-shuffled-{seed}", "vllm", "1.5b", "bf16",
+            repeats=2 if seed == 1 else 1, order=str(seed),
+            flags=f"{VLLM} --dtype bfloat16",
+        ))  # fmt: skip
+    add("e5-order", "o-vllm-file-order", spec(
+        "o-vllm-file-order", "vllm", "1.5b", "bf16", repeats=2,
+        flags=f"{VLLM} --dtype bfloat16",
+        note="Run 06 of the first GPU runs, again: the file order, prefix cache on.",
+    ))  # fmt: skip
+    add("e5-order", "o-vllm-no-prefix-cache-shuffled-1", spec(
+        "o-vllm-no-prefix-cache-shuffled-1", "vllm", "1.5b", "bf16", order="1",
+        flags=f"{VLLM} --dtype bfloat16 --no-enable-prefix-caching",
+    ))  # fmt: skip
+    add("e5-order", "o-llamacpp-prompt-cache-shuffled-1", spec(
+        "o-llamacpp-prompt-cache-shuffled-1", "llama.cpp", "1.5b", "fp16", order="1",
+        flags=LLAMA, cache_prompt=True,
+    ))  # fmt: skip
+    add("e5-order", "o-llamacpp-shuffled-1", spec(
+        "o-llamacpp-shuffled-1", "llama.cpp", "1.5b", "fp16", order="1", flags=LLAMA,
+    ))  # fmt: skip
+
+    # E6, a second GPU architecture: the core runs on an A100 (Ampere).
+    core = [
+        ("x-llamacpp-fp16", "llama.cpp", "fp16", LLAMA, 2, 1),
+        ("x-ollama-fp16", "ollama", "fp16", "OLLAMA_NUM_PARALLEL=1", 1, 1),
+        ("x-vllm-bf16", "vllm", "bf16", f"{VLLM} --dtype bfloat16 --no-enable-prefix-caching", 2, 1),
+        ("x-vllm-fp16", "vllm", "fp16", f"{VLLM} --dtype float16 --no-enable-prefix-caching", 2, 1),
+        ("x-vllm-invariant-c32", "vllm", "bf16",
+         f"VLLM_BATCH_INVARIANT=1 {VLLM} --dtype bfloat16 --no-enable-prefix-caching", 2, 32),
+        ("x-sglang-deterministic-c32", "sglang", "bf16",
+         f"{SGLANG} --dtype bfloat16 --enable-deterministic-inference", 2, 32),
+        ("x-reference-fp32", "transformers", "fp32", "hermeval reference-server --dtype float32", 1, 1),
+    ]  # fmt: skip
+    for name, engine, precision, flags, repeats, concurrency in core:
+        add("e6-architecture", name, spec(
+            name, engine, "1.5b", precision, flags=flags, repeats=repeats,
+            concurrency=concurrency, hardware="a100",
+        ))  # fmt: skip
+    return found
+
+
+if __name__ == "__main__":
+    total = 0
+    for folder, specs in experiments().items():
+        directory = HERE / "specs" / folder
+        directory.mkdir(parents=True, exist_ok=True)
+        for name, text in specs:
+            (directory / f"{name}.toml").write_text(text)
+        total += len(specs)
+        print(f"{len(specs):3} specs in specs/{folder}")
+    print(f"{total} specs")

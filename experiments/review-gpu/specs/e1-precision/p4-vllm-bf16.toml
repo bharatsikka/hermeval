@@ -1,0 +1,59 @@
+# Written by make-specs.py; change that file, not this one.
+# vLLM in bf16 again, with the prefix cache off, beside p1.
+
+[run]
+name = "p4-vllm-bf16"
+
+[local]
+endpoint = "http://127.0.0.1:8000/v1"
+dataset_path = "../../data/gsm8k-test.jsonl"
+model_path = "../../models/Qwen2.5-1.5B-Instruct"
+
+[engine]
+name = "vllm"
+version = "0.33.0"
+flags = "VLLM_USE_FLASHINFER_SAMPLER=0 --max-model-len 4096 --seed 0 --dtype bfloat16 --no-enable-prefix-caching"
+
+[model]
+name = "Qwen2.5-1.5B-Instruct"
+served_name = "qwen2.5-1.5b-instruct"
+format = "safetensors"
+quantisation = "bf16"
+revision = "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
+sha256 = "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e"
+
+[dataset]
+name = "gsm8k"
+split = "test"
+items = 500
+sha256 = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+licence = "MIT"
+
+[prompt]
+system = "Solve the problem step by step. End with the final number alone on the last line."
+template = "{question}"
+render = "hermeval"
+text_sha256 = ""   # fill in from `hermeval check`; the same on every engine
+
+[settings]
+temperature = 0.0
+seed = 0
+top_p = 1.0
+max_tokens = 512
+context_length = 4096
+stream = true
+logprobs = true
+top_logprobs = 5
+
+[scoring]
+method = "last_number"
+
+[determinism]
+repeats = 3
+
+[batching]
+concurrency = 1
+
+[hardware]
+gpu = "RTX 4090"
+gpu_count = 1

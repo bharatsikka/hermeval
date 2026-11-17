@@ -89,6 +89,12 @@ These changes alter report columns and JSON fields, so the next release is
   and device at `/reference/info`, which the checklist verifies. Specs use
   `engine.name = "transformers"`; `pip install "hermeval[reference]"` adds
   PyTorch and transformers. Tested against a fake model so far.
+- `experiments/review-gpu/`: the plan for the GPU runs a review of the
+  first ones asked for (precision, the reference engine, Llama 3.1 and a
+  reasoning model, batch invariance, request order, a second GPU
+  architecture, misconfigurations caught, parity with
+  lm-evaluation-harness), with hypotheses and decision rules written
+  before the runs, costs from Runpod's prices, and 41 specs. Not run yet.
 
 ### Changed
 
