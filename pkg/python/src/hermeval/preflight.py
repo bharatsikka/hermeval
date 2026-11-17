@@ -1171,6 +1171,19 @@ def _repeatability(spec, add, configuration=None, task=None, process=None) -> No
                     "engine.flags.",
                 )
             )
+    if name in ("llama.cpp", "ollama", "hosted") and concurrency > 1:
+        # llama.cpp and Ollama batch requests from several slots together,
+        # with no mode that makes the result independent of the batch (GPU
+        # run 04: 8 in flight changed 5% of answers between repeats); a
+        # hosted service does what it does.
+        problems.append(
+            (
+                f"{concurrency} requests in flight: {name} batches them, and an "
+                "answer can depend on what else is in the batch",
+                "Set batching.concurrency = 1 for repeatable answers.",
+                [("batching", "concurrency", 1)],
+            )
+        )
     if name in ("vllm", "sglang") and concurrency > 1:
         on, basis = deterministic_mode(spec, configuration, process)
         mode = {

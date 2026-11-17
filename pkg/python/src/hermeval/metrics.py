@@ -792,6 +792,19 @@ def final_level(run: dict) -> tuple[str | None, str | None]:
     return "hermetic", None
 
 
+def _wall(run: dict) -> float | None:
+    """Seconds from the first request's start to the last answer, over every
+    pass (pauses between a stop and a continuation included); None for runs
+    from before answers recorded when they arrived."""
+    records = [r for one in run["passes"] for r in one["records"]]
+    if not records or not all(
+        r.get("finished_at") and r.get("seconds") for r in records
+    ):
+        return None
+    start = min(r["finished_at"] - r["seconds"] for r in records)
+    return round(max(r["finished_at"] for r in records) - start, 2)
+
+
 def summarise(directory: str | Path) -> dict[str, Any]:
     """What a finished run amounted to: written beside its answers."""
     run = load(directory)
@@ -803,6 +816,9 @@ def summarise(directory: str | Path) -> dict[str, Any]:
         "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "gpu_memory_used_mib": gpu_memory_used(),
         "answers": sum(len(one["records"]) for one in run["passes"]),
+        # The sum of every answer's latency: with several requests in flight
+        # it is more than the time the run took (wall_seconds).
         "seconds_total": round(sum(seconds), 2),
+        "wall_seconds": _wall(run),
         **measured,
     }

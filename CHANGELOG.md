@@ -98,6 +98,25 @@ These changes alter report columns and JSON fields, so the next release is
 
 ### Changed
 
+- The Quick start and the UI's starting spec: 20 questions, one pass,
+  no token probabilities and the "step by step" prompt (the README's
+  example also uses the `gsm8k` scorer), with the time it takes on a
+  laptop, and a path from a clone while the repository is private.
+- The checklist warns about several requests in flight on llama.cpp,
+  Ollama and hosted services too (GPU run 04 changed 5% of answers that
+  way), not only on vLLM and SGLang.
+- *Tokens per second* is *Tokens per second, per answer*; `summary.json`
+  adds `wall_seconds`, the time the run took, beside `seconds_total`, the
+  sum of the answers' latencies.
+- The GPU write-up's inaccuracies, from a review of the repository: the
+  vLLM prefix cache changed 54.6% of answer texts (14.2% is the extracted
+  answers); the log-probability error is a root mean square; the
+  deterministic modes cost 8 to 11% per answer at 7B; Ollama's reload
+  cost 20.9 against 4.4 seconds per answer (17.2 and 3.0 were first
+  tokens); batch-invariant vLLM against llama.cpp (p = 0.025 before
+  correction) is reported, with the family each adjusted p is over. The
+  two deliberate mismatches' outputs, from the pod's log, are in
+  `experiments/feasibility/mismatches/`.
 - The documentation's claims, corrected after a review against the papers
   hermeval builds on: one meaning of *hermetic* in the README,
   `docs/explained.md` and `docs/outputs.md`; the weights check described as

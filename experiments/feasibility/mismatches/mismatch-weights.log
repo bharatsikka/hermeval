@@ -1,0 +1,4 @@
+hermeval: the checklist has 1 item(s) to fix before a run:
+  weights: the engine loaded weights_sha256 28f5b91966b3878936dfa33b5df1a05468a7897f547283017ee04cfca27d3608, the spec declares 0000000000000000000000000000000000000000000000000000000000000000
+    -> Load the declared model, or update the spec if this one is intended.
+(hermeval check experiments/feasibility/specs/gpu/mismatch-weights.toml shows the whole checklist)

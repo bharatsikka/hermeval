@@ -1,0 +1,4 @@
+hermeval: the checklist has 1 item(s) to fix before a run:
+  prompt: the rendered prompts hash to 5251c0c1b73d7aa1446dcaafedd945d36d8980ca17f62ce6b18f5f8499ea5c68, the spec declares 0000000000000000000000000000000000000000000000000000000000000000
+    -> The prompt template or the model's chat template changed. Restore it, or if the change is intended, set in [prompt]: text_sha256 = "5251c0c1b73d7aa1446dcaafedd945d36d8980ca17f62ce6b18f5f8499ea5c68"
+(hermeval check experiments/feasibility/specs/gpu/mismatch-prompt.toml shows the whole checklist)

@@ -142,10 +142,12 @@ hermeval is not on PyPI yet, so `pip install hermeval` does not work.
 
 ## Quick start
 
-In a hermeval shell (`nix develop github:bharatsikka/hermeval`), get a small
-model and a question set. Qwen2.5-0.5B-Instruct (about 490 MB, Apache-2.0)
-answers in seconds on a laptop's CPU; GSM8K's test set (1,319 school maths
-questions, MIT licence) is already in the format hermeval reads:
+Open a hermeval shell: `nix develop github:bharatsikka/hermeval`, or, from
+a clone of the repository (needed while it is private), `nix develop` in
+it. Then get a small model and a question set. Qwen2.5-0.5B-Instruct
+(about 490 MB, Apache-2.0) runs on a laptop's CPU, at a few tokens a
+second; GSM8K's test set (1,319 school maths questions, MIT licence) is
+already in the format hermeval reads:
 
 ```sh
 curl -L -o model.gguf https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf
@@ -163,12 +165,16 @@ Write the spec in the browser (it creates `run.toml`, starts with the first
 the [example below](#configuration):
 
 ```sh
-nix run github:bharatsikka/hermeval#ui
+hermeval ui
 ```
 
-(or `hermeval ui` in a hermeval shell).
+(or, without a shell, `nix run github:bharatsikka/hermeval#ui`; from a
+clone, `nix run .#ui`).
 
-Check it, run it, and compare runs:
+Check it, run it, and compare runs. The example spec asks 20 questions
+once, without token probabilities; on a laptop's CPU each answer takes
+about a minute (50 to 90 seconds on an 8-core Intel Mac), so the run takes
+15 to 30 minutes, and much less on Apple silicon or a GPU:
 
 ```sh
 hermeval check run.toml
@@ -191,7 +197,7 @@ ok       engine: llama.cpp answers at http://127.0.0.1:8080/v1
 ok       engine version: the engine reports b9190-b64739e, as declared
 ok       weights: the engine loaded the declared weights
 warning  prompt: 20 prompts render to 1867 tokens; not pinned
-         -> Add to [prompt]: tokens_sha256 = "6970bd67..."
+         -> Add to [prompt]: tokens_sha256 = "9d2c621a..."
 ok       repeatability: the settings ask for repeatable answers
 ok       engine build: the engine runs from the Nix store (/nix/store/...)
 warning  hardware: not pinned (this machine: no NVIDIA GPU; ...)
@@ -250,7 +256,7 @@ you each hash to fill in. Empty hashes mean "not pinned yet".
 [run]                          # a label; not part of the spec's hash
 name = "qwen-llamacpp-q4"
 
-[local]                        # paths on this machine; not part of the hash
+[local]                        # required: paths on this machine; not part of the hash
 endpoint = "http://127.0.0.1:8080/v1"
 dataset_path = "questions.jsonl"
 model_path = "model.gguf"      # optional: lets hermeval read the chat template
@@ -273,7 +279,7 @@ sha256 = ""                    # from `hermeval check`
 licence = "MIT"                # the dataset's own licence, from its card
 
 [prompt]                       # required
-system = "Solve the problem. End with the final number alone on the last line."
+system = "Solve the problem step by step. End with the final number alone on the last line."
 template = "{question}"
 render = "engine"              # or "hermeval" (chat template applied here), or "plain"
 # tokens_sha256 = ""           # optional: pins the rendered tokens
@@ -283,17 +289,17 @@ temperature = 0.0
 seed = 0
 max_tokens = 512
 cache_prompt = false           # llama.cpp: no reuse of work between requests
-logprobs = true                # token probabilities, for token-level comparison
-top_logprobs = 5
+# logprobs = true              # token probabilities, for token-level comparison
+# top_logprobs = 5             # (much slower on llama.cpp; turn on for a few questions)
 stream = true                  # optional: time to first token and between tokens
 
 [scoring]                      # optional; see "Other kinds of task" below
-method = "last_number"         # or gsm8k, exact_match, regex, token_f1, rouge_l,
-                               # bleu, multiple_choice, choice_logprob
+method = "gsm8k"               # or last_number, exact_match, regex, token_f1,
+                               # rouge_l, bleu, multiple_choice, choice_logprob
 
 [determinism]                  # optional
-repeats = 3
-seeds = [0, 1, 2]              # optional: one pass per seed
+repeats = 1                    # 2 or more to see whether the answers repeat
+# seeds = [0, 1, 2]            # one pass per seed; at temperature 0 they add only time
 cold_start = false             # Ollama: unload the model before each request
 
 [batching]                     # optional
@@ -402,7 +408,7 @@ every field and every measure in the report.
 | With 32 questions in flight, vLLM and SGLang changed 78–91% of answers and 6–20% of verdicts between repeats of the same run; their deterministic modes made ten repeats byte-identical (run-to-run determinism; we did not test whether they give the same answers at other batch sizes) | ours, GPU |
 | With one question at a time, only reused work (llama.cpp's prompt cache, vLLM's prefix cache at 1.5B, an Ollama model kept loaded) made answers change between repeats; turning it off made every answer repeat | ours, GPU |
 | Ollama's default repetition penalty changed a third of its answers and a fifth of its verdicts against llama.cpp on the same weights (score −3.0 points, not significant on 500 questions; [1] found 11.7 on a reasoning model); set to 1.0 and reloaded per question, Ollama gave llama.cpp's answers byte for byte | ours, GPU |
-| Across engines and precisions, no score difference was distinguishable on 500 questions (paired 95% intervals up to −6.6 to +1.4 points; a difference needed about 4 points to be significant here, and about 6 to be found reliably), while 2–21% of verdicts differed. The vLLM and SGLang runs used bf16 weights and the llama.cpp runs fp16, so engine and precision are not separated | ours, GPU |
+| Across engines and precisions, no score difference was distinguishable on 500 questions after correction for several comparisons (paired 95% intervals up to −6.6 to +1.4 points; a difference needed about 4 points to be significant here, and about 6 to be found reliably), while 2–21% of verdicts differed. Before correction, batch-invariant vLLM was 4.8 points below llama.cpp at 1.5B (interval −8.8 to −0.8, p = 0.025; 0.150 adjusted) The vLLM and SGLang runs used bf16 weights and the llama.cpp runs fp16, so engine and precision are not separated | ours, GPU |
 | The same chat template, applied by hermeval, gave the same 46,328 prompt tokens on all four engines | ours, GPU |
 | Run again on a second RTX 4090 (another data center, driver and CPU) from the 0.3.0 tag, five of six setups gave byte-identical answers (13,500 answers); batching without a deterministic mode reproduced its disagreement rate (91%), not its answers | ours, GPU |
 
@@ -445,7 +451,7 @@ to compare with. *Not covered* means neither.
 | Compute precision | verified for SGLang, else declared | SGLang's `dtype`; vLLM's `--dtype` in `engine.flags`; llama.cpp and Ollama compute in the weights' types |
 | Attention kernels, CUDA graphs | verified where reported, else not covered | SGLang's `/server_info`; `VLLM_ATTENTION_BACKEND` in vLLM's process environment |
 | Hardware: GPU, driver, processor | verified with `[hardware]`, else recorded | `[hardware]` against `nvidia-smi` and the processor's name; a different machine stops the run |
-| Memory, the model's storage | recorded | they change timing (an Ollama reload took 17.2 s on one machine and 3.0 s on another), not answers |
+| Memory, the model's storage | recorded | they change timing (with Ollama reloaded before each question, an answer took 20.9 s on one machine and 4.4 s on another), not answers |
 | Order of the questions, questions in flight | declared and recorded | `determinism.order` (file order, or shuffled with a seed) and `batching.concurrency`; the manifest records the order's hash |
 | hermeval and its environment | recorded | version, commit, Nix environment, repository state |
 
@@ -552,7 +558,7 @@ nix flake check -L     # what CI runs
 | `consistency` | one version everywhere, no broken link in the docs, a valid example spec, engine lock files for the pinned Python |
 | `ruff`, `licence`, `citation` | lint and formatting; a licence header on every source file; a valid `CITATION.cff` |
 
-The Python tests (about 170) cover the edge cases too: broken or truncated
+The Python tests (over 300) cover the edge cases too: broken or truncated
 files, datasets missing fields, typos in a spec, engines that drop the connection or answer
 with something that is not JSON, stopping and resuming, and result files
 written by older versions. CI runs the whole check on Linux for every pull

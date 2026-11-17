@@ -253,7 +253,7 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 |---|---|---|
 | `manifest.json` | what was declared and what was observed about the environment | when the run starts |
 | `responses.jsonl` | one line per answer, with the engine's full reply | as each answer arrives |
-| `summary.json` | the run's scores, lengths and timing, its level, and for vLLM the prefix cache's counters at the end (`prefix_cache_at_end`; the manifest has them at the start) | when the run completes |
+| `summary.json` | the run's scores, lengths and timing (`seconds_total` is the sum of the answers' latencies, `wall_seconds` the time the run took), its level, and for vLLM the prefix cache's counters at the end (`prefix_cache_at_end`; the manifest has them at the start) | when the run completes |
 
 ## manifest.json
 
@@ -555,7 +555,7 @@ the reasoning follows Miller (2024), "Adding Error Bars to Evals"
 | No answer found | share of answers with no value to score |
 | Mean graded score | `token_f1`, `rouge_l`, `bleu`: the mean of each answer's value from 0 to 1 (the score is the share at or above `threshold`) |
 | Score by probability per character | `choice_logprob`: the share right when each choice's log-probability is divided by its length in characters (the harness's acc_norm; the score is its acc) |
-| Seconds per answer, 95th percentile, Tokens per second | timing as seen from hermeval: the latency of each answer, and answer tokens per second of each answer |
+| Seconds per answer, 95th percentile, Tokens per second, per answer | timing as seen from hermeval: the latency of each answer, and answer tokens per second of each answer's own time (with several requests in flight, not the engine's throughput: see Throughput) |
 | Throughput (tokens/s) | answer tokens per second of wall-clock time over each pass (from the start of its first request to its last answer), averaged over passes: it counts answers produced in parallel, which seconds per answer does not. Needs each answer's arrival time (`finished_at`, recorded from 0.4.0); a pass that was stopped and continued counts the pause |
 | First token, 95th percentile | streamed runs: seconds until the first token arrived ("TTFT" in [1]); `--format json` also gives the median and the 99th percentile |
 | Between tokens | streamed runs: average time between tokens ("ITL" in [1]) |

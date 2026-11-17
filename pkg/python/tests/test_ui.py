@@ -14,9 +14,10 @@ def test_a_new_spec_is_complete_and_asks_for_repeatable_answers(tmp_path):
     spec = L.read_or_new(tmp_path / "new.toml")
     assert spec["engine"]["name"] == "llama.cpp"
     assert spec["settings"]["cache_prompt"] is False
-    # ... and records token probabilities, so runs can be compared closely.
-    assert spec["settings"]["logprobs"] is True
-    assert spec["settings"]["top_logprobs"] == 5
+    # ... and starts small: one pass, no token probabilities (slow on CPU).
+    assert "logprobs" not in spec["settings"]
+    assert "step by step" in spec["prompt"]["system"]
+    assert spec.get("determinism", {}).get("repeats", 1) == 1
     # The starting spec survives the form unchanged, apart from empty values.
     saved = L.from_form(spec, L.to_form(spec))
     assert "version" not in saved["engine"]
