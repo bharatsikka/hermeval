@@ -13,6 +13,8 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-17
+
 ### Added
 
 - The checklist compares `engine.flags` with how the engine says it was
@@ -45,7 +47,9 @@ that produced it.
   (`experiments/feasibility/reports/`, made by `make-gpu-reports.sh`). Each
   run's manifest and summary are committed; the answers and the engines'
   logs are attached to the release. The README's Background and
-  `docs/explained.md` summarise the findings.
+  `docs/explained.md` summarise the findings. The runs made before the
+  engine-configuration and resume changes below lack the manifest's
+  `engine_configuration` field and record the older weights hash.
 - `tests/nix/cli.sh` checks every stored result, including those committed
   without their answers.
 
@@ -189,7 +193,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/bharatsikka/hermeval/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/bharatsikka/hermeval/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/bharatsikka/hermeval/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/bharatsikka/hermeval/releases/tag/v0.1.0
