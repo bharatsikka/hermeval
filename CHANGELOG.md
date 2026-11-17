@@ -103,6 +103,11 @@ These changes alter report columns and JSON fields, so the next release is
 
 ### Changed
 
+- `docs/licences.md` no longer lists HellaSwag as MIT: neither its card
+  nor its repository states a licence. The GPU plan lists the SHA-256
+  Mistral publishes for each weights file, to check before conversion,
+  and notes that DeepSeek-R1-Distill-Qwen-7B is fine-tuned from
+  Qwen2.5-Math-7B (Apache-2.0).
 - Only models and data that are not gated and are licensed for commercial
   use, in the experiments and examples (CONTRIBUTING, `docs/licences.md`):
   the GPU plan uses Mistral-7B-Instruct-v0.3 (Apache-2.0) instead of Llama

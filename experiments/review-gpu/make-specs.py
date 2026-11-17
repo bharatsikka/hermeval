@@ -41,12 +41,23 @@ QWEN = {
         "name": "Mistral-7B-Instruct-v0.3",
         "revision": "c170c708c41dac9275d15a8fff4eca08d52bab71",
     },
-    # MIT, not gated.
+    # MIT, not gated; its card says it is fine-tuned from Qwen2.5-Math-7B
+    # (Apache-2.0).
     "r1-7b": {
         "name": "DeepSeek-R1-Distill-Qwen-7B",
         "revision": "916b56a44061fd5cd7d6a8fb632557ed4f724f60",
     },
 }
+# The SHA-256 Mistral publishes for each weights file of
+# Mistral-7B-Instruct-v0.3 at revision c170c708 (Hugging Face's LFS hashes),
+# checked on the machine before the files are converted or served. A spec
+# pins the model directory's hash instead, filled in there from these files.
+MISTRAL_FILES = {
+    "model-00001-of-00003.safetensors": "ce6fb6f6f4d0183f4813cbf4ece24109da629a08d4210da46f77e1d8b0bd5c19",
+    "model-00002-of-00003.safetensors": "8c0e72f148366b6a3709e002a98706a33d31aec8515090c856c95b2044f92ae0",
+    "model-00003-of-00003.safetensors": "905dd405363e43d95779c1c1155a2dbfd36155914ae95dbd934e12e490cfb4ca",
+    "tokenizer.model": "37f00374dea48658ee8f5d0f21895b9bc55cb0103939607c8185bfd1c6ca1f89",
+}  # fmt: skip
 ENGINES = {
     "llama.cpp": ("9190", "http://127.0.0.1:8080/v1"),
     "ollama": ("0.32.3", "http://127.0.0.1:11434/v1"),
