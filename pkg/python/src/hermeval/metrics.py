@@ -296,6 +296,7 @@ def measure(run: dict) -> dict[str, Any]:
         and r["prompt"].get("token_count") is not None
         and r.get("prompt_tokens") is not None
     ]
+    reached = final_level(run)
     return {
         "name": run["name"],
         "items": items,
@@ -379,7 +380,15 @@ def measure(run: dict) -> dict[str, Any]:
             else None
         ),
         "token_detail": tokens(first[0]) is not None,
-        "hermetic": bool(run["manifest"].get("hermetic")),
+        # The run's level once finished; None for runs from before 0.4.0,
+        # whose `hermetic` meant the dataset and weights were verified.
+        "level": reached[0],
+        "level_reason": reached[1],
+        "hermetic": (
+            reached[0] == "hermetic"
+            if reached[0] is not None or "level" in run["manifest"]
+            else bool(run["manifest"].get("hermetic"))
+        ),
         # Token F1, ROUGE-L and BLEU: the mean of each answer's number from
         # 0 to 1 (the score above is the share at or above the threshold).
         "graded_mean": (
@@ -667,6 +676,29 @@ def across(runs: list[dict]) -> dict[str, Any] | None:
             [[r["correct"] for r in f] for f in firsts]
         ),
     }
+
+
+def final_level(run: dict) -> tuple[str | None, str | None]:
+    """The level a finished run keeps, and why it is lower than the one its
+    checks reached. *Hermetic* needs the repeats to show identical answers:
+    a run with no seed repeated, or whose answers changed between repeats,
+    is *verified*. None for a run from before 0.4.0, which has no level."""
+    started = run["manifest"].get("level")
+    if started is None and "level" not in run["manifest"]:
+        return None, None
+    if started != "hermetic":
+        return started, None
+    groups = _repeat_groups(run)
+    if not groups:
+        return (
+            "verified",
+            "no seed was repeated, so the answers were not seen to repeat",
+        )
+    for group in groups:
+        texts = [[r["text"] for r in one["records"]] for one in group]
+        if any(t != texts[0] for t in texts[1:]):
+            return "verified", "answers changed between repeats"
+    return "hermetic", None
 
 
 def summarise(directory: str | Path) -> dict[str, Any]:

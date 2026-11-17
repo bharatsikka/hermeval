@@ -73,13 +73,22 @@ from the exam room, not the student.
 
 hermeval treats an evaluation like a careful experiment. "Hermetic" means
 sealed, and that is the aim: nothing that changes the result should get in
-unnoticed. Today hermeval reaches part of it. When it says a run is
-*hermetic*, it means the question list and the model file are pinned by
-their fingerprints, the program reported loading that model file, and
-nothing in the checklist stops the run. Some things are only written down,
-not checked: the graphics card, how the program was built, and settings
-the program does not report. Whether the answers repeat is a separate
-question, which the repeats answer.
+unnoticed. hermeval says how close a run gets, in four steps:
+
+- **Declared**: everything is written down and nothing stops the run.
+- **Verified**: the question list, the model file the program says it
+  loaded, and the exact question text the model receives all match their
+  fingerprints.
+- **Hermetic**: also the computer's graphics card is the one written down,
+  the program's exact build is known, nothing in the settings lets answers
+  change by chance, and asking every question twice gave the same answers.
+- **Reproduced**: the same exam on a second computer gave the same answers,
+  letter for letter.
+
+Some settings can only be taken on trust, because the program does not
+report them; hermeval says when it has done that ("declared, not
+verified"). No step says the score is right, only that it is known what
+produced it.
 
 1. **It writes everything down.** Before a run, you describe it in a small
    file: which program, which version, which model, which questions, every
@@ -187,7 +196,7 @@ in the [GPU results](../experiments/feasibility/GPU-RESULTS.md).
 | Evaluation, eval | an exam for a model: questions with known answers, and a score |
 | Spec | hermeval's description of one evaluation: everything it depends on |
 | Hash | a short fingerprint of a file; any change to the file changes it |
-| Hermetic | the question list and the model file are pinned by fingerprint, the program reported loading that file, and nothing in the checklist stops the run |
+| Level | how far a run is checked: declared, verified, hermetic (sealed: everything pinned and the answers repeat) or reproduced (the same answers on another computer) |
 | Token | a piece of a word; models read and write in tokens |
 | Chat template | the format a model expects its questions in |
 | Repeat, seed | running the exam again; a seed is a number that fixes the program's randomness |

@@ -46,6 +46,29 @@ These changes alter report columns and JSON fields, so the next release is
 - Report: throughput, answer tokens per second of wall-clock time, which
   counts answers produced in parallel. Each answer now records when it
   arrived (`finished_at`).
+- Levels: a run is *declared*, *verified*, *hermetic* or *reproduced*.
+  `hermeval check` ends with the level and what the next one needs; the
+  manifest records `level`, the summary the level the finished run keeps,
+  and `hermeval report` awards *reproduced* to hermetic runs of one spec on
+  different machines with byte-identical answers. The UI's status box and
+  `hermeval guide` explain them.
+- `[hardware]`: an optional pin of the GPU, their number, the driver and
+  the processor; a different machine stops the run. The report notes runs
+  whose hardware differs from the baseline's.
+- Checks that verify what used to be declared: SGLang's deterministic mode
+  from `/server_info`; vLLM's batch-invariant mode from the engine
+  process's environment (Linux, same machine); the engine's build from the
+  process on the endpoint's port (the Nix store, or hermeval's lock file);
+  the weights' precision from the model file; SGLang's compute precision
+  and attention kernels. Each item the checklist accepts says whether it
+  was verified or declared (`basis`).
+- Manifests record a random identifier of the installation (kept in
+  hermeval's cache; nothing about the machine goes into it), the machine's
+  memory and the model's storage, the engine's process, and the weights'
+  precision.
+- The engine-process checks (finding the engine with `lsof`, reading
+  `VLLM_BATCH_INVARIANT` from `/proc`) are tested against fakes only so
+  far; their first run on real engines is part of the next GPU session.
 
 ### Changed
 
@@ -68,6 +91,12 @@ These changes alter report columns and JSON fields, so the next release is
   into a table about the score and one about answers and verdicts.
 - Report: pass@k is left out for runs whose passes give identical verdicts,
   and labelled as measuring nondeterminism at temperature 0.
+- *Hermetic* now means the hermetic level, which needs the prompt pinned,
+  the hardware pinned, the engine's build identified and repeats that
+  agree. What it meant before (the dataset and weights verified) is close
+  to the new *verified*. Manifests from earlier versions keep their value
+  and the report labels it "(0.3)". The checklist's last line is now
+  `level: ...` instead of `hermetic: yes/no`.
 
 ## [0.3.3] - 2026-11-17
 

@@ -209,3 +209,36 @@ def _metadata(path: str | Path, keys: set[str]) -> dict[str, Any]:
         return found
     finally:
         data.close()
+
+
+def tensor_infos(path: str | Path) -> list[dict[str, Any]]:
+    """Each tensor's name, shape and type number (ggml's), without reading
+    the weights themselves."""
+    return _complete(path, _tensor_infos)
+
+
+def _tensor_infos(path: str | Path) -> list[dict[str, Any]]:
+    with open(path, "rb") as file:
+        data = mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ)
+    try:
+        if data[:4] != MAGIC:
+            raise ValueError(f"{path} is not a GGUF file")
+        reader = _Reader(data)
+        reader.position = 4
+        reader.scalar("I")
+        tensor_count = reader.scalar("Q")
+        metadata_count = reader.scalar("Q")
+        for _ in range(metadata_count):
+            reader.string()
+            kind = reader.scalar("I")
+            reader.value(kind, hashlib.sha256())
+        found = []
+        for _ in range(tensor_count):
+            name = reader.string().decode("utf-8", errors="replace")
+            shape = [reader.scalar("Q") for _ in range(reader.scalar("I"))]
+            kind = reader.scalar("I")
+            reader.scalar("Q")
+            found.append({"name": name, "shape": shape, "type": kind})
+        return found
+    finally:
+        data.close()

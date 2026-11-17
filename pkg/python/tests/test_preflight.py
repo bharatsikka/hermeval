@@ -52,7 +52,7 @@ def test_following_the_fixes_makes_the_spec_hermetic(engine, write_spec, tmp_pat
     checks = preflight.preflight(spec)
     named = by_name(checks)
     assert [named[n].status for n in ("dataset", "weights", "prompt")] == ["ok"] * 3
-    assert preflight.hermetic(checks)
+    assert preflight.level(checks) == "verified"
 
 
 def test_mismatches_block_the_run(engine, write_spec, tmp_path):

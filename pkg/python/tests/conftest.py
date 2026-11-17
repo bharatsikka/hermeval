@@ -410,6 +410,13 @@ class FakeEngine:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
 
+@pytest.fixture(autouse=True)
+def private_cache(tmp_path, monkeypatch):
+    """hermeval's cache (the installation id) in the test's own folder, never
+    the user's."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+
+
 @pytest.fixture
 def engine():
     fake = FakeEngine()

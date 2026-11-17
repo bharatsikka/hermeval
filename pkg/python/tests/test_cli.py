@@ -18,14 +18,17 @@ def test_check_prints_the_checklist_and_fails_when_blocked(write_spec, engine, c
     output = capsys.readouterr().out
     assert "BLOCKED  engine: cannot reach" in output
     assert "-> Start the engine, for example: llama-server" in output
-    assert output.rstrip().endswith("hermetic: no (1 to fix before a run)")
+    assert output.rstrip().endswith("level: none (1 to fix before a run)")
 
 
 def test_check_as_json(write_spec, engine, capsys):
     main(["check", str(write_spec()), "--json"])
     result = json.loads(capsys.readouterr().out)
     assert result["blocked"] is False and result["hermetic"] is False
-    assert {"name", "status", "message", "fix", "apply"} == set(result["checks"][0])
+    assert result["level"] == "declared"
+    assert {"name", "status", "message", "fix", "apply", "basis"} == set(
+        result["checks"][0]
+    )
 
 
 def test_run_with_a_wrong_hash_is_one_line(write_spec, engine, tmp_path):
@@ -43,7 +46,7 @@ def test_run_shows_progress(write_spec, engine, tmp_path, capsys):
     progress = [line.rsplit("  ", 1)[0] for line in answers]
     assert progress == ["1/4  right", "2/4  wrong", "3/4  wrong", "4/4  wrong"]
     assert outcome.startswith("score 25.0% (95% interval ")
-    assert outcome.endswith("on 4 questions, 1 pass; hermetic: no")
+    assert outcome.endswith("on 4 questions, 1 pass; level: declared")
     assert captured.err.splitlines()[0].endswith("s")
     assert "example-" in captured.out
 

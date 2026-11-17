@@ -102,8 +102,8 @@ The status box always tells you where you stand:
 | New spec | The file does not exist yet; Save and check creates it. |
 | Unsaved changes | You changed something; save to check it. |
 | Not ready to run | Something stops the run. The checklist says what. |
-| Ready to run, not hermetic | The run would work, but something is not pinned. |
-| Hermetic | The dataset and the weights are pinned, and the engine loaded those weights. It also says how many items are left to review, and whether the answers may not repeat. |
+| Ready to run: declared, or verified | The run would work; the status names what it needs for the next level (see [the levels](outputs.md#hermetic)). |
+| Hermetic | Everything the hermetic level needs is pinned and checked; the run stays hermetic if its repeats give identical answers. It also says how many items are left to review. |
 
 ## 1. Engine
 

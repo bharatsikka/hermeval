@@ -172,6 +172,8 @@ COLUMNS = {
     "Width": "Width of the interval, in points.",
     "Score range": "Lowest and highest score over all passes.",
     "Spread": "Standard deviation of the score over the passes.",
+    "Level": "Declared, verified, hermetic or reproduced: see Start here. Runs from "
+    "before 0.4.0 show what their hermetic meant then.",
     "Hermetic": "Whether the dataset and weights were pinned and the engine loaded "
     "those weights.",
     "Answers changed": "Questions whose answer text differs in any of the repeats of "

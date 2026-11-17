@@ -282,7 +282,12 @@ def _summary_line(summary: dict) -> str:
         )
     passes = summary.get("passes", 1)
     line += f" on {summary.get('items')} questions, {passes} pass{'es' if passes != 1 else ''}"
-    line += f"; hermetic: {'yes' if summary.get('hermetic') else 'no'}"
+    if summary.get("level"):
+        line += f"; level: {summary['level']}"
+        if summary.get("level_reason"):
+            line += f" ({summary['level_reason']})"
+    else:
+        line += f"; hermetic: {'yes' if summary.get('hermetic') else 'no'}"
     return line
 
 

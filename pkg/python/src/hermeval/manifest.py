@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from hermeval import gguf
+from hermeval import gguf, machine
 from hermeval.spec import sha256_file, sha256_path, spec_hash, unpinned
 
 
@@ -286,12 +286,15 @@ def build(
     )
     missing = unpinned(spec)
     verified = model_verified(model, served)
+    model_path = spec.get("local", {}).get("model_path")
+    model_location = (spec_path.parent / model_path).resolve() if model_path else None
     return {
         "spec": spec,
         "spec_hash": spec_hash(spec),
         "unpinned": missing,
-        # Hermetic only if every hash is declared and the weights the engine
-        # loaded were checked against the declared one.
+        # Whether the dataset and weights were pinned and the weights
+        # verified. The run sets `level` and `hermetic` from the whole
+        # checklist (see preflight.level), replacing this first value.
         "hermetic": not missing and verified,
         "model": {
             "served": served,
@@ -318,7 +321,25 @@ def build(
         # for SGLang every startup argument), where it can say.
         "engine_configuration": _engine_configuration(endpoint, spec),
         "engine_lock": engine_lock(spec["engine"]["name"], spec_path.parent),
-        "host": host(),
+        "host": {
+            **host(),
+            "memory_mib": machine.memory_mib(),
+            # Where the model is read from: a reload from a slow disk takes
+            # longer, which changes timing but not answers.
+            "model_storage": machine.storage(model_location),
+        },
+        # Tells two machines apart without saying which they are: two runs
+        # of one spec on different machines with identical answers are
+        # *reproduced*.
+        "machine": machine.fingerprint(),
+        # The engine's process on this machine, where it can be found: its
+        # executable, and the few environment variables that change answers.
+        "engine_process": (
+            machine.engine_process(endpoint)
+            if spec["engine"]["name"] != "hosted"
+            else None
+        ),
+        "weights_precision": machine.weights_precision(model_location),
         "gpus": gpus(),
         "gpu_count": len(found_gpus) if (found_gpus := gpus()) else 0,
         "cuda": cuda_version(),

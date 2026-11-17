@@ -126,6 +126,14 @@ SCHEMA: dict[str, dict[str, str]] = {
         "cold_start": "flag",
     },
     "batching": {"concurrency": "whole"},
+    # The hardware the run must have: compared with what the machine
+    # reports, and a run elsewhere is refused. Optional; part of the hash.
+    "hardware": {
+        "gpu": "text",
+        "gpu_count": "whole",
+        "driver": "text",
+        "cpu": "text",
+    },
 }
 
 # Whole numbers that must be at least this.
@@ -133,6 +141,7 @@ MINIMUM = {
     ("dataset", "items"): 1,
     ("determinism", "repeats"): 1,
     ("batching", "concurrency"): 1,
+    ("hardware", "gpu_count"): 0,
     ("settings", "max_tokens"): 1,
     ("settings", "context_length"): 1,
     ("settings", "top_logprobs"): 0,

@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from hermeval import engines, manifest
+from hermeval import engines, machine, manifest
 from hermeval.spec import REQUIRED_TABLES, problems, sha256_file, sha256_text
 
 OK, WARNING, BLOCKED = "ok", "warning", "blocked"
@@ -41,6 +41,11 @@ class Check:
     fix: str = ""
     # Values that carry out the fix: (table, key, value) to set in the spec.
     apply: list[tuple[str, str, Any]] = field(default_factory=list)
+    # How an item that is ok was established: "verified" (compared with what
+    # the engine, the process or a file reports) or "declared" (taken from
+    # the spec, such as engine.flags, because nothing reports it). Empty
+    # for items where the difference does not arise.
+    basis: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -51,10 +56,86 @@ def blocked(checks: list[Check]) -> bool:
     return any(check.status == BLOCKED for check in checks)
 
 
+# The levels a run reaches, in order. *Reproduced* is awarded only by
+# `hermeval report`, which can compare runs from two machines.
+LEVELS = ("declared", "verified", "hermetic", "reproduced")
+
+# What each level needs beyond the one below it: checklist items that must
+# be ok (present, and with no warning under the same name).
+VERIFIED_NEEDS = ("dataset", "weights", "prompt")
+HERMETIC_NEEDS = ("hardware", "engine build", "environment")
+# Items that must have no warning for *hermetic*.
+HERMETIC_CLEAN = (
+    "repeatability",
+    "deterministic mode",
+    "engine flags",
+    "hidden defaults",
+    "hardware",
+    "engine build",
+    "environment",
+)
+
+
+def _ok(checks: list[Check], name: str) -> bool:
+    found = [check for check in checks if check.name == name]
+    return bool(found) and all(check.status == OK for check in found)
+
+
+def missing_for(checks: list[Check], target: str) -> list[str]:
+    """The checklist items that keep a run below `target` ("verified" or
+    "hermetic"), by name."""
+    names = list(VERIFIED_NEEDS)
+    if target == "hermetic":
+        for name in HERMETIC_NEEDS + HERMETIC_CLEAN:
+            if name not in names:
+                names.append(name)
+    missing = []
+    for name in names:
+        present = [check for check in checks if check.name == name]
+        if name in VERIFIED_NEEDS or name in HERMETIC_NEEDS:
+            if not _ok(checks, name):
+                missing.append(name)
+        elif any(check.status != OK for check in present):
+            missing.append(name)
+    if target == "hermetic":
+        # A deterministic mode taken from engine.flags, not seen running.
+        if any(
+            check.name == "deterministic mode" and check.basis == "declared"
+            for check in checks
+        ):
+            if "deterministic mode" not in missing:
+                missing.append("deterministic mode")
+    return missing
+
+
+def level(checks: list[Check]) -> str | None:
+    """The level a run of these checks reaches before any answer: None when
+    something blocks it, else "declared", "verified" or "hermetic".
+
+    - declared: the spec is complete and nothing blocks the run.
+    - verified: the dataset, the weights the engine reports and the
+      rendered prompt are pinned by hash and match.
+    - hermetic: also the hardware is pinned and matches, the engine's build
+      is identified, hermeval's environment is pinned, nothing makes
+      answers unrepeatable, and a deterministic mode, where batching needs
+      one, is seen running rather than only declared. A finished run keeps
+      *hermetic* only if its repeats gave identical answers (see
+      `metrics.final_level`).
+    """
+    if blocked(checks):
+        return None
+    if missing_for(checks, "verified"):
+        return "declared"
+    if missing_for(checks, "hermetic"):
+        return "verified"
+    return "hermetic"
+
+
 def hermetic(checks: list[Check]) -> bool:
-    """True when nothing is blocked and both content hashes were verified."""
-    verified = {check.name for check in checks if check.status == OK}
-    return not blocked(checks) and {"dataset", "weights"} <= verified
+    """True when the checks reach the *hermetic* level (before 0.4.0: when
+    the dataset and weights were verified; that is now *verified*, with the
+    prompt as well)."""
+    return level(checks) == "hermetic"
 
 
 def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
@@ -66,7 +147,7 @@ def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
     """
     spec_path = Path(spec_path).resolve()
     checks: list[Check] = []
-    add = lambda *arguments: checks.append(Check(*arguments))  # noqa: E731
+    add = lambda *arguments, **named: checks.append(Check(*arguments, **named))  # noqa: E731
 
     # The spec file itself.
     try:
@@ -131,7 +212,26 @@ def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
         _weights(spec, add)
         _prompts(spec, spec_path, add, keep, task)
         _hidden_defaults(spec, add, task)
-    _repeatability(spec, add, configuration, task)
+    endpoint = spec["local"]["endpoint"].rstrip("/")
+    process = (
+        machine.engine_process(endpoint)
+        if reachable and spec["engine"]["name"] != "hosted"
+        else None
+    )
+    _repeatability(spec, add, configuration, task, process)
+    if reachable:
+        _precision(spec, spec_path, add, configuration)
+        _kernels(spec, add, configuration, process)
+        _engine_build(spec, spec_path, add, process)
+    _hardware(spec, add)
+    if machine.fingerprint() is None:
+        add(
+            "installation id",
+            WARNING,
+            "hermeval's cache cannot be written, so this installation has no id "
+            "and its runs cannot be shown as reproduced on another one",
+            f"Make {machine.cache_directory()} writable, or set XDG_CACHE_HOME.",
+        )
     _hosted(spec, add)
     _token_detail(spec, add, task)
     _environment(add)
@@ -891,7 +991,33 @@ def _pin(spec, add, field, observed, what, why) -> None:
         add("prompt", OK, f"{what}, as declared ({field})")
 
 
-def _repeatability(spec, add, configuration=None, task=None) -> None:
+def deterministic_mode(spec, configuration=None, process=None) -> tuple[bool, str]:
+    """Whether the engine's deterministic mode for batching is on, and how
+    that is known: "verified" (the engine or its process says so) or
+    "declared" (engine.flags says so, and nothing reports it).
+
+    - vLLM: the environment variable VLLM_BATCH_INVARIANT=1, read from the
+      engine's process where the operating system allows (Linux, same
+      user); otherwise engine.flags.
+    - SGLang: `enable_deterministic_inference` in its /server_info;
+      otherwise engine.flags.
+    """
+    name = spec["engine"]["name"]
+    flags = spec["engine"].get("flags", "")
+    if name == "vllm":
+        variables = (process or {}).get("variables")
+        if variables is not None:
+            return variables.get("VLLM_BATCH_INVARIANT") == "1", "verified"
+        return "VLLM_BATCH_INVARIANT=1" in flags, "declared"
+    if name == "sglang":
+        reported = (configuration or {}).get("reported") or {}
+        if isinstance(reported.get("enable_deterministic_inference"), bool):
+            return reported["enable_deterministic_inference"], "verified"
+        return "--enable-deterministic-inference" in flags, "declared"
+    return False, "declared"
+
+
+def _repeatability(spec, add, configuration=None, task=None, process=None) -> None:
     name = spec["engine"]["name"]
     settings = spec["settings"]
     determinism = spec.get("determinism", {})
@@ -963,30 +1089,258 @@ def _repeatability(spec, add, configuration=None, task=None) -> None:
                     "engine.flags.",
                 )
             )
-    if name == "vllm" and concurrency > 1 and "VLLM_BATCH_INVARIANT=1" not in flags:
-        problems.append(
-            (
-                "vLLM batches requests without its batch-invariant mode",
-                "Start vLLM with VLLM_BATCH_INVARIANT=1 and record it in engine.flags.",
+    if name in ("vllm", "sglang") and concurrency > 1:
+        on, basis = deterministic_mode(spec, configuration, process)
+        mode = {
+            "vllm": ("its batch-invariant mode", "VLLM_BATCH_INVARIANT=1"),
+            "sglang": ("its deterministic mode", "--enable-deterministic-inference"),
+        }[name]
+        label = _ENGINE_LABELS[name]
+        declared = mode[1] in flags
+        if not on:
+            source = (
+                "its process's environment" if name == "vllm" else "its /server_info"
             )
-        )
-    if (
-        name == "sglang"
-        and concurrency > 1
-        and "--enable-deterministic-inference" not in flags
-    ):
-        problems.append(
-            (
-                "SGLang batches requests without its deterministic mode",
-                "Start SGLang with --enable-deterministic-inference and record it in engine.flags.",
+            seen = (
+                f"; engine.flags declares {mode[1]}, but {source} says it is off"
+                if declared and basis == "verified"
+                else ""
             )
-        )
+            problems.append(
+                (
+                    f"{label} batches requests without {mode[0]}{seen}",
+                    f"Start {label} with {mode[1]} and record it in engine.flags.",
+                )
+            )
+        elif basis == "verified":
+            add(
+                "deterministic mode",
+                OK,
+                f"{label} runs {mode[0]} ("
+                + (
+                    "VLLM_BATCH_INVARIANT=1 in its process's environment"
+                    if name == "vllm"
+                    else "enable_deterministic_inference in its /server_info"
+                )
+                + ")",
+                basis="verified",
+            )
+        else:
+            add(
+                "deterministic mode",
+                OK,
+                f"engine.flags declares {mode[1]}; {label} does not report it, "
+                "so it is taken as written (declared, not verified)",
+                basis="declared",
+            )
     if not problems:
         add("repeatability", OK, "the settings ask for repeatable answers")
     # determinism.required = true: answers that may not repeat stop the run.
     status = BLOCKED if determinism.get("required") else WARNING
     for message, fix, *apply in problems:
         add("repeatability", status, message, fix, *apply)
+
+
+def _model_location(spec, spec_path) -> Path | None:
+    path = spec["local"].get("model_path")
+    if not path:
+        return None
+    return (Path(spec_path).parent / path).resolve()
+
+
+def _precision(spec, spec_path, add, configuration) -> None:
+    """The number formats of the weights, read from the model file, and the
+    precision the engine computes in, where it reports it. Recorded, so two
+    runs that differ in precision are seen to; nothing here blocks."""
+    name = spec["engine"]["name"]
+    found = machine.weights_precision(_model_location(spec, spec_path))
+    if found:
+        shares = ", ".join(
+            f"{kind} {100 * share:.0f}%" for kind, share in found["shares"].items()
+        )
+        add(
+            "precision",
+            OK,
+            f"the weights are stored as {found['main']} ({shares}; read from "
+            "the model file)",
+            basis="verified",
+        )
+    reported = (configuration or {}).get("reported") or {}
+    flags = flag_values(spec["engine"].get("flags", ""))
+    if name == "sglang" and reported.get("dtype") is not None:
+        add(
+            "precision",
+            OK,
+            f"SGLang computes in {reported['dtype']} (dtype in its /server_info)",
+            basis="verified",
+        )
+    elif name in ("vllm", "sglang") and "dtype" in flags:
+        add(
+            "precision",
+            OK,
+            f"engine.flags declares --dtype {flags['dtype']}; "
+            f"{_ENGINE_LABELS[name]} does not report it (declared, not verified)",
+            basis="declared",
+        )
+
+
+def _kernels(spec, add, configuration, process) -> None:
+    """How the engine computes: attention kernels and CUDA graphs, which
+    change the rounding. Recorded where the engine or its process says;
+    nothing here blocks."""
+    name = spec["engine"]["name"]
+    reported = (configuration or {}).get("reported") or {}
+    found = []
+    if name == "sglang":
+        for key in ("attention_backend", "sampling_backend", "disable_cuda_graph"):
+            if key in reported:
+                found.append(f"{key} = {reported[key]}")
+    variables = (process or {}).get("variables") or {}
+    for key in ("VLLM_ATTENTION_BACKEND", "OLLAMA_FLASH_ATTENTION"):
+        if key in variables:
+            found.append(f"{key}={variables[key]}")
+    if found:
+        add(
+            "kernels",
+            OK,
+            "reported: " + ", ".join(found),
+            basis="verified",
+        )
+
+
+def _engine_build(spec, spec_path, add, process) -> None:
+    """Which build of the engine is running: its executable, found from the
+    process listening on the endpoint's port. Identified when it runs from
+    the Nix store (llama.cpp, Ollama from hermeval's shell) or from the
+    environment installed from hermeval's lock file (vLLM, SGLang)."""
+    name = spec["engine"]["name"]
+    if name == "hosted":
+        return
+    if process is None or not process.get("executable"):
+        add(
+            "engine build",
+            WARNING,
+            "the engine's process was not found on this machine, so which "
+            "build is running is not checked",
+            "Run the engine on this machine; hermeval finds it with lsof as the "
+            "process listening on the endpoint's port.",
+        )
+        return
+    executable = process["executable"]
+    if process.get("nix_store"):
+        store = "/".join(executable.split("/")[:4])
+        add(
+            "engine build",
+            OK,
+            f"the engine runs from the Nix store ({store})",
+            basis="verified",
+        )
+        return
+    lock = manifest.engine_lock(name, Path(spec_path).parent)
+    if lock:
+        environment = Path(lock["path"]).parent / ".venv"
+        if executable.startswith(str(environment)) or executable.startswith(
+            str(environment.resolve())
+        ):
+            add(
+                "engine build",
+                OK,
+                f"the engine runs from the environment installed from "
+                f"{Path(lock['path']).parent.name}/uv.lock (sha256 "
+                f"{lock['sha256'][:12]})",
+                basis="verified",
+            )
+            return
+    add(
+        "engine build",
+        WARNING,
+        f"the engine runs {executable}, which is not from the Nix store or "
+        "hermeval's lock file, so its build is not pinned",
+        "Run the engine from `nix develop github:bharatsikka/hermeval#gpu` "
+        "(llama.cpp, Ollama) or from engines/<engine> after `uv sync --locked` "
+        "(vLLM, SGLang).",
+    )
+
+
+def observed_hardware() -> dict[str, Any]:
+    """The GPUs (name and driver, from nvidia-smi) and processor of this
+    machine."""
+    found = manifest.gpus() or []
+    names, drivers = [], []
+    for line in found:
+        parts = [part.strip() for part in line.split(",")]
+        names.append(parts[0])
+        if len(parts) > 1:
+            drivers.append(parts[1])
+    return {
+        "gpus": names,
+        "drivers": drivers,
+        "cpu": manifest.host().get("cpu"),
+    }
+
+
+def _hardware(spec, add) -> None:
+    """[hardware] against the machine. Optional: without it the hardware is
+    recorded but not pinned, which keeps a run below *hermetic*."""
+    declared = spec.get("hardware")
+    seen = observed_hardware()
+    if not declared:
+        apply = []
+        if seen["gpus"]:
+            apply = [
+                ("hardware", "gpu", seen["gpus"][0]),
+                ("hardware", "gpu_count", len(seen["gpus"])),
+            ]
+            what = f"{len(seen['gpus'])} × {seen['gpus'][0]}"
+        else:
+            apply = [("hardware", "gpu_count", 0)] + (
+                [("hardware", "cpu", seen["cpu"])] if seen["cpu"] else []
+            )
+            what = f"no NVIDIA GPU; {seen['cpu'] or 'processor unknown'}"
+        add(
+            "hardware",
+            WARNING,
+            f"not pinned (this machine: {what})",
+            "Add to [hardware]: "
+            + ", ".join(f"{key} = {value!r}" for _, key, value in apply).replace(
+                "'", '"'
+            ),
+            apply,
+        )
+        return
+    problems = []
+    if "gpu" in declared and not all(
+        declared["gpu"] in g for g in seen["gpus"] or [""]
+    ):
+        problems.append(
+            f"the GPUs are {', '.join(seen['gpus']) or 'none'}, not {declared['gpu']}"
+        )
+    if "gpu_count" in declared and declared["gpu_count"] != len(seen["gpus"]):
+        problems.append(f"{len(seen['gpus'])} GPUs, not {declared['gpu_count']}")
+    if "driver" in declared and not all(
+        d == declared["driver"] for d in seen["drivers"] or [""]
+    ):
+        problems.append(
+            f"driver {', '.join(seen['drivers']) or 'none'}, not {declared['driver']}"
+        )
+    if "cpu" in declared and declared["cpu"] not in (seen["cpu"] or ""):
+        problems.append(f"the processor is {seen['cpu']}, not {declared['cpu']}")
+    if problems:
+        add(
+            "hardware",
+            BLOCKED,
+            "this machine differs from [hardware]: " + "; ".join(problems),
+            "Run on the declared hardware, or change [hardware] (a new spec hash).",
+        )
+    else:
+        add(
+            "hardware",
+            OK,
+            "the machine matches [hardware] ("
+            + ", ".join(f"{k} {v}" for k, v in declared.items())
+            + ")",
+            basis="verified",
+        )
 
 
 def _hosted(spec, add) -> None:
@@ -1098,19 +1452,25 @@ def as_text(checks: list[Check]) -> str:
 
 
 def summary_line(checks: list[Check]) -> str:
-    """`hermetic: yes` or `no`, with what is still open beside it.
-
-    Hermetic means the inputs are pinned and verified; it does not mean the
-    answers will repeat, which the repeatability items say.
-    """
+    """The level the run would reach (declared, verified or hermetic), and
+    what keeps it from the next one."""
     if blocked(checks):
         count = sum(check.status == BLOCKED for check in checks)
-        return f"hermetic: no ({count} to fix before a run)"
-    open_ = sorted({check.name for check in checks if check.status == WARNING})
-    verdict = "yes" if hermetic(checks) else "no"
-    if not open_:
-        return f"hermetic: {verdict}"
-    note = f"hermetic: {verdict} ({len(open_)} open: {', '.join(open_)})"
+        return f"level: none ({count} to fix before a run)"
+    reached = level(checks)
+    following = {"declared": "verified", "verified": "hermetic"}.get(reached)
+    note = f"level: {reached}"
+    if following:
+        missing = missing_for(checks, following)
+        note += f" (for {following}: {', '.join(missing)})"
+    elif reached == "hermetic":
+        note += " (if the repeats give identical answers)"
+    declared = sorted(
+        {c.name for c in checks if c.status == OK and c.basis == "declared"}
+    )
+    if declared:
+        note += f"\nDeclared, not verified: {', '.join(declared)}."
+    open_ = {check.name for check in checks if check.status == WARNING}
     if "repeatability" in open_:
         note += "\nThe answers may not repeat: see repeatability."
     return note
@@ -1118,6 +1478,7 @@ def summary_line(checks: list[Check]) -> str:
 
 def as_json(checks: list[Check]) -> dict[str, Any]:
     return {
+        "level": level(checks),
         "hermetic": hermetic(checks),
         "blocked": blocked(checks),
         "checks": [check.as_dict() for check in checks],

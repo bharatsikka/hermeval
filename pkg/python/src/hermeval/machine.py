@@ -1,0 +1,305 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
+"""What the machine and the engine's process can tell about themselves.
+
+Everything here is best effort and never raises: a value that cannot be
+found is None, and the checklist then says the input is declared rather
+than verified.
+
+- `engine_process`: for an engine on this machine, the process listening on
+  the endpoint's port, its executable, and the values of a short list of
+  environment variables that change answers (`VLLM_BATCH_INVARIANT`, ...).
+  Only those names are read, never the whole environment, which can hold
+  keys.
+- `memory_mib`, `storage`: the machine's memory, and the filesystem the
+  model is read from (a reload from a slow disk takes longer).
+- `fingerprint`: a random identifier of this installation, kept in
+  hermeval's cache, that tells two installations apart without saying
+  anything about the machine, for *reproduced*.
+- `weights_precision`: the number formats a model file stores its weights
+  in, read from the file.
+"""
+
+import json
+import os
+import re
+import secrets
+import struct
+import subprocess
+from collections import Counter
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+# Environment variables that change how an engine computes, read from the
+# engine's process where the operating system allows it. Nothing else of
+# its environment is read.
+ENGINE_VARIABLES = (
+    "VLLM_BATCH_INVARIANT",
+    "VLLM_ATTENTION_BACKEND",
+    "VLLM_USE_FLASHINFER_SAMPLER",
+    "VLLM_ENABLE_V1_MULTIPROCESSING",
+    "CUBLAS_WORKSPACE_CONFIG",
+    "CUDA_VISIBLE_DEVICES",
+    "OLLAMA_FLASH_ATTENTION",
+    "OLLAMA_KV_CACHE_TYPE",
+    "OLLAMA_NUM_PARALLEL",
+)
+
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+
+
+def _run(*arguments: str) -> str | None:
+    try:
+        result = subprocess.run(arguments, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def _port(endpoint: str) -> int | None:
+    parsed = urlparse(endpoint)
+    if parsed.hostname not in LOCAL_HOSTS:
+        return None
+    if parsed.port:
+        return parsed.port
+    return 443 if parsed.scheme == "https" else 80
+
+
+def listening_pid(endpoint: str) -> int | None:
+    """The process listening on the endpoint's port, when the engine runs on
+    this machine and `lsof` can see it."""
+    port = _port(endpoint)
+    if port is None:
+        return None
+    output = _run("lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t")
+    if not output:
+        return None
+    try:
+        return int(output.splitlines()[0])
+    except ValueError:
+        return None
+
+
+def executable(pid: int) -> str | None:
+    """The process's executable: /proc on Linux, `ps` elsewhere."""
+    link = Path(f"/proc/{pid}/exe")
+    try:
+        return os.readlink(link)
+    except OSError:
+        pass
+    output = _run("ps", "-p", str(pid), "-o", "comm=")
+    return output or None
+
+
+def command_line(pid: int) -> list[str] | None:
+    """The process's arguments, where they can be read."""
+    try:
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+        return [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
+    except OSError:
+        pass
+    output = _run("ps", "-p", str(pid), "-o", "args=")
+    return output.split() if output else None
+
+
+def engine_variables(pid: int) -> dict[str, str] | None:
+    """The values of ENGINE_VARIABLES in the process's environment, or None
+    when its environment cannot be read (not Linux, or another user's
+    process). A variable that is not set is left out."""
+    try:
+        raw = Path(f"/proc/{pid}/environ").read_bytes()
+    except OSError:
+        return None
+    found = {}
+    for entry in raw.split(b"\0"):
+        name, _, value = entry.decode("utf-8", "replace").partition("=")
+        if name in ENGINE_VARIABLES:
+            found[name] = value
+    return found
+
+
+def engine_process(endpoint: str) -> dict[str, Any] | None:
+    """What can be seen of the engine's process, or None when it is not on
+    this machine or cannot be found."""
+    pid = listening_pid(endpoint)
+    if pid is None:
+        return None
+    path = executable(pid)
+    arguments = command_line(pid)
+    # A Python engine (vLLM, SGLang) runs under its interpreter: the module
+    # it runs is in the arguments.
+    return {
+        "executable": path,
+        "nix_store": bool(path and path.startswith("/nix/store/")),
+        "python_module": _module(arguments),
+        "variables": engine_variables(pid),
+    }
+
+
+def _module(arguments: list[str] | None) -> str | None:
+    if not arguments:
+        return None
+    for index, word in enumerate(arguments[:-1]):
+        if word == "-m":
+            return arguments[index + 1]
+    name = Path(arguments[0]).name
+    return name if name in ("vllm", "sglang") else None
+
+
+def memory_mib() -> int | None:
+    """The machine's memory, in MiB."""
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemTotal:"):
+                return int(line.split()[1]) // 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    output = _run("sysctl", "-n", "hw.memsize")
+    try:
+        return int(output) // (1024 * 1024) if output else None
+    except ValueError:
+        return None
+
+
+def storage(path: str | Path | None) -> dict[str, Any] | None:
+    """The filesystem a path is on: its type and device, from the mount
+    table, and on Linux whether the disk spins."""
+    if not path:
+        return None
+    try:
+        target = Path(path).resolve()
+    except OSError:
+        return None
+    mounts = []
+    try:
+        for line in Path("/proc/mounts").read_text().splitlines():
+            device, point, kind, *_ = line.split()
+            mounts.append((point.replace("\\040", " "), device, kind))
+    except OSError:
+        output = _run("mount") or ""
+        for line in output.splitlines():
+            found = re.match(r"(\S+) on (.+?) \(([^,)]+)", line)
+            if found:
+                mounts.append((found.group(2), found.group(1), found.group(3)))
+    best = None
+    for point, device, kind in mounts:
+        if (str(target) + "/").startswith(point.rstrip("/") + "/") and (
+            best is None or len(point) > len(best[0])
+        ):
+            best = (point, device, kind)
+    if best is None:
+        return None
+    found = {"filesystem": best[2], "device": Path(best[1]).name}
+    rotational = _rotational(best[1])
+    if rotational is not None:
+        found["rotational"] = rotational
+    return found
+
+
+def _rotational(device: str) -> bool | None:
+    name = Path(device).name
+    for candidate in (name, re.sub(r"p?\d+$", "", name)):
+        try:
+            text = Path(f"/sys/block/{candidate}/queue/rotational").read_text()
+            return text.strip() == "1"
+        except OSError:
+            continue
+    return None
+
+
+def cache_directory() -> Path:
+    """hermeval's cache: $XDG_CACHE_HOME/hermeval, else ~/.cache/hermeval."""
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "hermeval"
+
+
+def fingerprint() -> str | None:
+    """A random identifier for this installation of hermeval, made once
+    (16 hexadecimal digits from `secrets`) and kept in hermeval's cache
+    (`machine-id`), so that runs from one installation share it and runs
+    from two installations differ. Nothing about the machine goes into it:
+    no host name, machine id or hardware identifier is read. A new
+    installation, or a container made again, gets a new one. None when the
+    cache cannot be read or written."""
+    path = cache_directory() / "machine-id"
+    try:
+        found = path.read_text().strip()
+        if re.fullmatch(r"[0-9a-f]{16}", found):
+            return found
+    except OSError:
+        pass
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        made = secrets.token_hex(8)
+        path.write_text(made + "\n")
+        return made
+    except OSError:
+        return None
+
+
+# ---- weights precision, from the file
+
+# GGUF tensor types by number (ggml's enum), for the common ones.
+GGUF_TYPES = {
+    0: "F32", 1: "F16", 2: "Q4_0", 3: "Q4_1", 6: "Q5_0", 7: "Q5_1", 8: "Q8_0",
+    10: "Q2_K", 11: "Q3_K", 12: "Q4_K", 13: "Q5_K", 14: "Q6_K", 15: "Q8_K",
+    30: "BF16",
+}  # fmt: skip
+
+
+def weights_precision(path: str | Path | None) -> dict[str, Any] | None:
+    """The number formats a model's weights are stored in, by how many
+    values use each: a GGUF file's tensor types, or a model directory's
+    safetensors dtypes. None when the file cannot be read."""
+    if not path:
+        return None
+    path = Path(path)
+    try:
+        if path.is_dir():
+            return _safetensors_precision(path)
+        if path.is_file():
+            return _gguf_precision(path)
+    except (OSError, ValueError, KeyError, struct.error):
+        return None
+    return None
+
+
+def _summary(counts: Counter, source: str) -> dict[str, Any] | None:
+    if not counts:
+        return None
+    total = sum(counts.values())
+    return {
+        "source": source,
+        "main": counts.most_common(1)[0][0],
+        "shares": {k: round(v / total, 4) for k, v in counts.most_common()},
+    }
+
+
+def _safetensors_precision(directory: Path) -> dict[str, Any] | None:
+    counts: Counter = Counter()
+    for file in sorted(directory.glob("*.safetensors")):
+        with open(file, "rb") as handle:
+            (length,) = struct.unpack("<Q", handle.read(8))
+            header = json.loads(handle.read(length))
+        for name, entry in header.items():
+            if name == "__metadata__":
+                continue
+            size = 1
+            for dimension in entry["shape"]:
+                size *= dimension
+            counts[entry["dtype"]] += size
+    return _summary(counts, "safetensors")
+
+
+def _gguf_precision(file: Path) -> dict[str, Any] | None:
+    from hermeval import gguf
+
+    counts: Counter = Counter()
+    for tensor in gguf.tensor_infos(file):
+        size = 1
+        for dimension in tensor["shape"]:
+            size *= dimension
+        counts[GGUF_TYPES.get(tensor["type"], f"type {tensor['type']}")] += size
+    return _summary(counts, "gguf")

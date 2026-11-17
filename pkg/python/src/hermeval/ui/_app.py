@@ -988,10 +988,13 @@ def make_app(path: str | Path) -> App:
                     f"{stops} to fix" + (f", {reviews} to review" if reviews else ""),
                     class_="hv-status bad",
                 )
-            if preflight.hermetic(found):
+            reached = preflight.level(found)
+            following = {"declared": "verified", "verified": "hermetic"}.get(reached)
+            missing = preflight.missing_for(found, following) if following else []
+            if reached == "hermetic":
                 return tags.div(
                     tags.span("Hermetic", _tip(guide.HERMETIC_SHORT), class_="big"),
-                    "Ready to run"
+                    "Ready to run; hermetic if the repeats give identical answers"
                     + (f"; {reviews} to review" if reviews else ".")
                     + (
                         " The answers may not repeat: see the checklist."
@@ -1005,11 +1008,11 @@ def make_app(path: str | Path) -> App:
                 )
             return tags.div(
                 tags.span(
-                    "Ready to run, not hermetic",
+                    f"Ready to run: {reached}",
                     _tip(guide.HERMETIC_SHORT),
                     class_="big",
                 ),
-                f"{reviews} to review",
+                f"For {following}: {', '.join(missing)}",
                 class_="hv-status pending",
             )
 
@@ -1407,8 +1410,11 @@ def server_with_runs(
                                     tags.td(value("seconds_mean")),
                                 ),
                                 tags.tr(
-                                    tags.th("Hermetic"),
-                                    tags.td("yes" if found.get("hermetic") else "no"),
+                                    tags.th("Level"),
+                                    tags.td(
+                                        found.get("level")
+                                        or ("yes" if found.get("hermetic") else "no")
+                                    ),
                                 ),
                             ),
                             class_="hv-table",

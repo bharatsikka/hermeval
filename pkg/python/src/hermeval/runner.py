@@ -447,8 +447,20 @@ def run(
         lines.append(f"(hermeval check {spec_path} shows the whole checklist)")
         raise ValueError("\n".join(lines))
     prepared = prepare(spec_path, checked)
+    # The level the checks reach before any answer; the summary gives the
+    # level the finished run keeps (hermetic only if its repeats agree).
+    prepared["manifest"]["level"] = preflight.level(checks)
+    prepared["manifest"]["hermetic"] = preflight.hermetic(checks)
     prepared["manifest"]["checklist"] = {
+        "level": preflight.level(checks),
         "hermetic": preflight.hermetic(checks),
+        "declared": sorted(
+            {
+                c.name
+                for c in checks
+                if c.status == preflight.OK and c.basis == "declared"
+            }
+        ),
         "open": [
             {"name": c.name, "message": c.message}
             for c in checks

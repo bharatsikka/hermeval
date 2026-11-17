@@ -16,6 +16,54 @@ from typing import Any
 from hermeval import metrics
 
 
+def _answers(run: dict) -> dict[tuple, str]:
+    return {
+        (one["seed"], one["repeat"], record["item"]): record["text"]
+        for one in run["passes"]
+        for record in one["records"]
+    }
+
+
+def _reproduced(runs: list[dict], measured: list[dict]) -> None:
+    """Award *reproduced* to hermetic runs of the same spec, made on
+    different machines, that gave byte-identical answers in every pass.
+    Also note, for each run, the runs whose hardware differs from the
+    baseline's."""
+    for one in measured:
+        one["reproduced_with"] = []
+    for i, first in enumerate(runs):
+        for j in range(i + 1, len(runs)):
+            second = runs[j]
+            a, b = first["manifest"], second["manifest"]
+            if (
+                measured[i]["level"] in ("hermetic", "reproduced")
+                and measured[j]["level"] in ("hermetic", "reproduced")
+                and a.get("spec_hash") == b.get("spec_hash")
+                and a.get("machine")
+                and b.get("machine")
+                and a["machine"] != b["machine"]
+                and _answers(first) == _answers(second)
+            ):
+                for one, other in ((i, j), (j, i)):
+                    measured[one]["level"] = "reproduced"
+                    measured[one]["hermetic"] = True
+                    measured[one]["reproduced_with"].append(measured[other]["name"])
+    base = runs[0]["manifest"]
+    for run, one in zip(runs, measured, strict=True):
+        one["hardware_differs"] = run is not runs[0] and (
+            _hardware(run["manifest"]) != _hardware(base)
+        )
+
+
+def _hardware(manifest: dict) -> tuple:
+    """GPUs (name and driver) and processor, as the manifest recorded them."""
+    gpus = tuple(
+        ",".join(part.strip() for part in line.split(",")[:2])
+        for line in manifest.get("gpus") or []
+    )
+    return gpus, (manifest.get("host") or {}).get("cpu")
+
+
 def analyse(
     directories: list[str | Path], margin: float | None = None
 ) -> dict[str, Any]:
@@ -31,6 +79,7 @@ def analyse(
             path = Path(run["directory"])
             run["name"] = f"{path.parent.name}/{path.name}"
     measured = [metrics.measure(run) for run in runs]
+    _reproduced(runs, measured)
     compared = [metrics.compare(runs[0], run, margin) for run in runs[1:]]
     adjusted = metrics.adjust([one["p_value"] for one in compared])
     for one, p_value in zip(compared, adjusted, strict=True):
@@ -63,6 +112,14 @@ def _number(value: float | None, digits: int = 1) -> str:
 
 def _yes(value: bool | None) -> str:
     return "–" if value is None else ("yes" if value else "no")
+
+
+def _level(run: dict) -> str:
+    """A run's level; for a run from before 0.4.0, which has none, what its
+    `hermetic` meant then."""
+    if run.get("level"):
+        return run["level"]
+    return "inputs verified (0.3)" if run.get("hermetic") else "– (0.3)"
 
 
 def _table(header: list[str], rows: list[list[str]]) -> list[str]:
@@ -108,7 +165,7 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
             "Its 95% interval",
             "Score range",
             "Spread",
-            "Hermetic",
+            "Level",
         ],  # fmt: skip
         [
             [
@@ -122,11 +179,28 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
                 _range(r.get("score_mean_low"), r.get("score_mean_high")),
                 f"{_points(r['score_min'])} to {_points(r['score_max'])}",
                 _points(r["score_spread"]),
-                _yes(r["hermetic"]),
+                _level(r),
             ]  # fmt: skip
             for r in runs
         ],
     )
+    for r in runs:
+        if r.get("reproduced_with"):
+            lines += [
+                "",
+                f"{r['name']} is reproduced: the same spec on another machine "
+                f"({', '.join(r['reproduced_with'])}) gave byte-identical answers.",
+            ]
+        elif r.get("level_reason"):
+            lines += ["", f"{r['name']} is {r['level']}: {r['level_reason']}."]
+    other = [r["name"] for r in runs if r.get("hardware_differs")]
+    if other:
+        lines += [
+            "",
+            "Different hardware from the baseline (GPU, driver or processor): "
+            + ", ".join(other)
+            + ". Their differences include the hardware's.",
+        ]
     lines += [
         "",
         "Repeatability (repeats of the same seed: changed in any of the N "
