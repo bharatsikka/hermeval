@@ -103,6 +103,11 @@ These changes alter report columns and JSON fields, so the next release is
 
 ### Changed
 
+- The option that continues a stopped run on a different setup is now
+  described as such everywhere: in the UI, **Continue a run started on
+  another setup** (it was "another hermeval build"), and in
+  `--resume-anyway`'s help, since a resume is refused for a changed engine
+  configuration, weights or GPUs too, not only another build.
 - The Quick start and the UI's starting spec: 20 questions, one pass,
   no token probabilities and the "step by step" prompt (the README's
   example also uses the `gsm8k` scorer), with the time it takes on a

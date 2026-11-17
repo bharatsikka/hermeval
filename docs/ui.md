@@ -268,10 +268,10 @@ as it arrives, so nothing is lost: pressing **Run** again continues where
 it stopped, as `hermeval run` does on the command line. The results go to
 the **Results folder** (next to the spec unless you change it).
 
-A stopped run continues only with the hermeval revision and environment that
-started it, so that every answer in it comes from what its manifest records.
-If they differ, the run says which and does not start. Tick **Continue a run
-another hermeval build started** to continue anyway; the run's manifest then
+A stopped run continues only on the setup that started it (the same hermeval
+revision and environment, engine configuration, weights and GPUs), so that every answer in it comes from what its manifest records.
+If they differ, the run says which and does not start. Tick **Continue a run started on another setup**
+to continue anyway; the run's manifest then
 records it (`resumed_anyway`). Or choose another results folder to start
 afresh.
 

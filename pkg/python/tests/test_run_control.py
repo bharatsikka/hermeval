@@ -48,6 +48,38 @@ def test_ctrl_c_stops_sending_and_says_so_in_one_line(engine, write_spec, tmp_pa
     assert 2 <= stored < 80
 
 
+def test_ctrl_c_with_several_in_flight_sends_nothing_more(engine, write_spec, tmp_path):
+    """With 4 in flight, answers that arrive after Ctrl-C must not send the
+    next questions: only the requests already sent are waited for."""
+    if os.name != "posix":
+        pytest.skip("SIGINT")
+    engine.answer = lambda question, count: time.sleep(0.4) or "5"
+    spec = write_spec(repeats=20, concurrency=4)
+    out = tmp_path / "results"
+    process = subprocess.Popen(
+        [sys.executable, "-m", "hermeval", "run", str(spec), "--out", str(out)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+    )
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        found = list(out.glob("*/responses.jsonl"))
+        if found and found[0].read_text().count("\n") >= 4:
+            break
+        time.sleep(0.05)
+    sent_before = len(engine.requests)
+    process.send_signal(signal.SIGINT)
+    _, error = process.communicate(timeout=15)
+    time.sleep(1)
+    assert process.returncode == 130
+    assert "Traceback" not in error and "stopped after" in error
+    # Answers that arrive after the signal must not send the next questions;
+    # one is allowed for a request already on its way when the signal was sent.
+    assert len(engine.requests) - sent_before <= 1
+
+
 def test_only_concurrency_requests_are_in_flight(engine, write_spec, tmp_path):
     import threading
 
