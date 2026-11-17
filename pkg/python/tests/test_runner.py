@@ -100,9 +100,9 @@ def test_dataset_hash_is_checked(engine, write_spec, tmp_path):
     directory = run(write_spec(dataset_sha256=actual), tmp_path / "results")
     manifest = json.loads((directory / "manifest.json").read_text())
     assert manifest["unpinned"] == []
-    # This engine cannot say which weights it loaded, so still not hermetic.
+    # This engine cannot say which weights it loaded, so not verified.
     assert manifest["model"]["served"]["sha256"] is None
-    assert manifest["hermetic"] is False
+    assert manifest["hermetic"] is False and manifest["level"] == "declared"
 
 
 def hermetic(engine, write_spec, tmp_path, name, **options):
@@ -124,7 +124,7 @@ def test_llama_cpp_weights_are_hashed_from_the_file_it_loaded(
         engine, write_spec, tmp_path, "a", engine_name="llama.cpp", model_sha256=loaded
     )
     assert manifest["model"]["served"]["sha256"] == loaded
-    assert manifest["hermetic"] is True
+    assert manifest["model"]["verified"] is True
 
     # The wrong weights: the run is refused, as `hermeval check` refuses it.
     with pytest.raises(ValueError, match="the spec declares"):
@@ -164,7 +164,7 @@ def test_ollama_serves_a_reordered_copy_of_the_same_weights(
         model_weights_sha256=weights_hash(imported),
     )
     assert manifest["model"]["served"]["sha256"] == sha256_file(blob)
-    assert manifest["hermetic"] is True
+    assert manifest["model"]["verified"] is True
 
     # Declaring only the hash of the file that was imported is not enough.
     # The wrong weights: the run is refused, as `hermeval check` refuses it.
@@ -213,7 +213,7 @@ def test_vllm_model_directory_is_hashed_whole(engine, write_spec, tmp_path):
         engine, write_spec, tmp_path, "a", engine_name="vllm", model_sha256=loaded
     )
     assert manifest["model"]["served"]["source"] == "vllm /v1/models"
-    assert manifest["hermetic"] is True
+    assert manifest["model"]["verified"] is True
 
     # Any file changing changes the directory's hash.
     (model / "nested" / "tokenizer.json").write_text("{ }")
@@ -283,4 +283,4 @@ def test_sglang_weights_are_read_from_its_model_info(engine, write_spec, tmp_pat
     )
     assert manifest["model"]["served"]["source"] == "sglang /get_model_info"
     assert manifest["model"]["served"]["sha256"] == loaded
-    assert manifest["hermetic"] is True
+    assert manifest["model"]["verified"] is True

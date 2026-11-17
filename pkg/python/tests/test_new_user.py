@@ -96,16 +96,33 @@ def test_required_determinism_turns_repeatability_warnings_into_blockers(
     assert repeatability.status == "blocked"
 
 
-def test_the_hermetic_line_says_what_is_open():
+def test_the_level_line_says_what_is_missing_for_the_next_level():
     checks = [
         preflight.Check("dataset", "ok", ""),
         preflight.Check("weights", "ok", ""),
         preflight.Check("repeatability", "warning", "x"),
     ]
     line = preflight.summary_line(checks)
-    assert line.startswith("hermetic: yes (1 open: repeatability)")
+    assert line.startswith("level: declared (for verified: prompt)")
     assert "may not repeat" in line
-    assert preflight.summary_line(checks[:2]) == "hermetic: yes"
+    verified = checks[:2] + [preflight.Check("prompt", "ok", "")]
+    line = preflight.summary_line(verified)
+    assert line.startswith("level: verified (for hermetic: hardware, engine build")
+    hermetic = verified + [
+        preflight.Check(name, "ok", "", basis="verified")
+        for name in ("hardware", "engine build", "environment")
+    ]
+    assert preflight.summary_line(hermetic) == (
+        "level: hermetic (if the repeats give identical answers)"
+    )
+    # A deterministic mode only declared keeps a run below hermetic.
+    declared = hermetic + [
+        preflight.Check("deterministic mode", "ok", "", basis="declared")
+    ]
+    assert preflight.level(declared) == "verified"
+    assert "Declared, not verified: deterministic mode." in preflight.summary_line(
+        declared
+    )
 
 
 def test_report_on_a_folder_of_runs_names_the_runs_inside(engine, write_spec, tmp_path):

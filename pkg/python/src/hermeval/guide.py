@@ -49,11 +49,24 @@ SECTIONS: list[tuple[str, list[str]]] = [
     (
         "What hermetic means",
         [
-            "Hermetic means the dataset and the weights are pinned by their "
-            "hashes and the engine was seen to load those weights, with "
-            "nothing left to fix: the inputs that decide the score are known "
-            "and checked, so the run can be made again exactly.",
-            "It does not mean the answers repeat. An engine can answer the same "
+            "A run reaches one of four levels; the checklist ends with the "
+            "level and what is missing for the next one.",
+            "Declared: the spec is complete and nothing blocks the run. "
+            "Verified: the dataset, the weights the engine reports it loaded, "
+            "and the prompt as rendered are pinned by their hashes and match. "
+            "Hermetic: also the hardware is pinned and matches, the engine's "
+            "build is identified (the Nix store, or hermeval's lock file), "
+            "hermeval's environment is pinned, nothing in the settings makes "
+            "answers unrepeatable, a deterministic mode needed for batching is "
+            "seen running (not only declared in engine.flags), and the run's "
+            "repeats gave identical answers. Reproduced: hermeval report "
+            "finds the same spec, run hermetically on another machine, with "
+            "byte-identical answers.",
+            "Some inputs can only be declared: an engine that does not report "
+            "a setting is taken at its spec's word, and the checklist says "
+            '"declared, not verified".',
+            "Even at hermetic, a level does not mean the answers repeat on "
+            "other hardware. An engine can answer the same "
             "question differently from one pass to the next (when it batches "
             "questions, or reuses work from earlier ones); the checklist's "
             "repeatability item warns about the settings that allow it, and a "
@@ -107,10 +120,12 @@ MORE = (
 )
 
 HERMETIC_SHORT = (
-    "Hermetic: the dataset and the weights are pinned by their hashes and the "
-    "engine was seen to load those weights. It says the inputs are known; it "
-    "does not say the answers repeat (the checklist's repeatability item and "
-    "a run's passes say that), nor that the score is right."
+    "Levels: declared (the spec is complete), verified (dataset, weights and "
+    "prompt pinned and matching what the engine reports), hermetic (also the "
+    "hardware, the engine's build and hermeval's environment pinned, settings "
+    "for repeatable answers, and the repeats identical), reproduced (the same "
+    "answers on another machine, found by hermeval report). None of them says "
+    "the score is right."
 )
 
 COMPARE_HINT = (
