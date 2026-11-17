@@ -474,3 +474,35 @@ def test_a_dataset_that_is_not_json_lines(engine, write_spec, tmp_path):
     (tmp_path / "data.jsonl").write_text("question,answer\n1,2\n")
     checks = by_name(preflight.preflight(write_spec()))
     assert checks["dataset format"].status == "blocked"
+
+
+def test_repository_dirty_counts_tracked_files_only(tmp_path):
+    """A run's own results (untracked) must not mark the checkout dirty;
+    a change to a tracked file must."""
+    import shutil
+    import subprocess
+
+    from hermeval import manifest
+
+    if shutil.which("git") is None:
+        pytest.skip("git is not available")
+
+    def git(*args):
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+        )
+
+    git("init", "-q")
+    (tmp_path / "spec.toml").write_text("[run]\n")
+    git("add", "spec.toml")
+    git("commit", "-q", "-m", "spec")
+    assert manifest.repository(tmp_path)["dirty"] is False
+    results = tmp_path / "results" / "run-1"
+    results.mkdir(parents=True)
+    (results / "manifest.json").write_text("{}")
+    assert manifest.repository(tmp_path)["dirty"] is False
+    (tmp_path / "spec.toml").write_text("[run]\nname = 'changed'\n")
+    assert manifest.repository(tmp_path)["dirty"] is True

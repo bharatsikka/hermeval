@@ -100,7 +100,11 @@ def repository(start: Path) -> dict[str, Any]:
     lock = Path(root) / "flake.lock"
     return {
         "commit": _command("git", "rev-parse", "HEAD", cwd=start),
-        "dirty": bool(_command("git", "status", "--porcelain", cwd=start)),
+        # Changes to tracked files only: a run's own results, and other
+        # untracked files, do not make the checkout "dirty".
+        "dirty": bool(
+            _command("git", "status", "--porcelain", "--untracked-files=no", cwd=start)
+        ),
         "flake_lock_sha256": sha256_file(lock) if lock.exists() else None,
     }
 
@@ -116,7 +120,9 @@ def hermeval_revision() -> str | None:
         pass
     source = Path(__file__).resolve().parent
     commit = _command("git", "rev-parse", "HEAD", cwd=source)
-    if commit and _command("git", "status", "--porcelain", "--", ".", cwd=source):
+    if commit and _command(
+        "git", "status", "--porcelain", "--untracked-files=no", "--", ".", cwd=source
+    ):
         commit += "-dirty"
     return commit
 

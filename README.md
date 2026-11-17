@@ -87,7 +87,7 @@ hermeval is a Nix flake and a Python package.
 | `nix profile install github:bharatsikka/hermeval` | `hermeval` installed in your profile |
 
 Add `/<commit>` or `/<tag>` after the repository name for an exact version
-(for example `github:bharatsikka/hermeval/v0.1.2`). Nix remembers where a
+(for example `github:bharatsikka/hermeval/v0.3.1`). Nix remembers where a
 branch pointed for an hour; add `--refresh` to get the latest commit sooner.
 Everything comes from the NixOS binary cache except hermeval itself, which
 builds in about a minute the first time (and, for the UI, Shiny with two of
@@ -167,6 +167,10 @@ hermeval run run.toml --out results
 hermeval report results/<baseline> results/<other>
 ```
 
+New to hermeval? `hermeval guide` (or the UI's **Start here** tab) explains
+the steps, what *hermetic* means and how to read a comparison, in a few
+minutes.
+
 `hermeval check` prints a checklist and exits with status 1 when something
 blocks the run; `hermeval run` goes through the same checklist first and
 will not start until nothing is blocked. Each warning comes with the line
@@ -192,6 +196,7 @@ and the report's repeats say ([more](docs/outputs.md#hermetic)).
 
 | Command | Does | Options |
 |---|---|---|
+| `hermeval guide` | start here: the steps, what *hermetic* means and does not mean, why a run repeats its questions, and how to read a comparison | |
 | `hermeval check SPEC` | checks everything the run depends on, without sending a question | `--json` |
 | `hermeval run SPEC` | runs the spec after the same checks as `check`; resumes if interrupted, with the same hermeval revision and environment; prints the score and the results directory | `--out DIR` (default `results`), `--timeout SECONDS` per answer, `--resume-anyway` (continue a run another hermeval revision or environment started; recorded in its manifest) |
 | `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv` |
@@ -200,7 +205,8 @@ and the report's repeats say ([more](docs/outputs.md#hermetic)).
 | `hermeval hash SPEC` | prints the spec's hash and what it leaves unpinned | |
 | `hermeval --version` | prints the version | |
 
-`hermeval --help` lists the commands with examples, and `hermeval COMMAND
+`hermeval --help` lists the commands with examples (and `hermeval` alone
+shows the same, pointing new users to `hermeval guide`), and `hermeval COMMAND
 --help` gives one command's options; with Nix and nothing installed,
 `nix run github:bharatsikka/hermeval -- --help`. The UI is not in the default
 package, to keep it small: start it with `nix run
@@ -422,7 +428,8 @@ verifies the served weights or pins the engines themselves with Nix.
 | [The spec and what a run records](docs/outputs.md) | every spec key, output field and report measure, with its source |
 | [Licences](docs/licences.md) | the licences of all dependencies, tools, data and models |
 | [Changelog](CHANGELOG.md) and [releasing](docs/releasing.md) | what changed in each version, and how a release is made |
-| [The first experiment](experiments/feasibility/README.md) | what was run and found, and the GPU plan |
+| [The GPU results](experiments/feasibility/GPU-RESULTS.md) | 30 runs on an RTX 4090: four engines, two model sizes, batching, caches, hidden defaults |
+| [The first experiment](experiments/feasibility/README.md) | the CPU runs it began with, and the GPU plan |
 
 ## Development
 

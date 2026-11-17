@@ -9,7 +9,9 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 hermeval --version | grep -q '^hermeval [0-9]' || fail "--version"
 hermeval --help | grep -q 'check' || fail "--help"
 hermeval --help | grep -q 'hermeval COMMAND --help' || fail "--help's examples"
-for command in run check ui weights report hash; do
+hermeval guide | grep -q 'What hermetic means' || fail "guide"
+hermeval --help | grep -q 'hermeval guide' || fail "--help points to the guide"
+for command in guide run check ui weights report hash; do
   hermeval "$command" --help > /dev/null || fail "$command --help"
 done
 # Without the UI's packages, `ui` says how to get them, in one line.

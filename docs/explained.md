@@ -179,6 +179,8 @@ in the [GPU results](../experiments/feasibility/GPU-RESULTS.md).
 - To see hermeval for yourself, with [Nix](https://nixos.org/download/)
   installed, type `nix run github:bharatsikka/hermeval#ui` in a terminal:
   the screens below open in your browser.
+- Once it is installed, `hermeval guide` (or the **Start here** tab in the
+  browser) explains the steps and what *hermetic* means in a few minutes.
 - The [README](../README.md) shows how to install hermeval and run an
   evaluation.
 - [The UI guide](ui.md) walks through the browser screens, with pictures.

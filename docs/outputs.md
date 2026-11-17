@@ -215,7 +215,7 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 | `host` | operating system, processor, Python version |
 | `gpus`, `gpu_count`, `cuda` | each GPU's name, driver and memory; how many; the CUDA version |
 | `gpu_memory_used_mib` | memory in use on each GPU when the run started (and, in `summary.json`, when it ended) |
-| `repository`, `environment` | the commit and `flake.lock` hash of the repository the spec is in; the commit of hermeval's Nix environment |
+| `repository`, `environment` | the commit and `flake.lock` hash of the repository the spec is in, and `dirty`: whether tracked files differ from that commit (untracked files, such as a run's own results, do not count); the commit of hermeval's Nix environment |
 | `started_at`, `hermeval_version`, `hermeval_revision` | when the run started, and with which hermeval: its version and the commit it was built from |
 | `resumed_anyway` | only when a stopped run was continued with `--resume-anyway` by another hermeval revision or environment: each one's `hermeval_revision`, `environment` and time (`at`) |
 

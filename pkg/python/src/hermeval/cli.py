@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Bharat Sikka
 # SPDX-License-Identifier: Apache-2.0
 
-"""Command line: `hermeval run|check|ui|report|hash|weights`."""
+"""Command line: `hermeval guide|run|check|ui|report|hash|weights`."""
 
 import argparse
 import http.client
@@ -11,11 +11,14 @@ import tomllib
 import urllib.error
 from pathlib import Path
 
-from hermeval import gguf, preflight, report, runner
+from hermeval import gguf, guide, preflight, report, runner
 from hermeval.spec import load_spec, sha256_file, sha256_path, spec_hash, unpinned
 
 
 EPILOG = """\
+new here? `hermeval guide` explains the steps, what "hermetic" means and
+how to read a report.
+
 examples:
   hermeval check run.toml           is everything pinned and matching?
   hermeval run run.toml             run it; prints the results directory
@@ -65,7 +68,15 @@ def _main(arguments: list[str] | None = None) -> None:
     parser.add_argument(
         "--version", action="version", version=f"hermeval {__version__}"
     )
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command")
+
+    commands.add_parser(
+        "guide",
+        help="start here: the steps, what hermetic means, reading a report",
+        description="Start here: how an evaluation with hermeval goes, what "
+        '"hermetic" means and does not mean, why a run repeats its questions, '
+        "and how to read a comparison.",
+    )
 
     run = commands.add_parser(
         "run",
@@ -148,7 +159,13 @@ def _main(arguments: list[str] | None = None) -> None:
     hashing.add_argument("spec", help="the spec file (TOML)")
 
     options = parser.parse_args(arguments)
-    if options.command == "run":
+    if options.command is None:
+        # No command: the help, which points to `hermeval guide`.
+        parser.print_help()
+        sys.exit(2)
+    if options.command == "guide":
+        print(guide.as_text())
+    elif options.command == "run":
 
         def show(stored: int, total: int, record: dict) -> None:
             mark = "right" if record["correct"] else "wrong"
@@ -229,6 +246,8 @@ def _main(arguments: list[str] | None = None) -> None:
             "csv": report.as_csv,
         }[options.format]
         print(render(options.runs), end="" if options.format == "csv" else "\n")
+        if options.format == "markdown":
+            print("\n" + guide.report_legend())
     else:
         spec = load_spec(options.spec)
         print(spec_hash(spec))

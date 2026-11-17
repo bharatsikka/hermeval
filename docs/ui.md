@@ -8,6 +8,12 @@ whenever you like.
 It covers the whole evaluation: the engine, the model, the dataset, the
 prompt, the settings and a checklist; then running it and comparing runs.
 
+A new spec opens on **Start here**, which explains the steps, what
+*hermetic* means and does not mean, why a run repeats its questions and how
+to read a comparison (the same text as `hermeval guide`). The (i) beside the
+**Hermetic** verdict says it in one sentence, and the Compare tab says which
+columns to read first.
+
 ## Start it
 
 Start your engine first (see the [README](../README.md#quick-start)),

@@ -19,7 +19,7 @@ from urllib.parse import parse_qs
 from htmltools import HTML, Tag, TagList, tags
 from shiny import App, reactive, render, ui
 
-from hermeval import engines, gguf, preflight, report, runner, template
+from hermeval import engines, gguf, guide, preflight, report, runner, template
 from hermeval.spec import (
     REQUIRED_TABLES,
     dump_spec,
@@ -102,6 +102,54 @@ def _hint(text: str) -> Tag:
     return tags.p(text, class_="hv-hint")
 
 
+def _tip(text: str) -> Tag:
+    """An (i) that explains what it stands beside."""
+    icon = tags.span("i", class_="hv-tip", tabindex="0", role="img", aria_label=text)
+    return ui.tooltip(icon, text, placement="right")
+
+
+def _inline(text: str) -> TagList:
+    """Guide text with `code` in backticks."""
+    parts = text.split("`")
+    return TagList(
+        *[tags.code(part) if i % 2 else part for i, part in enumerate(parts)]
+    )
+
+
+def _start_tab() -> Tag:
+    """Start here: the guide hermeval guide prints, as a tab."""
+    body: list[Tag] = []
+    for title, paragraphs in guide.SECTIONS:
+        body.append(tags.div(title, class_="hv-section"))
+        steps = [p for p in paragraphs if p[:1].isdigit() and p[1:3] == ". "]
+        if steps:
+            body.append(
+                tags.ol(*[tags.li(_inline(p[3:])) for p in steps], class_="hv-guide")
+            )
+        body += [
+            tags.p(_inline(p), class_="hv-guide") for p in paragraphs if p not in steps
+        ]
+    body.append(
+        tags.p(
+            "More: ",
+            tags.a(
+                "hermeval, explained simply",
+                href=f"{guide.DOCS}/explained.md",
+                target="_blank",
+            ),
+            "; ",
+            tags.a(
+                "every field and measure",
+                href=f"{guide.DOCS}/outputs.md",
+                target="_blank",
+            ),
+            ".",
+            class_="hv-guide",
+        )
+    )
+    return ui.nav_panel("Start here", *body)
+
+
 def _label(ident: str, text: str) -> TagList | str:
     """A field's label with an (i) that explains it, when there is a tip."""
     tip = TIPS.FIELDS.get(ident)
@@ -125,7 +173,7 @@ def _button_tip(ident: str, button: Tag) -> Tag:
     return ui.tooltip(button, tip, placement="bottom") if tip else button
 
 
-def _page(path: Path, start: dict[str, Any]) -> Tag:
+def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
     """The page, with the form filled from `start` (values by field id)."""
 
     def text(table: str, key: str, label: str, placeholder: str = "") -> Tag:
@@ -525,6 +573,7 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             "Compares runs on the same questions. The baseline comes first; "
             "every other run is compared with it, as `hermeval report` does."
         ),
+        _hint(guide.COMPARE_HINT),
         tags.div(
             ui.input_select(
                 "compare_baseline", _label("compare_baseline", "Baseline"), choices={}
@@ -616,6 +665,7 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
         sidebar,
         ui.head_content(ui.include_css(ASSETS / "ui.css", method="inline")),
         ui.navset_card_tab(
+            _start_tab(),
             engine_tab,
             model_tab,
             dataset_tab,
@@ -627,6 +677,8 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
             compare_tab,
             file_tab,
             id="tabs",
+            # A new spec opens on Start here; an existing one on its engine.
+            selected="Start here" if new else "Engine",
         ),
         title=tags.div(
             title,
@@ -719,7 +771,7 @@ def make_app(path: str | Path) -> App:
                 tags.p(str(error)),
                 tags.p("Correct the file and reload this page."),
             )
-        return _page(path, L.to_form(spec))
+        return _page(path, L.to_form(spec), new=not path.exists())
 
     def server(input: Any, output: Any, session: Any) -> None:
         try:
@@ -938,7 +990,7 @@ def make_app(path: str | Path) -> App:
                 )
             if preflight.hermetic(found):
                 return tags.div(
-                    tags.span("Hermetic", class_="big"),
+                    tags.span("Hermetic", _tip(guide.HERMETIC_SHORT), class_="big"),
                     "Ready to run"
                     + (f"; {reviews} to review" if reviews else ".")
                     + (
@@ -952,7 +1004,11 @@ def make_app(path: str | Path) -> App:
                     class_="hv-status ok",
                 )
             return tags.div(
-                tags.span("Ready to run, not hermetic", class_="big"),
+                tags.span(
+                    "Ready to run, not hermetic",
+                    _tip(guide.HERMETIC_SHORT),
+                    class_="big",
+                ),
                 f"{reviews} to review",
                 class_="hv-status pending",
             )

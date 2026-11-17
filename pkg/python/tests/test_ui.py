@@ -320,3 +320,18 @@ def test_the_task_fields_of_the_form():
     form = L.to_form(spec)
     form["local__task_path"] = ""
     assert "task" not in L.from_form(spec, form)
+
+
+def test_start_here_tab_has_the_guide(tmp_path):
+    pytest.importorskip("shiny")
+    from hermeval import guide
+    from hermeval.ui._app import _page
+
+    form = L.to_form(L.read_or_new(tmp_path / "new.toml"))
+    page = str(_page(tmp_path / "new.toml", form, new=True))
+    for title, _ in guide.SECTIONS:
+        assert title in page
+    assert "does not mean the answers repeat" in page
+    # A new spec opens on Start here, an existing one on its engine.
+    assert 'data-value="Start here"' in page
+    assert str(_page(tmp_path / "new.toml", form, new=False)).count("Start here") >= 1

@@ -142,3 +142,6 @@ body, .bslib-page-sidebar, .bslib-sidebar-layout > .main { background: var(--hv-
 .tooltip-inner { max-width: 300px; text-align: left; font-size: .78rem; }
 .bslib-sidebar-layout > .sidebar bslib-tooltip { display: block; }
 .hv-report th[title] { text-decoration: underline dotted var(--hv-hover); text-underline-offset: 3px; cursor: help; }
+.hv-guide { max-width: 46rem; font-size: .9rem; }
+ol.hv-guide { padding-left: 1.3rem; }
+ol.hv-guide li { margin-bottom: .35rem; }

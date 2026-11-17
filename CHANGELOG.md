@@ -13,6 +13,26 @@ that produced it.
 
 ## [Unreleased]
 
+### Added
+
+- Start here, for new users: `hermeval guide` (the steps from engine to
+  comparison, what *hermetic* means and does not mean, why a run repeats
+  its questions, how to read a comparison), the same text as a **Start
+  here** tab that a new spec opens on in the UI, an (i) beside the UI's
+  Hermetic verdict, and a short "how to read this" under `hermeval
+  report`'s Markdown and at the top of the Compare tab. `hermeval` with no
+  command prints the help, which points to the guide.
+
+### Fixed
+
+- The manifest's `repository.dirty` counted untracked files, so a run's
+  own results (written inside the repository) marked every later run's
+  checkout as dirty although no tracked file had changed; the GPU runs
+  of 0.2.0 and the reproduction from 0.3.0 record `dirty: true` for this
+  reason only. It now counts changes to tracked files only, as does the
+  `-dirty` suffix of `hermeval_revision` when hermeval runs from a
+  checkout.
+
 ## [0.3.1] - 2026-11-17
 
 ### Fixed
