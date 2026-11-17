@@ -38,7 +38,7 @@ relative to the spec file.
 
 | Key | Type | Meaning |
 |---|---|---|
-| `name` | text | `llama.cpp`, `ollama`, `vllm`, `sglang` or `hosted` |
+| `name` | text | `llama.cpp`, `ollama`, `vllm`, `sglang`, `transformers` (hermeval's reference server) or `hosted` |
 | `version` | text | checked against what the engine reports; a mismatch stops the run |
 | `flags` | text | how the engine was started, recorded so others can start it the same way; the options the engine reports are compared with what it reports (see [Engine configuration](#engine-configuration)) |
 | `chat_template` | text | a note on the engine's templating, recorded only |

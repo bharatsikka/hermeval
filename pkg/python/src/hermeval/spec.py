@@ -28,7 +28,7 @@ UNHASHED_TABLES = ("run", "local")
 RENDER_MODES = ("engine", "hermeval", "plain")
 
 # The engines hermeval knows how to talk to and check.
-ENGINE_NAMES = ("llama.cpp", "ollama", "vllm", "sglang", "hosted")
+ENGINE_NAMES = ("llama.cpp", "ollama", "vllm", "sglang", "transformers", "hosted")
 
 # Every key of every table, with the kind of value it takes. Kinds: text,
 # whole (a whole number), number, flag (true or false), wholes (a list of

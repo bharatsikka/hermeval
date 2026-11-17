@@ -30,6 +30,7 @@ START = {
     "ollama": "ollama serve",
     "vllm": "vllm serve <model directory> --port <port>",
     "sglang": "python -m sglang.launch_server --model-path <model directory>",
+    "transformers": "hermeval reference-server <model directory> --port 8100",
 }
 
 
@@ -658,7 +659,12 @@ def _engine_version(spec, add) -> None:
         )
 
 
-_ENGINE_LABELS = {"llama.cpp": "llama.cpp", "vllm": "vLLM", "sglang": "SGLang"}
+_ENGINE_LABELS = {
+    "llama.cpp": "llama.cpp",
+    "vllm": "vLLM",
+    "sglang": "SGLang",
+    "transformers": "the reference server",
+}
 
 
 def _context_length(spec, add, configuration) -> None:
@@ -1235,6 +1241,15 @@ def _precision(spec, spec_path, add, configuration) -> None:
             "precision",
             OK,
             f"SGLang computes in {reported['dtype']} (dtype in its /server_info)",
+            basis="verified",
+        )
+    elif name == "transformers" and reported.get("dtype") is not None:
+        add(
+            "precision",
+            OK,
+            f"the reference server computes in {reported['dtype']} on "
+            f"{reported.get('device_name') or reported.get('device')} "
+            "(its /reference/info)",
             basis="verified",
         )
     elif name in ("vllm", "sglang") and "dtype" in flags:

@@ -110,7 +110,7 @@ def cuda_version() -> str | None:
 def engine_lock(engine: str, start: Path) -> dict[str, Any] | None:
     """The lock file an engine was installed from (`engines/<engine>/uv.lock`
     in this repository or the current directory), with its hash."""
-    names = {"vllm": "vllm", "sglang": "sglang"}
+    names = {"vllm": "vllm", "sglang": "sglang", "transformers": "transformers"}
     if engine not in names:
         return None
     root = _command("git", "rev-parse", "--show-toplevel", cwd=start)
@@ -239,8 +239,8 @@ def served_model(endpoint: str, engine: str, served_name: str) -> dict[str, Any]
                 r"^FROM (\S*sha256-[0-9a-f]{64})$", shown["modelfile"], re.M
             )
             path = match.group(1) if match else None
-        elif engine == "vllm":
-            source = "vllm /v1/models"
+        elif engine in ("vllm", "transformers"):
+            source = f"{engine} /v1/models"
             path = _get_json(f"{endpoint}/models")["data"][0].get("root")
         elif engine == "sglang":
             source = "sglang /get_model_info"
