@@ -134,7 +134,8 @@ hash of what the engine has loaded (see "Fill them in" below).
 </picture>
 
 Point to your questions file. The preview shows the first items, so you can
-see at once whether the question and answer fields are the right ones.
+see at once whether the question and answer fields are the right ones
+(for multiple choice, the choices too).
 **Hash the file** pins the dataset.
 
 ## 4. Task

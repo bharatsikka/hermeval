@@ -280,6 +280,37 @@ def preview_items(path: Path, count: int = 3) -> list[dict[str, Any]]:
     return [item for item in items if isinstance(item, dict)]
 
 
+CHOICE_METHODS = ("multiple_choice", "choice_logprob")
+
+
+def preview_fields(
+    method: str, question: str, answer: str, choices_field: str
+) -> list[str]:
+    """The dataset preview's columns: the question, for multiple choice the
+    choices, and the reference answer."""
+    fields = [question.strip() or "question"]
+    if method in CHOICE_METHODS:
+        fields.append(choices_field.strip() or "choices")
+    return fields + [answer.strip() or "answer"]
+
+
+def preview_cell(item: dict[str, Any], field: str, width: int = 220) -> str:
+    """One preview cell: a list (the choices) joined, long text shortened."""
+    value = item.get(field, "(no such field)")
+    if isinstance(value, list):
+        value = "; ".join(str(v) for v in value)
+    value = str(value)
+    return value if len(value) <= width else value[:width] + "…"
+
+
+def elapsed_seconds(started: float | None, ended: float | None, clock: float) -> float:
+    """Seconds a run has taken, from one reading of the clock; never below
+    zero (two readings could put "now" before "started", shown as "-0 s")."""
+    if started is None:
+        return 0.0
+    return max(0.0, (ended or clock) - started)
+
+
 # ---- Run and Compare
 
 
