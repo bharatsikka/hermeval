@@ -276,7 +276,12 @@ an annotated example is
 | Finished text (`render = "hermeval"`) | `/v1/completions` | native API, raw mode | `/v1/completions` | `/v1/completions` | `/v1/completions` |
 | Repeatable answers | `cache_prompt = false` | `cold_start = true` | `--no-enable-prefix-caching`; `VLLM_BATCH_INVARIANT=1` when batching | `--enable-deterministic-inference` | not from outside |
 | Startup options checked against `engine.flags` | context, slots (`/props`) | no | context, KV cache incl. prefix caching (`/v1/models`, `/metrics`) | every option it reports (`/server_info`) | no |
-| Tested | live | live | fake engine | fake engine | fake service |
+| Tested live | CPU and GPU (build 9190) | CPU and GPU (0.32.3) | GPU (0.33.0) | GPU (0.5.23) | not yet: against a fake service only |
+
+"Live" means real runs on the engine: a Mac CPU for the first experiment,
+and an NVIDIA RTX 4090 for the [GPU results](experiments/feasibility/GPU-RESULTS.md).
+The unit tests also run every engine's code paths against a fake
+OpenAI-compatible server, so they need no engine or GPU.
 
 On a Linux machine with an NVIDIA GPU, `nix develop .#gpu` gives llama.cpp
 and Ollama built with CUDA (from the NixOS CUDA cache; trust it with
@@ -406,8 +411,10 @@ direct pushes once per checkout: `git config core.hooksPath .githooks`.
 | `tools/install-nix.sh` | installs Nix on a container machine (rented GPUs) |
 | `flake.nix` | packages, shells, overlay and checks |
 
-Status: early (0.2.0). Tested live on llama.cpp and Ollama; the vLLM, SGLang
-and hosted paths are tested against fakes until they are run on a GPU.
+Status: early (0.2.0). Tested live on llama.cpp and Ollama (CPU and GPU) and
+on vLLM and SGLang (an NVIDIA RTX 4090; see the
+[GPU results](experiments/feasibility/GPU-RESULTS.md)). Hosted services are
+tested only against a fake service so far.
 
 ## Citing
 
