@@ -14,8 +14,11 @@ actually uses, and recorded with every answer. Runs can then be compared
 answer by answer and token by token.
 
 Published studies show that the inference engine alone can move benchmark
-scores by up to 16.6 points [1]. hermeval implements the reporting and
-controls those studies recommend.
+scores by up to 16.6 points [1]. hermeval applies the build-system notion
+of hermeticity to LLM evaluation: it implements the reporting and controls
+recommended by Pape et al. (2026) [1] and related work, and verifies them
+against what the engine reports, rather than relying on what the user
+declares.
 
 > **New to LLM evaluation?** [hermeval, explained simply](docs/explained.md)
 > introduces evaluations, why scores move between setups, and what hermeval
@@ -307,13 +310,18 @@ every field and every measure in the report.
 | The largest gaps came from hidden defaults (Ollama's repetition penalty, an added start token); fixing them recovered up to about 12 points | [1] |
 | Batch size and the number and type of GPUs changed a reasoning model's score by up to 9 points under greedy decoding | [2] |
 | About 39% of the variation practitioners see comes from the engine | [3] |
-| llama.cpp's prompt cache made a quarter of answers change between identical runs; disabling it made every answer repeat | ours |
-| Setting Ollama's repetition penalty to 1.0 halved its disagreement with llama.cpp on the same weights (70% to 35%) | ours |
-| With the chat template applied by hermeval, each engine gave the same answers as with its own templating, token for token (log-probability difference 0.0000) | ours |
+| With 32 questions in flight, vLLM and SGLang changed 78–91% of answers and up to 20% of verdicts between identical runs; their deterministic modes made ten repeats byte-identical | ours, GPU |
+| With one question at a time, only reused work (llama.cpp's prompt cache, vLLM's prefix cache, an Ollama model kept loaded) made answers change; turning it off made every answer repeat | ours, GPU |
+| Ollama's default repetition penalty changed a third of its answers and a fifth of its verdicts against llama.cpp on the same weights; set to 1.0 and reloaded per question, Ollama gave llama.cpp's answers byte for byte | ours, GPU |
+| Across engines and precisions, scores stayed within the confidence interval (none different beyond chance) while 2–21% of verdicts differed | ours, GPU |
+| The same chat template, applied by hermeval, gave the same 46,328 prompt tokens on all four engines | ours, GPU |
 
-Our findings come from 10 to 20 questions on a 0.5B model on a CPU; they
-demonstrate the tool rather than establish general results. See
-[experiments/feasibility](experiments/feasibility/README.md).
+Our findings come from 30 runs on one RTX 4090: Qwen2.5 1.5B and 7B, 500
+GSM8K questions, llama.cpp, Ollama, vLLM and SGLang. They show the tool
+working on real engines; a second GPU type, model family and benchmark
+would be needed to generalise them. See the
+[GPU results](experiments/feasibility/GPU-RESULTS.md) and the earlier
+[CPU feasibility runs](experiments/feasibility/README.md).
 
 ### How hermeval maps to the recommendations
 

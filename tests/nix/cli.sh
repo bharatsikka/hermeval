@@ -86,8 +86,16 @@ if grep -q Traceback run.txt; then fail "traceback"; fi
 
 # Every result stored in the repository still reads, whatever version of
 # hermeval wrote it, in every report format.
-for run_dir in experiments/*/results/*/; do
-  hermeval report "$run_dir" > /dev/null || fail "report $run_dir"
+for run_dir in experiments/*/results/*/ experiments/*/results/*/*/; do
+  [ -e "$run_dir/manifest.json" ] || continue
+  if [ -e "$run_dir/responses.jsonl" ]; then
+    hermeval report "$run_dir" > /dev/null || fail "report $run_dir"
+  else
+    # GPU runs keep their answers in the v0.2.0 release assets; their
+    # manifest and summary are in the repository and must stay readable.
+    python3 -c 'import json,sys; [json.load(open(sys.argv[1] + f)) for f in ("/manifest.json", "/summary.json")]' "$run_dir" \
+      || fail "manifest or summary of $run_dir"
+  fi
 done
 hermeval report experiments/feasibility/results/penalty-*/ --format json > report.json
 python3 -c 'import json; d = json.load(open("report.json")); assert len(d["runs"]) == 3 and len(d["comparisons"]) == 2 and d["across"]' || fail "report json"

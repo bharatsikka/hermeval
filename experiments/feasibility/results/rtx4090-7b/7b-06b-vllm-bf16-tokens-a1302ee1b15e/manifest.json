@@ -1,0 +1,163 @@
+{
+  "spec": {
+    "run": {
+      "name": "7b-06b-vllm-bf16-tokens"
+    },
+    "local": {
+      "endpoint": "http://127.0.0.1:8000/v1",
+      "dataset_path": "../../data/gsm8k-test.jsonl",
+      "model_path": "../../models/Qwen2.5-7B-Instruct"
+    },
+    "engine": {
+      "name": "vllm",
+      "version": "0.33.0",
+      "flags": "VLLM_USE_FLASHINFER_SAMPLER=0 --dtype bfloat16 --max-model-len 4096 --seed 0"
+    },
+    "model": {
+      "name": "Qwen2.5-7B-Instruct",
+      "served_name": "qwen2.5-7b-instruct",
+      "format": "safetensors",
+      "quantisation": "bf16",
+      "revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+      "sha256": "ad4115753b94872528d36fa6f44b5d6c9760b98248ee1b0b1327c7e2a36c9217"
+    },
+    "dataset": {
+      "name": "gsm8k",
+      "split": "test",
+      "items": 50,
+      "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+    },
+    "prompt": {
+      "system": "Solve the problem step by step. End with the final number alone on the last line.",
+      "template": "{question}",
+      "render": "hermeval"
+    },
+    "settings": {
+      "temperature": 0.0,
+      "seed": 0,
+      "top_p": 1.0,
+      "max_tokens": 512,
+      "context_length": 4096,
+      "logprobs": true,
+      "top_logprobs": 5,
+      "stream": true
+    },
+    "scoring": {
+      "method": "last_number"
+    },
+    "determinism": {
+      "repeats": 1
+    },
+    "batching": {
+      "concurrency": 1
+    }
+  },
+  "spec_hash": "a1302ee1b15e081f79a44f120bef001003adda1495303f56fd2a4ea494bfb5cc",
+  "unpinned": [],
+  "hermetic": true,
+  "model": {
+    "served": {
+      "source": "vllm /v1/models",
+      "path": "/workspace/hermeval/experiments/feasibility/models/Qwen2.5-7B-Instruct",
+      "sha256": "ad4115753b94872528d36fa6f44b5d6c9760b98248ee1b0b1327c7e2a36c9217",
+      "weights_sha256": null
+    },
+    "file_sha256": "ad4115753b94872528d36fa6f44b5d6c9760b98248ee1b0b1327c7e2a36c9217",
+    "verified": true
+  },
+  "dataset": {
+    "sha256_observed": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+  },
+  "hosted": null,
+  "engine_reported": {
+    "object": "list",
+    "data": [
+      {
+        "id": "qwen2.5-7b-instruct",
+        "object": "model",
+        "created": 1794777781,
+        "owned_by": "vllm",
+        "root": "/workspace/hermeval/experiments/feasibility/models/Qwen2.5-7B-Instruct",
+        "parent": null,
+        "max_model_len": 4096,
+        "permission": [
+          {
+            "id": "modelperm-bab14b7fbdab292a",
+            "object": "model_permission",
+            "created": 1794777781,
+            "allow_create_engine": false,
+            "allow_sampling": true,
+            "allow_logprobs": true,
+            "allow_search_indices": false,
+            "allow_view": true,
+            "allow_fine_tuning": false,
+            "organization": "*",
+            "group": null,
+            "is_blocking": false
+          }
+        ]
+      }
+    ]
+  },
+  "engine_observed": {
+    "version": "0.33.0",
+    "generation_defaults": null,
+    "chat_template": null,
+    "bos_token": null,
+    "chat_template_sha256": null
+  },
+  "engine_lock": {
+    "path": "/workspace/hermeval/engines/vllm/uv.lock",
+    "sha256": "15a77bf9c8d22ead1ea1bb9e1f2f73c8333d31f49a8814aa89e2a16d2c92aed5"
+  },
+  "host": {
+    "system": "Linux",
+    "release": "6.8.0-147-generic",
+    "machine": "x86_64",
+    "cpu": "AMD EPYC 7C13 64-Core Processor",
+    "python": "3.12.14"
+  },
+  "gpus": [
+    "NVIDIA GeForce RTX 4090, 595.91.07, 24564 MiB"
+  ],
+  "gpu_count": 1,
+  "cuda": "13.2",
+  "gpu_memory_used_mib": [
+    22474
+  ],
+  "repository": {
+    "commit": "3c707a957889695973ca4f3fe9b068e01f066922",
+    "dirty": true,
+    "flake_lock_sha256": "bbbda8ad96d47808a11f1d01edaa2e109db521264cb67f90ef82eebe87b01744"
+  },
+  "environment": {
+    "nix_revision": "3c707a957889695973ca4f3fe9b068e01f066922"
+  },
+  "hermeval_version": "0.1.2",
+  "hermeval_revision": "3c707a957889695973ca4f3fe9b068e01f066922",
+  "started_at": "2026-11-15T21:23:01+00:00",
+  "prompts": {
+    "items": 50,
+    "tokens_sha256": "d218df26ede9edceacfc052bc6a02ebce517ff61fce9dcebab94c35b2f72108e",
+    "text_sha256": "35d79082bce30421c47397c66d34f3032b7070562a2b239ed7f35191e8ffa5dc",
+    "token_count": 4586,
+    "render": "hermeval",
+    "template": {
+      "source": "directory /workspace/hermeval/experiments/feasibility/models/Qwen2.5-7B-Instruct",
+      "sha256": "cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f"
+    }
+  },
+  "checklist": {
+    "hermetic": true,
+    "open": [
+      {
+        "name": "prompt",
+        "message": "50 prompts rendered; not pinned"
+      },
+      {
+        "name": "prompt",
+        "message": "50 prompts render to 4586 tokens; not pinned"
+      }
+    ]
+  }
+}

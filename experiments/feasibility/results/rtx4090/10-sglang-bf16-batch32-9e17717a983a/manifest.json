@@ -1,0 +1,146 @@
+{
+  "spec": {
+    "run": {
+      "name": "10-sglang-bf16-batch32"
+    },
+    "local": {
+      "endpoint": "http://127.0.0.1:30000/v1",
+      "dataset_path": "../../data/gsm8k-test.jsonl",
+      "model_path": "../../models/Qwen2.5-1.5B-Instruct"
+    },
+    "engine": {
+      "name": "sglang",
+      "version": "0.5.23",
+      "flags": "--context-length 4096 --random-seed 0 --attention-backend triton --sampling-backend pytorch"
+    },
+    "model": {
+      "name": "Qwen2.5-1.5B-Instruct",
+      "served_name": "qwen2.5-1.5b-instruct",
+      "format": "safetensors",
+      "quantisation": "bf16",
+      "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+      "sha256": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e"
+    },
+    "dataset": {
+      "name": "gsm8k",
+      "split": "test",
+      "items": 500,
+      "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+    },
+    "prompt": {
+      "system": "Solve the problem step by step. End with the final number alone on the last line.",
+      "template": "{question}",
+      "render": "hermeval"
+    },
+    "settings": {
+      "temperature": 0.0,
+      "seed": 0,
+      "top_p": 1.0,
+      "max_tokens": 512,
+      "context_length": 4096,
+      "logprobs": true,
+      "top_logprobs": 5,
+      "stream": true
+    },
+    "scoring": {
+      "method": "last_number"
+    },
+    "determinism": {
+      "repeats": 10
+    },
+    "batching": {
+      "concurrency": 32
+    }
+  },
+  "spec_hash": "9e17717a983a54b0ce17cd815ba38006ec7fde516d4d6b798174f518d51e8868",
+  "unpinned": [],
+  "hermetic": true,
+  "model": {
+    "served": {
+      "source": "sglang /get_model_info",
+      "path": "/workspace/hermeval/experiments/feasibility/models/Qwen2.5-1.5B-Instruct",
+      "sha256": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e",
+      "weights_sha256": null
+    },
+    "file_sha256": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e",
+    "verified": true
+  },
+  "dataset": {
+    "sha256_observed": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+  },
+  "hosted": null,
+  "engine_reported": {
+    "object": "list",
+    "data": [
+      {
+        "id": "qwen2.5-1.5b-instruct",
+        "object": "model",
+        "created": 1794814230,
+        "owned_by": "sglang",
+        "root": "qwen2.5-1.5b-instruct",
+        "parent": null,
+        "max_model_len": 4096
+      }
+    ]
+  },
+  "engine_observed": {
+    "version": null,
+    "generation_defaults": null,
+    "chat_template": null,
+    "bos_token": null,
+    "chat_template_sha256": null
+  },
+  "engine_lock": {
+    "path": "/workspace/hermeval-final/engines/sglang/uv.lock",
+    "sha256": "7db30f83c0662b011f0ce39dbda9e46df8f6bfda6a1856b1abb79422ab62a6d0"
+  },
+  "host": {
+    "system": "Linux",
+    "release": "6.8.0-147-generic",
+    "machine": "x86_64",
+    "cpu": "AMD EPYC 7C13 64-Core Processor",
+    "python": "3.12.14"
+  },
+  "gpus": [
+    "NVIDIA GeForce RTX 4090, 595.91.07, 24564 MiB"
+  ],
+  "gpu_count": 1,
+  "cuda": "13.2",
+  "gpu_memory_used_mib": [
+    17878
+  ],
+  "repository": {
+    "commit": "5e6aa96e285b0eca6eb8ee5f6e42f4a1b83df0b4",
+    "dirty": true,
+    "flake_lock_sha256": "bbbda8ad96d47808a11f1d01edaa2e109db521264cb67f90ef82eebe87b01744"
+  },
+  "environment": {
+    "nix_revision": "5e6aa96e285b0eca6eb8ee5f6e42f4a1b83df0b4"
+  },
+  "hermeval_version": "0.1.2",
+  "hermeval_revision": "5e6aa96e285b0eca6eb8ee5f6e42f4a1b83df0b4",
+  "started_at": "2026-11-16T07:30:30+00:00",
+  "prompts": {
+    "items": 500,
+    "tokens_sha256": null,
+    "text_sha256": "5251c0c1b73d7aa1446dcaafedd945d36d8980ca17f62ce6b18f5f8499ea5c68",
+    "render": "hermeval",
+    "template": {
+      "source": "directory /workspace/hermeval/experiments/feasibility/models/Qwen2.5-1.5B-Instruct",
+      "sha256": "cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f"
+    }
+  },
+  "checklist": {
+    "hermetic": true,
+    "open": [
+      {
+        "name": "prompt",
+        "message": "500 prompts rendered; not pinned"
+      },
+      {
+        "name": "repeatability",
+        "message": "SGLang batches requests without its deterministic mode"
+      }
+    ]
+  }
+}

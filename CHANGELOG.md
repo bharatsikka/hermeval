@@ -39,6 +39,16 @@ that produced it.
 - `nix develop .#sglang` (Linux): the `gpu` shell plus NVIDIA's CUDA 13.0
   compiler, for the kernels SGLang compiles when it starts.
 
+- GPU results: 30 runs on an RTX 4090 with Qwen2.5 1.5B and 7B, 500 GSM8K
+  questions, llama.cpp, Ollama, vLLM and SGLang, written up in
+  `experiments/feasibility/GPU-RESULTS.md` with a report per comparison
+  (`experiments/feasibility/reports/`, made by `make-gpu-reports.sh`). Each
+  run's manifest and summary are committed; the answers and the engines'
+  logs are attached to the release. The README's Background and
+  `docs/explained.md` summarise the findings.
+- `tests/nix/cli.sh` checks every stored result, including those committed
+  without their answers.
+
 - README: a "Related tools" section (lm-evaluation-harness, HELM, Inspect,
   lighteval, OpenCompass) and what hermeval adds to them.
 

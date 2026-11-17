@@ -1,0 +1,223 @@
+{
+  "spec": {
+    "run": {
+      "name": "7b-01-llamacpp-fp16"
+    },
+    "local": {
+      "endpoint": "http://127.0.0.1:8080/v1",
+      "dataset_path": "../../data/gsm8k-test.jsonl",
+      "model_path": "../../models/qwen2.5-7b-instruct-fp16.gguf"
+    },
+    "engine": {
+      "name": "llama.cpp",
+      "version": "9190",
+      "flags": "-c 4096 -np 1 -ngl 99"
+    },
+    "model": {
+      "name": "Qwen2.5-7B-Instruct",
+      "served_name": "qwen2.5-7b-instruct",
+      "format": "gguf",
+      "quantisation": "fp16",
+      "sha256": "9bb32dfcb44385755f0e9118daccfdd655a176e6cfa3735a85afd47666d5e079"
+    },
+    "dataset": {
+      "name": "gsm8k",
+      "split": "test",
+      "items": 500,
+      "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+    },
+    "prompt": {
+      "system": "Solve the problem step by step. End with the final number alone on the last line.",
+      "template": "{question}",
+      "render": "hermeval"
+    },
+    "settings": {
+      "temperature": 0.0,
+      "seed": 0,
+      "top_p": 1.0,
+      "max_tokens": 512,
+      "context_length": 4096,
+      "stream": true,
+      "cache_prompt": false
+    },
+    "scoring": {
+      "method": "last_number"
+    },
+    "determinism": {
+      "repeats": 3
+    },
+    "batching": {
+      "concurrency": 1
+    }
+  },
+  "spec_hash": "4ddefc8d150f0e1295e3a9a5d4703c65a8d32ca9a844a8be07b998e0d1c125af",
+  "unpinned": [],
+  "hermetic": true,
+  "model": {
+    "served": {
+      "source": "llama.cpp /props",
+      "path": "experiments/feasibility/models/qwen2.5-7b-instruct-fp16.gguf",
+      "sha256": "9bb32dfcb44385755f0e9118daccfdd655a176e6cfa3735a85afd47666d5e079",
+      "weights_sha256": "4885e86823cf195cdacd8b10c085c0fc297b2f749b9ffd4505267aadba93d8b6"
+    },
+    "file_sha256": "9bb32dfcb44385755f0e9118daccfdd655a176e6cfa3735a85afd47666d5e079",
+    "verified": true
+  },
+  "dataset": {
+    "sha256_observed": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+  },
+  "hosted": null,
+  "engine_reported": {
+    "models": [
+      {
+        "name": "qwen2.5-7b-instruct",
+        "model": "qwen2.5-7b-instruct",
+        "modified_at": "",
+        "size": "",
+        "digest": "",
+        "type": "model",
+        "description": "",
+        "tags": [
+          ""
+        ],
+        "capabilities": [
+          "completion"
+        ],
+        "parameters": "",
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "",
+          "families": [
+            ""
+          ],
+          "parameter_size": "",
+          "quantization_level": ""
+        }
+      }
+    ],
+    "object": "list",
+    "data": [
+      {
+        "id": "qwen2.5-7b-instruct",
+        "aliases": [
+          "qwen2.5-7b-instruct"
+        ],
+        "tags": [],
+        "object": "model",
+        "created": 1794755774,
+        "owned_by": "llamacpp",
+        "meta": {
+          "vocab_type": 2,
+          "n_vocab": 152064,
+          "n_ctx": 4096,
+          "n_ctx_train": 131072,
+          "n_embd": 3584,
+          "n_params": 7615616512,
+          "size": 15231899648
+        }
+      }
+    ]
+  },
+  "engine_observed": {
+    "version": "b9190-b64739e",
+    "generation_defaults": {
+      "seed": 4294967295,
+      "temperature": 0.800000011920929,
+      "dynatemp_range": 0.0,
+      "dynatemp_exponent": 1.0,
+      "top_k": 40,
+      "top_p": 0.949999988079071,
+      "min_p": 0.05000000074505806,
+      "top_n_sigma": -1.0,
+      "xtc_probability": 0.0,
+      "xtc_threshold": 0.10000000149011612,
+      "typical_p": 1.0,
+      "repeat_last_n": 64,
+      "repeat_penalty": 1.0,
+      "presence_penalty": 0.0,
+      "frequency_penalty": 0.0,
+      "dry_multiplier": 0.0,
+      "dry_base": 1.75,
+      "dry_allowed_length": 2,
+      "dry_penalty_last_n": -1,
+      "mirostat": 0,
+      "mirostat_tau": 5.0,
+      "mirostat_eta": 0.10000000149011612,
+      "max_tokens": -1,
+      "n_predict": -1,
+      "n_keep": 0,
+      "n_discard": 0,
+      "ignore_eos": false,
+      "stream": true,
+      "n_probs": 0,
+      "min_keep": 0,
+      "chat_format": "Content-only",
+      "reasoning_format": "none",
+      "reasoning_in_content": false,
+      "generation_prompt": "",
+      "speculative.types": "none",
+      "timings_per_token": false,
+      "post_sampling_probs": false,
+      "backend_sampling": false
+    },
+    "chat_template": "{%- if tools %}\n    {{- '<|im_start|>system\\n' }}\n    {%- if messages[0]['role'] == 'system' %}\n        {{- messages[0]['content'] }}\n    {%- else %}\n        {{- 'You are Qwen, created by Alibaba Cloud. You are a helpful assistant.' }}\n    {%- endif %}\n    {{- \"\\n\\n# Tools\\n\\nYou may call one or more functions to assist with the user query.\\n\\nYou are provided with function signatures within <tools></tools> XML tags:\\n<tools>\" }}\n    {%- for tool in tools %}\n        {{- \"\\n\" }}\n        {{- tool | tojson }}\n    {%- endfor %}\n    {{- \"\\n</tools>\\n\\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\\n<tool_call>\\n{{\\\"name\\\": <function-name>, \\\"arguments\\\": <args-json-object>}}\\n</tool_call><|im_end|>\\n\" }}\n{%- else %}\n    {%- if messages[0]['role'] == 'system' %}\n        {{- '<|im_start|>system\\n' + messages[0]['content'] + '<|im_end|>\\n' }}\n    {%- else %}\n        {{- '<|im_start|>system\\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\\n' }}\n    {%- endif %}\n{%- endif %}\n{%- for message in messages %}\n    {%- if (message.role == \"user\") or (message.role == \"system\" and not loop.first) or (message.role == \"assistant\" and not message.tool_calls) %}\n        {{- '<|im_start|>' + message.role + '\\n' + message.content + '<|im_end|>' + '\\n' }}\n    {%- elif message.role == \"assistant\" %}\n        {{- '<|im_start|>' + message.role }}\n        {%- if message.content %}\n            {{- '\\n' + message.content }}\n        {%- endif %}\n        {%- for tool_call in message.tool_calls %}\n            {%- if tool_call.function is defined %}\n                {%- set tool_call = tool_call.function %}\n            {%- endif %}\n            {{- '\\n<tool_call>\\n{\"name\": \"' }}\n            {{- tool_call.name }}\n            {{- '\", \"arguments\": ' }}\n            {{- tool_call.arguments | tojson }}\n            {{- '}\\n</tool_call>' }}\n        {%- endfor %}\n        {{- '<|im_end|>\\n' }}\n    {%- elif message.role == \"tool\" %}\n        {%- if (loop.index0 == 0) or (messages[loop.index0 - 1].role != \"tool\") %}\n            {{- '<|im_start|>user' }}\n        {%- endif %}\n        {{- '\\n<tool_response>\\n' }}\n        {{- message.content }}\n        {{- '\\n</tool_response>' }}\n        {%- if loop.last or (messages[loop.index0 + 1].role != \"tool\") %}\n            {{- '<|im_end|>\\n' }}\n        {%- endif %}\n    {%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {{- '<|im_start|>assistant\\n' }}\n{%- endif %}",
+    "bos_token": "<|endoftext|>",
+    "chat_template_sha256": "4e9918361c284a93880606d182d64da6a9fe97cdc1f5c5a78c1c8840444246fc"
+  },
+  "engine_lock": null,
+  "host": {
+    "system": "Linux",
+    "release": "6.8.0-147-generic",
+    "machine": "x86_64",
+    "cpu": "AMD EPYC 7C13 64-Core Processor",
+    "python": "3.12.14"
+  },
+  "gpus": [
+    "NVIDIA GeForce RTX 4090, 595.91.07, 24564 MiB"
+  ],
+  "gpu_count": 1,
+  "cuda": "13.2",
+  "gpu_memory_used_mib": [
+    14460
+  ],
+  "repository": {
+    "commit": "3c707a957889695973ca4f3fe9b068e01f066922",
+    "dirty": true,
+    "flake_lock_sha256": "bbbda8ad96d47808a11f1d01edaa2e109db521264cb67f90ef82eebe87b01744"
+  },
+  "environment": {
+    "nix_revision": "3c707a957889695973ca4f3fe9b068e01f066922"
+  },
+  "hermeval_version": "0.1.2",
+  "hermeval_revision": "3c707a957889695973ca4f3fe9b068e01f066922",
+  "started_at": "2026-11-15T15:16:15+00:00",
+  "prompts": {
+    "items": 500,
+    "tokens_sha256": "dbce2a8789c97249c60d95388fc4428962c580069018d9743c86232e411aea0b",
+    "text_sha256": "5251c0c1b73d7aa1446dcaafedd945d36d8980ca17f62ce6b18f5f8499ea5c68",
+    "token_count": 46328,
+    "render": "hermeval",
+    "template": {
+      "source": "gguf /workspace/hermeval/experiments/feasibility/models/qwen2.5-7b-instruct-fp16.gguf",
+      "sha256": "d5495a1e5db0611132a97e46a65dbb64a642a499421228b9c8b93229097fa9a4"
+    }
+  },
+  "checklist": {
+    "hermetic": true,
+    "open": [
+      {
+        "name": "prompt",
+        "message": "500 prompts rendered; not pinned"
+      },
+      {
+        "name": "prompt",
+        "message": "500 prompts render to 46328 tokens; not pinned"
+      },
+      {
+        "name": "token detail",
+        "message": "answers are stored as text only, so runs cannot be compared token by token"
+      }
+    ]
+  }
+}

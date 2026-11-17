@@ -17,3 +17,9 @@ experiments/*/models/
 ci-deps
 # written by the Nix build
 pkg/python/src/hermeval/_build.py
+
+# GPU results: each run's manifest.json and summary.json are committed; the
+# answers (responses.jsonl, about 6 GB) and the pod logs are attached to the
+# v0.2.0 GitHub release instead (see experiments/feasibility/GPU-RESULTS.md).
+experiments/feasibility/results/rtx4090*/*/responses.jsonl
+experiments/feasibility/pod-logs/

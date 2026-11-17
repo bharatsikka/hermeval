@@ -1,0 +1,231 @@
+# GPU runs: results
+
+Thirty runs on one rented NVIDIA RTX 4090, on 15 and 16 November 2026, with
+four engines, two model sizes, three weight precisions and two
+deterministic modes. [GPU-PLAN.md](GPU-PLAN.md) is the plan and runbook,
+including what had to be found out on the machine to get each engine
+running. This page is what came out.
+
+Every run passed hermeval's checklist and is recorded as hermetic: the
+weights each engine loaded, the dataset, the rendered prompt and the
+engine's version and settings were checked against the spec before the
+first question, and recorded with every answer.
+
+## Setup
+
+| | |
+|---|---|
+| GPU | NVIDIA GeForce RTX 4090, 24 GB, driver 595.91.07, CUDA 13.2 (Runpod, AMD EPYC 7C13 host) |
+| Models | Qwen2.5-1.5B-Instruct and Qwen2.5-7B-Instruct (Apache-2.0), as published by their authors: GGUF fp16, q8_0 and q4_k_m for llama.cpp and Ollama; safetensors bf16 for vLLM and SGLang |
+| Dataset | the first 500 questions of the GSM8K test set (MIT), `sha256 3730d312…`; 50 questions for the token-probability runs |
+| Engines | llama.cpp build 9190 and Ollama 0.32.3 (CUDA builds from nixpkgs); vLLM 0.33.0 and SGLang 0.5.23 (hash-locked) |
+| Decoding | temperature 0, seed 0, at most 512 new tokens; hermeval applied the model's own chat template (`render = "hermeval"`) and sent finished text to every engine |
+| Settings fixed in every main run | llama.cpp `cache_prompt = false`; Ollama `repeat_penalty 1.0` and the model reloaded before each question (`cold_start`); vLLM `VLLM_USE_FLASHINFER_SAMPLER=0` |
+| Repeats | 3 for the baselines, 10 for the batching runs, 1 for single comparisons |
+
+The prompt each engine received was the same: 46,328 prompt tokens over
+the 500 questions on every engine, with no unexplained tokens, and the same
+rendered-text hash (`5251c0c1…`) whether the chat template came from the
+GGUF file or from the safetensors directory.
+
+## All runs
+
+Score is the first pass's; *changed* is the share of answers (text) and
+verdicts (right or wrong) that differed between repeats of the same spec.
+
+| Size | Run | Engine | In flight | Questions | Passes | Score | 95% interval | Answers changed | Verdicts changed |
+|---|---|---|---|---|---|---|---|---|---|
+| 1.5B | 01 fp16 | llama.cpp | 1 | 500 | 3 | 71.4% | 67.4–75.2 | 0.0% | 0.0% |
+| 1.5B | 01b fp16, token probabilities | llama.cpp | 1 | 50 | 1 | 62.0% | 48.0–76.0 | – | – |
+| 1.5B | 01c fp16, prompt cache on | llama.cpp | 1 | 500 | 3 | 71.0% | 67.2–74.8 | 2.8% | 0.6% |
+| 1.5B | 02 q8_0 | llama.cpp | 1 | 500 | 1 | 70.8% | 66.8–74.8 | – | – |
+| 1.5B | 03 q4_k_m | llama.cpp | 1 | 500 | 1 | 70.4% | 66.4–74.4 | – | – |
+| 1.5B | 04 fp16, 8 at once | llama.cpp | 8 | 500 | 3 | 71.2% | 67.2–75.0 | 5.0% | 0.2% |
+| 1.5B | 05 fp16, cold start | Ollama | 1 | 500 | 1 | 71.4% | 67.4–75.2 | – | – |
+| 1.5B | 05b fp16, kept loaded | Ollama | 1 | 500 | 3 | 71.0% | 67.2–74.8 | 2.8% | 0.6% |
+| 1.5B | 05c fp16, default repetition penalty | Ollama | 1 | 500 | 1 | 68.4% | 64.4–72.4 | – | – |
+| 1.5B | 06 bf16 | vLLM | 1 | 500 | 3 | 68.8% | 64.8–72.8 | 60.4% | 7.2% |
+| 1.5B | 06b bf16, token probabilities | vLLM | 1 | 50 | 1 | 58.0% | 44.0–72.0 | – | – |
+| 1.5B | 06c bf16, prefix cache off | vLLM | 1 | 500 | 3 | 68.8% | 64.6–73.0 | 0.0% | 0.0% |
+| 1.5B | 07 bf16, 32 at once | vLLM | 32 | 500 | 10 | 68.4% | 64.2–72.4 | 90.8% | 20.0% |
+| 1.5B | 08 bf16, 32 at once, batch-invariant | vLLM | 32 | 500 | 10 | 66.6% | 62.4–70.6 | 0.0% | 0.0% |
+| 1.5B | 09 bf16 | SGLang | 1 | 500 | 1 | 71.6% | 67.6–75.6 | – | – |
+| 1.5B | 10 bf16, 32 at once | SGLang | 32 | 500 | 10 | 72.4% | 68.4–76.2 | 79.6% | 11.4% |
+| 1.5B | 11 bf16, 32 at once, deterministic | SGLang | 32 | 500 | 10 | 70.6% | 66.6–74.6 | 0.0% | 0.0% |
+| 7B | 01 fp16 | llama.cpp | 1 | 500 | 3 | 89.8% | 87.0–92.4 | 0.0% | 0.0% |
+| 7B | 01b fp16, token probabilities | llama.cpp | 1 | 50 | 1 | 90.0% | 82.0–98.0 | – | – |
+| 7B | 02 q8_0 | llama.cpp | 1 | 500 | 1 | 90.4% | 87.8–93.0 | – | – |
+| 7B | 03 q4_k_m | llama.cpp | 1 | 500 | 1 | 89.0% | 86.2–91.6 | – | – |
+| 7B | 04 fp16, 8 at once | llama.cpp | 8 | 500 | 3 | 90.2% | 87.4–92.8 | 3.8% | 0.2% |
+| 7B | 05 fp16, cold start | Ollama | 1 | 500 | 1 | 89.8% | 87.0–92.4 | – | – |
+| 7B | 06 bf16 | vLLM | 1 | 500 | 3 | 89.4% | 86.6–92.0 | 0.0% | 0.0% |
+| 7B | 06b bf16, token probabilities | vLLM | 1 | 50 | 1 | 84.0% | 74.0–94.0 | – | – |
+| 7B | 07 bf16, 32 at once | vLLM | 32 | 500 | 10 | 90.2% | 87.6–92.8 | 84.2% | 6.0% |
+| 7B | 08 bf16, 32 at once, batch-invariant | vLLM | 32 | 500 | 10 | 88.8% | 86.0–91.4 | 0.0% | 0.0% |
+| 7B | 09 bf16 | SGLang | 1 | 500 | 1 | 90.2% | 87.6–92.8 | – | – |
+| 7B | 10 bf16, 32 at once | SGLang | 32 | 500 | 10 | 90.4% | 87.8–93.0 | 78.4% | 6.8% |
+| 7B | 11 bf16, 32 at once, deterministic | SGLang | 32 | 500 | 10 | 90.8% | 88.2–93.2 | 0.0% | 0.0% |
+
+The full reports, with timing, answer length, paired tests and token-level
+measures, are in [reports/](reports/), one per comparison; they are made by
+[make-gpu-reports.sh](make-gpu-reports.sh) from the stored results. Each
+run's manifest and summary are in `results/rtx4090/` (1.5B) and
+`results/rtx4090-7b/` (7B).
+
+## Findings
+
+### 1. Batching makes answers unrepeatable; the deterministic modes fix it
+
+With 32 questions in flight, repeats of the same spec gave different text
+for most questions and different verdicts for up to one in five:
+
+| | 1.5B answers / verdicts changed | 7B answers / verdicts changed |
+|---|---|---|
+| vLLM, 32 at once (07) | 90.8% / 20.0% | 84.2% / 6.0% |
+| vLLM, batch-invariant (08) | 0 / 0 | 0 / 0 |
+| SGLang, 32 at once (10) | 79.6% / 11.4% | 78.4% / 6.8% |
+| SGLang, deterministic (11) | 0 / 0 | 0 / 0 |
+| llama.cpp, 8 at once (04) | 5.0% / 0.2% | 3.8% / 0.2% |
+
+Over ten repeats, run 07's score moved between 66.2% and 69.2% at 1.5B.
+Both deterministic modes made all ten repeats byte-identical, at the same
+speed as without them (10.1 against 10.2 seconds per answer for vLLM).
+They give *a* repeatable answer, not *the* unbatched one: at 1.5B the
+batch-invariant vLLM scored 66.6% and deterministic SGLang 70.6%, and each
+differs from llama.cpp on 21% and 14% of verdicts.
+
+### 2. Caches decide whether a single stream repeats itself
+
+| | Answers / verdicts changed between repeats |
+|---|---|
+| llama.cpp, prompt cache off (01) | 0 / 0 |
+| llama.cpp, prompt cache on, its default (01c) | 2.8% / 0.6% |
+| Ollama, reloaded before each question (05 against 01: identical) | 0 / 0 |
+| Ollama, kept loaded (05b) | 2.8% / 0.6% |
+| vLLM 1.5B, prefix cache on, its default (06) | 60.4% / 7.2% |
+| vLLM 1.5B, prefix cache off (06c) | 0 / 0 |
+| vLLM 7B, prefix cache on (06) | 0 / 0 |
+
+With one question at a time, the only thing that made answers change was
+reused work. Kept loaded, Ollama behaved exactly like llama.cpp with its
+prompt cache on (the same 2.8% and 0.6%). The cache also changes the first
+pass: vLLM with and without its prefix cache, first pass against first
+pass, gave different text for 14.2% of questions and different verdicts
+for 6.8%, with the same score. The order of requests is therefore an input
+to an evaluation.
+
+At 7B, vLLM repeated itself with the prefix cache on; the cache is a risk,
+not a certainty, and hermeval warns about it either way.
+
+Turning the caches off cost nothing measurable for llama.cpp (1.70 against
+1.72 seconds per answer) or vLLM (4.79 against 4.74). Reloading Ollama
+before each question did: 20.9 against 5.7 seconds per answer, almost all
+of it loading.
+
+### 3. Ollama's hidden repetition penalty is the largest single setting
+
+On the same weights as llama.cpp (the same `weights_sha256`):
+
+| Ollama | Score | Answers differ from llama.cpp | Verdicts differ | Agreement (kappa) |
+|---|---|---|---|---|
+| `repeat_penalty 1.0`, cold start (05) | 71.4% | 0% | 0% | 1.00 |
+| its default penalty (05c) | 68.4% | 32.8% | 19.4% | 0.54 |
+
+With the penalty aligned and nothing reused, Ollama gave llama.cpp's
+answers byte for byte at both sizes (71.4% and 89.8%). With its default
+left on, a third of the answers and a fifth of the verdicts changed. This
+reproduces the largest effect in reference 1 of the [README](../../README.md#references).
+
+### 4. Engines and precision: scores agree, answers do not
+
+Against llama.cpp fp16, first pass against first pass:
+
+| | 1.5B score difference | Verdicts differ | 7B score difference | Verdicts differ |
+|---|---|---|---|---|
+| llama.cpp q8_0 (02) | −0.6 | 7.4% | +0.6 | 1.8% |
+| llama.cpp q4_k_m (03) | −1.0 | 16.6% | −0.8 | 6.4% |
+| vLLM bf16 (06) | −2.6 | 20.6% | −0.4 | 5.2% |
+| SGLang bf16 (09) | +0.2 | 15.4% | +0.4 | 6.4% |
+
+No difference in score is larger than chance (every adjusted McNemar
+p ≥ 0.15), and every one is smaller than the width of a score's own 95%
+interval (about 8 points at 1.5B and 5 at 7B). Yet the engines get
+different questions right: at 1.5B, a fifth of verdicts differ between
+llama.cpp and vLLM. Across all seven 1.5B batching-set runs, the scores
+spanned 5.8 points and 34.8% of questions got a different verdict from at
+least one of them. The smaller model is more sensitive at every step.
+
+The vLLM and SGLang comparisons change the weight format with the engine
+(bf16 safetensors against fp16 GGUF); that confound is recorded, not
+removed.
+
+### 5. Where the engines part, token by token
+
+On the first 50 questions with token probabilities recorded, llama.cpp and
+vLLM gave different text for every question, parting on average at token
+11.4 at 1.5B and token 22.9 at 7B. The probabilities themselves agree
+closely (mean absolute log-probability error 0.117 at 1.5B, 0.069 at 7B;
+top-5 overlap 0.89 and 0.91): the engines differ by rounding that flips
+near-ties, after which the answers continue differently. The
+token-probability runs gave the same text as the full runs on the same
+questions, so recording probabilities does not change the answers.
+
+### 6. The checks work on real engines
+
+- Two deliberate mismatches were refused before any question was sent: a
+  spec declaring the wrong weights hash (*the engine loaded weights_sha256
+  28f5b919…, the spec declares 0000…*) and one declaring the wrong prompt
+  hash, with the fix to apply.
+- Ollama's copy of the 7B model has a different file hash from the merged
+  GGUF file, and dropped three metadata keys, with all 339 tensors
+  identical. hermeval refused it as a mismatch; since PR 35 the weights
+  hash leaves those keys out.
+- Real SGLang did not report what it loaded where hermeval looked, so its
+  weights were not verified; PR 34 reads them from `/get_model_info`, and
+  the SGLang runs above are verified.
+- A run resumed with a different hermeval commit produced a mixed
+  manifest (SGLang 1.5B run 09, set aside and redone); since PR 35, `run`
+  refuses to resume across commits unless told to.
+
+## What the runs do not show
+
+- **One GPU type and one model family.** A second GPU type and a second
+  model family would separate hardware and model effects from these;
+  reference 2 covers hardware.
+- **One benchmark.** GSM8K's numeric answers; multiple-choice scoring is
+  hermeval 0.3.0's.
+- **Not one commit.** The runs were made over two days while hermeval was
+  being fixed; each manifest records its commit (`hermeval_revision`). The
+  runs before PR 35 lack the manifest's `engine_configuration` field and
+  record the older weights hash; none of the fixes changes how answers are
+  requested or scored.
+- **Token level on 50 questions.** Runs 01b and 06b cover the first 50
+  questions only.
+- **Single passes** for the precision and single-engine comparisons; their
+  differences are between first passes of deterministic setups (except
+  vLLM 1.5B with its prefix cache on).
+
+## Getting the answers
+
+The answers themselves (`responses.jsonl`, 6.3 GB in all) are not in git.
+They are attached to the [v0.2.0 release](https://github.com/bharatsikka/hermeval/releases/tag/v0.2.0),
+with the engines' logs from the machine (`gpu-pod-logs.tar.zst`) and a
+`SHA256SUMS` file. Unpack them over this directory
+and the reports can be made again:
+
+```bash
+zstd -dc gpu-results-rtx4090-1.5b.tar.zst | tar -xf - -C experiments/feasibility/results
+```
+
+```bash
+zstd -dc gpu-results-rtx4090-7b.tar.zst | tar -xf - -C experiments/feasibility/results
+```
+
+```bash
+nix shell .#default -c sh experiments/feasibility/make-gpu-reports.sh
+```
+
+## Cost
+
+About 40 US dollars of Runpod time ($39.09 billed) for one RTX 4090 over
+the two days, including the time spent getting vLLM and SGLang to start.
