@@ -86,6 +86,32 @@ def test_preview_items(tmp_path):
     assert L.preview_items(tmp_path / "none.jsonl") == []
 
 
+def test_preview_shows_choices_for_multiple_choice():
+    assert L.preview_fields("last_number", "question", "answer", "choices") == [
+        "question",
+        "answer",
+    ]
+    for method in ("multiple_choice", "choice_logprob"):
+        assert L.preview_fields(method, "q", "a", " options ") == ["q", "options", "a"]
+    assert L.preview_fields("multiple_choice", "", "", "") == [
+        "question",
+        "choices",
+        "answer",
+    ]
+    item = {"question": "Q?", "choices": ["Mars", "Venus"], "answer": "A"}
+    assert L.preview_cell(item, "choices") == "Mars; Venus"
+    assert L.preview_cell(item, "missing") == "(no such field)"
+    assert L.preview_cell({"q": "x" * 300}, "q").endswith("…")
+
+
+def test_elapsed_never_negative():
+    # "now" read a hair before "started" used to show as "-0 s"
+    assert L.elapsed_seconds(10.0, None, 9.999) == 0.0
+    assert L.elapsed_seconds(10.0, None, 12.5) == 2.5
+    assert L.elapsed_seconds(10.0, 11.0, 99.0) == 1.0
+    assert L.elapsed_seconds(None, None, 5.0) == 0.0
+
+
 def test_the_app_builds(tmp_path):
     pytest.importorskip("shiny")
     from hermeval.ui import make_app

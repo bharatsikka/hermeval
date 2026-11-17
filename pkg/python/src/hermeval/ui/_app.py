@@ -247,9 +247,8 @@ def _page(path: Path, start: dict[str, Any]) -> Tag:
         "Dataset",
         _lede(
             "The questions, as a JSON Lines file: one question per line, with "
-            "its reference answer. An answer counts as right when the last "
-            "number in the model's reply equals the number after #### in the "
-            "reference."
+            "its reference answer (and, for multiple choice, its choices). "
+            "How an answer is scored is set on the Task tab."
         ),
         tags.div(
             text("dataset", "name", "Name", "my-questions"),
@@ -1048,18 +1047,21 @@ def make_app(path: str | Path) -> App:
             question = input.scoring__question_field().strip() or "question"
             answer = input.scoring__answer_field().strip() or "answer"
 
-            def cell(item: dict, field: str) -> str:
-                value = str(item.get(field, "(no such field)"))
-                return value if len(value) <= 220 else value[:220] + "…"
+            fields = L.preview_fields(
+                input.scoring__method(),
+                question,
+                answer,
+                input.scoring__choices_field(),
+            )
 
             rows = [
-                tags.tr(tags.td(cell(item, question)), tags.td(cell(item, answer)))
+                tags.tr(*(tags.td(L.preview_cell(item, f)) for f in fields))
                 for item in items
             ]
             return tags.div(
                 tags.div("First items", class_="hv-out-label"),
                 tags.table(
-                    tags.thead(tags.tr(tags.th(question), tags.th(answer))),
+                    tags.thead(tags.tr(*(tags.th(f) for f in fields))),
                     tags.tbody(*rows),
                     class_="hv-table",
                 ),
@@ -1257,8 +1259,8 @@ def server_with_runs(
             total, stored = now.get("total") or 0, now.get("stored") or 0
             share = stored / total if total else 0
             right = now.get("right", 0)
-            elapsed = (now.get("ended") or time.monotonic()) - now.get(
-                "started", time.monotonic()
+            elapsed = L.elapsed_seconds(
+                now.get("started"), now.get("ended"), time.monotonic()
             )
             fresh = stored - now.get("resumed", 0)
             left = (
@@ -1277,6 +1279,15 @@ def server_with_runs(
             ]
             if now["status"] == "failed":
                 parts.append(tags.div(now.get("error", ""), class_="hv-out"))
+                return tags.div(*parts, class_="hv-run")
+            if now["status"] == "running" and not total:
+                parts.append(
+                    tags.div(
+                        "Starting: checking the spec and preparing the prompts.",
+                        class_="hv-hint",
+                        style="margin:.4rem 0 .8rem",
+                    )
+                )
                 return tags.div(*parts, class_="hv-run")
             parts += [
                 tags.div(

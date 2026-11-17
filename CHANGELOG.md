@@ -13,6 +13,19 @@ that produced it.
 
 ## [Unreleased]
 
+### Fixed
+
+- UI: a run that had just started could show "-0 s" as its time, and
+  "0 of 0 answers" while the prompts were still being prepared; it now
+  says it is starting.
+- UI: the Dataset tab said an answer is right when its last number equals
+  the number after `####`, which holds only for the number methods; how an
+  answer is scored is set on the Task tab.
+
+### Changed
+
+- UI: for multiple choice, the dataset preview shows each item's choices.
+
 ## [0.3.0] - 2026-11-17
 
 ### Added
