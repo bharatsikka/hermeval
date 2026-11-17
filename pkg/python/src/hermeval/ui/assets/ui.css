@@ -143,5 +143,10 @@ body, .bslib-page-sidebar, .bslib-sidebar-layout > .main { background: var(--hv-
 .bslib-sidebar-layout > .sidebar bslib-tooltip { display: block; }
 .hv-report th[title] { text-decoration: underline dotted var(--hv-hover); text-underline-offset: 3px; cursor: help; }
 .hv-guide { max-width: 46rem; font-size: .9rem; }
+p.hv-guide { margin-bottom: .65rem; }
+.hv-guide + .hv-section { margin-top: 1.1rem; }
+/* The (i) beside the verdict sits on its line, not below it. */
+.hv-status .big > bslib-tooltip { display: inline; }
+.hv-status .big .hv-tip { vertical-align: .1rem; }
 ol.hv-guide { padding-left: 1.3rem; }
 ol.hv-guide li { margin-bottom: .35rem; }

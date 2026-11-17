@@ -13,6 +13,11 @@ that produced it.
 
 ## [Unreleased]
 
+### Fixed
+
+- UI: the (i) beside the Hermetic verdict sat on a line of its own; the
+  Start here tab's paragraphs had no space between them.
+
 ## [0.3.2] - 2026-11-17
 
 ### Added
