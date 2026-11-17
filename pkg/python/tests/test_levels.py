@@ -317,3 +317,29 @@ def test_each_hermetic_need_is_named_when_missing(name):
     ]
     assert preflight.level(checks) == "verified"
     assert preflight.missing_for(checks, "hermetic") == [name]
+
+
+def test_the_installation_id_is_random_stored_and_names_nothing(tmp_path, monkeypatch):
+    import platform
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "a"))
+    first = machine.fingerprint()
+    assert first == machine.fingerprint()
+    assert (tmp_path / "a" / "hermeval" / "machine-id").read_text().strip() == first
+    host = platform.node().lower()
+    parts = [p for p in re.split(r"[^0-9a-z]+", host) if len(p) >= 3]
+    assert not any(part in first for part in parts)
+    # Another installation (another cache) gets another id.
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "b"))
+    assert machine.fingerprint() != first
+    # A cache that cannot be written: no id, and the checklist says so.
+    blocked = tmp_path / "file"
+    blocked.write_text("not a folder")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(blocked))
+    assert machine.fingerprint() is None
+
+
+def test_no_installation_id_is_pointed_out(engine, write_spec, tmp_path, monkeypatch):
+    monkeypatch.setattr(machine, "fingerprint", lambda: None)
+    (found,) = by_name(preflight.preflight(write_spec()))["installation id"]
+    assert found.status == "warning" and "reproduced" in found.message

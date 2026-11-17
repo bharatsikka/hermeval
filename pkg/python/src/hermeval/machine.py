@@ -14,17 +14,17 @@ than verified.
   keys.
 - `memory_mib`, `storage`: the machine's memory, and the filesystem the
   model is read from (a reload from a slow disk takes longer).
-- `fingerprint`: a hash that tells two machines apart without saying which
-  they are, for *reproduced*.
+- `fingerprint`: a random identifier of this installation, kept in
+  hermeval's cache, that tells two installations apart without saying
+  anything about the machine, for *reproduced*.
 - `weights_precision`: the number formats a model file stores its weights
   in, read from the file.
 """
 
-import hashlib
 import json
 import os
-import platform
 import re
+import secrets
 import struct
 import subprocess
 from collections import Counter
@@ -209,22 +209,34 @@ def _rotational(device: str) -> bool | None:
     return None
 
 
-def fingerprint() -> str:
-    """A short hash that differs between machines and says nothing about
-    which machine it is: the host name with the machine's id."""
-    parts = [platform.node()]
-    for source in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
-        try:
-            parts.append(Path(source).read_text().strip())
-            break
-        except OSError:
-            continue
-    else:
-        output = _run("ioreg", "-rd1", "-c", "IOPlatformExpertDevice")
-        found = re.search(r'"IOPlatformUUID" = "([^"]+)"', output or "")
-        if found:
-            parts.append(found.group(1))
-    return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
+def cache_directory() -> Path:
+    """hermeval's cache: $XDG_CACHE_HOME/hermeval, else ~/.cache/hermeval."""
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "hermeval"
+
+
+def fingerprint() -> str | None:
+    """A random identifier for this installation of hermeval, made once
+    (16 hexadecimal digits from `secrets`) and kept in hermeval's cache
+    (`machine-id`), so that runs from one installation share it and runs
+    from two installations differ. Nothing about the machine goes into it:
+    no host name, machine id or hardware identifier is read. A new
+    installation, or a container made again, gets a new one. None when the
+    cache cannot be read or written."""
+    path = cache_directory() / "machine-id"
+    try:
+        found = path.read_text().strip()
+        if re.fullmatch(r"[0-9a-f]{16}", found):
+            return found
+    except OSError:
+        pass
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        made = secrets.token_hex(8)
+        path.write_text(made + "\n")
+        return made
+    except OSError:
+        return None
 
 
 # ---- weights precision, from the file

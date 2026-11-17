@@ -184,7 +184,7 @@ status box says the same; every manifest records `level`.
 | **declared** | the spec is complete and nothing in the checklist blocks the run |
 | **verified** | also: the dataset, the weights the engine reports it loaded, and the prompt as rendered (`prompt.text_sha256` or `prompt.tokens_sha256`) are pinned by hash and match |
 | **hermetic** | also: the hardware is pinned (`[hardware]`) and matches; the engine's build is identified (it runs from the Nix store, or from the environment installed from hermeval's lock file); hermeval's own environment is pinned (its Nix shell); nothing in the settings makes answers unrepeatable; a deterministic mode needed for batching is seen running, not only declared in `engine.flags`; and, once the run is finished, its repeats gave identical answers |
-| **reproduced** | awarded by `hermeval report`: two hermetic runs of the same spec, on different machines, gave byte-identical answers in every pass |
+| **reproduced** | awarded by `hermeval report`: two hermetic runs of the same spec, from two installations of hermeval (in practice two machines; see `machine` in [manifest.json](#manifestjson)), gave byte-identical answers in every pass |
 
 A finished run's level is in `summary.json` (`level`, and `level_reason`
 when it is lower than its checklist's: no seed was repeated, or the
@@ -270,7 +270,7 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 | `engine_lock` | for vLLM and SGLang, the lock file they were installed from, with its hash |
 | `hosted` | for a hosted service: the provider and router declared, and the date of the evaluation |
 | `host` | operating system, processor, Python version, the machine's memory (`memory_mib`), and the filesystem the model is read from (`model_storage`: its type, device and, on Linux, whether the disk spins) |
-| `machine` | a hash of the host name and the machine's id, which tells two machines apart without naming either (for *reproduced*) |
+| `machine` | a random identifier of this installation of hermeval, made once and kept in hermeval's cache (`$XDG_CACHE_HOME/hermeval/machine-id`, else `~/.cache/hermeval/machine-id`); nothing about the machine goes into it (no host name, machine id or hardware identifier is read). *Reproduced* therefore means two installations: a container made again counts as a new one. `null` when the cache cannot be written, and the checklist says so |
 | `engine_process` | the engine's process on this machine, where found: its `executable`, whether it is in the Nix store, the Python module it runs, and the values of the few environment variables that change answers |
 | `weights_precision` | the weights' number formats and their shares, read from `local.model_path` |
 | `gpus`, `gpu_count`, `cuda` | each GPU's name, driver and memory; how many; the CUDA version |

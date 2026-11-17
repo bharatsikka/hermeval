@@ -224,6 +224,14 @@ def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
         _kernels(spec, add, configuration, process)
         _engine_build(spec, spec_path, add, process)
     _hardware(spec, add)
+    if machine.fingerprint() is None:
+        add(
+            "installation id",
+            WARNING,
+            "hermeval's cache cannot be written, so this installation has no id "
+            "and its runs cannot be shown as reproduced on another one",
+            f"Make {machine.cache_directory()} writable, or set XDG_CACHE_HOME.",
+        )
     _hosted(spec, add)
     _token_detail(spec, add, task)
     _environment(add)

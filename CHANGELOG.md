@@ -62,9 +62,13 @@ These changes alter report columns and JSON fields, so the next release is
   the weights' precision from the model file; SGLang's compute precision
   and attention kernels. Each item the checklist accepts says whether it
   was verified or declared (`basis`).
-- Manifests record a machine fingerprint (a hash that names no machine),
-  the machine's memory and the model's storage, the engine's process, and
-  the weights' precision.
+- Manifests record a random identifier of the installation (kept in
+  hermeval's cache; nothing about the machine goes into it), the machine's
+  memory and the model's storage, the engine's process, and the weights'
+  precision.
+- The engine-process checks (finding the engine with `lsof`, reading
+  `VLLM_BATCH_INVARIANT` from `/proc`) are tested against fakes only so
+  far; their first run on real engines is part of the next GPU session.
 
 ### Changed
 

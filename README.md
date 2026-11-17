@@ -207,7 +207,7 @@ The last line is the run's **level**, and what it needs for the next one:
 | declared | the spec is complete and nothing blocks the run |
 | verified | the dataset, the weights the engine reports it loaded, and the rendered prompt are pinned by hash and match |
 | hermetic | also the hardware is pinned, the engine's build identified, hermeval's environment pinned, the settings ask for repeatable answers, a deterministic mode needed for batching is seen running, and the run's repeats gave identical answers |
-| reproduced | `hermeval report` found the same spec, run hermetically on another machine, with byte-identical answers |
+| reproduced | `hermeval report` found the same spec, run hermetically by another installation of hermeval (another machine), with byte-identical answers |
 
 An item the checklist accepts on the spec's word, because the engine does
 not report it, is marked *declared, not verified*. No level says the score
