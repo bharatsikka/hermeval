@@ -187,9 +187,57 @@ questions, so recording probabilities does not change the answers.
   manifest (SGLang 1.5B run 09, set aside and redone); since PR 35, `run`
   refuses to resume across commits unless told to.
 
+## Reproduction on a second machine
+
+Six of the 1.5B runs were made again on 17 November 2026, from the v0.3.0
+tag, on a fresh pod: another RTX 4090 in another data center (US-CA-2),
+with a different driver (595.112.07 instead of 595.91.07) and CPU (AMD
+EPYC 9254 instead of 7C13). The specs were the same files, unchanged, so
+each run has the same spec hash as its original. Every run was hermetic.
+
+| Run | Answers | Byte-identical to the original | Same verdict | Score, original → again | Changed between passes, original → again |
+|---|---|---|---|---|---|
+| 01 llama.cpp fp16 | 1,500 | **100%** | 100% | 71.4 → 71.4 | 0 → 0 |
+| 05 Ollama fp16, cold start | 500 | **100%** | 100% | 71.4 → 71.4 | (one pass) |
+| 06 vLLM bf16, prefix cache on | 1,500 | **100%** | 100% | 68.8 → 68.8 | 60.4% → 60.4% |
+| 07 vLLM bf16, 32 at once | 5,000 | 36.5% | 91.8% | 68.4 → 66.2 | 90.8% → 91.4% |
+| 08 vLLM bf16, 32 at once, batch-invariant | 5,000 | **100%** | 100% | 66.6 → 66.6 | 0 → 0 |
+| 11 SGLang bf16, 32 at once, deterministic | 5,000 | **100%** | 100% | 70.6 → 70.6 | 0 → 0 |
+
+- **Five of the six setups reproduced byte for byte**: all 13,500 of
+  their answers, including Ollama's on the same GGUF weights and both
+  deterministic batching modes.
+- **vLLM with its prefix cache on (06) reproduced exactly too, including
+  its changes between passes.** With one question at a time and the
+  questions in the same order, the cache changes the same answers in the
+  same way every time: its effect is decided by the order of requests,
+  not by chance.
+- **Only batching without a deterministic mode (07) did not reproduce
+  answer for answer**, as expected: 36.5% of answers and 91.8% of
+  verdicts were the same, and it changed answers between passes at the
+  same rate on both machines (90.8% and 91.4%). Its score was 66.2% here,
+  the lowest of the original's ten passes (66.2% to 69.2%).
+- **Speed is not reproducible across machines, answers are.** Reloading
+  Ollama before each question cost 17.2 seconds per question on the first
+  pod and 3.0 on this one, which had 188 GB of memory (keeping the model
+  file cached) and local NVMe storage; the answers were the same. The
+  manifest does not yet record a machine's memory or storage.
+
+The reproduction's manifests and summaries are in `results/rtx4090-repro/`;
+its answers and logs are attached to the
+[v0.3.0 release](https://github.com/bharatsikka/hermeval/releases/tag/v0.3.0)
+(`gpu-results-rtx4090-repro.tar.zst`, `gpu-pod-logs-repro.tar.zst`,
+`SHA256SUMS-repro`). It cost $3.87.
+
+Their manifests, like the originals', record `repository.dirty: true` for
+every run after the first. That flag counted untracked files, including
+each earlier run's own results; no tracked file had changed (hermeval
+0.3.2 fixes the flag). The commit each manifest records is the tagged one.
+
 ## What the runs do not show
 
-- **One GPU type and one model family.** A second GPU type and a second
+- **One GPU type and one model family.** The reproduction used a second
+  RTX 4090, not a second type of GPU; a different GPU type and a second
   model family would separate hardware and model effects from these;
   reference 2 covers hardware.
 - **One benchmark.** GSM8K's numeric answers; multiple-choice scoring is
@@ -199,7 +247,9 @@ questions, so recording probabilities does not change the answers.
   being fixed; each manifest records its commit (`hermeval_revision`). The
   runs before PR 35 lack the manifest's `engine_configuration` field and
   record the older weights hash; none of the fixes changes how answers are
-  requested or scored.
+  requested or scored, and the reproduction from the 0.3.0 tag gave the
+  same answers. Making every report again with hermeval 0.3.0 gave the same
+  numbers.
 - **Token level on 50 questions.** Runs 01b and 06b cover the first 50
   questions only.
 - **Single passes** for the precision and single-engine comparisons; their

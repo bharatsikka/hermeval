@@ -13,6 +13,17 @@ that produced it.
 
 ## [Unreleased]
 
+### Added
+
+- A reproduction of six 1.5B GPU runs on a second RTX 4090 from the 0.3.0
+  tag, in `experiments/feasibility/GPU-RESULTS.md`: five setups gave
+  byte-identical answers, and batching without a deterministic mode the
+  same disagreement rate. Manifests and summaries in
+  `results/rtx4090-repro/`; answers and logs attached to the v0.3.0
+  release.
+- UI screenshots in the README and `docs/ui.md` retaken from 0.3.3, with the
+  Start here and Task tabs.
+
 ## [0.3.3] - 2026-11-17
 
 ### Fixed
