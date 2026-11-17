@@ -41,6 +41,7 @@ SCHEMA: dict[str, dict[str, str]] = {
         "model_path": "text",
         "api_key_env": "text",
         "task_path": "text",
+        "fewshot_path": "text",
     },
     "engine": {
         "name": "text",
@@ -75,6 +76,10 @@ SCHEMA: dict[str, dict[str, str]] = {
         "chat_template_sha256": "text",
         "text_sha256": "text",
         "tokens_sha256": "text",
+        # Worked examples before each question: the first `fewshot` items of
+        # local.fewshot_path, pinned by `fewshot_sha256`.
+        "fewshot": "whole",
+        "fewshot_sha256": "text",
     },
     # Settings are sent to the engine as they are, so a key not listed here
     # is allowed (an engine's own setting), unless it looks like a typo.
@@ -124,6 +129,10 @@ SCHEMA: dict[str, dict[str, str]] = {
         "repeats": "whole",
         "seeds": "wholes",
         "cold_start": "flag",
+        # The order the questions are asked in: the file's, or shuffled
+        # with `order_seed` (the same order in every pass).
+        "order": "text",
+        "order_seed": "whole",
     },
     "batching": {"concurrency": "whole"},
     # The hardware the run must have: compared with what the machine
@@ -145,6 +154,7 @@ MINIMUM = {
     ("settings", "max_tokens"): 1,
     ("settings", "context_length"): 1,
     ("settings", "top_logprobs"): 0,
+    ("prompt", "fewshot"): 0,
 }
 
 _KINDS = {
@@ -241,6 +251,7 @@ def problems(spec: dict[str, Any]) -> tuple[list[str], list[str]]:
         ("scoring", "match"): ("last", "first"),
         ("scoring", "choice_continuation"): ("text", "label"),
         ("task", "source"): ("lm-evaluation-harness",),
+        ("determinism", "order"): ("file", "shuffled"),
     }
     for (table, key), allowed in choices.items():
         value = (

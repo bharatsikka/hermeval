@@ -95,11 +95,12 @@ def _check_card(check: preflight.Check) -> Tag:
 
 
 def _lede(text: str) -> Tag:
-    return tags.p(text, class_="hv-lede")
+    # Text between backticks is code, as in the guide.
+    return tags.p(_inline(text), class_="hv-lede")
 
 
 def _hint(text: str) -> Tag:
-    return tags.p(text, class_="hv-hint")
+    return tags.p(_inline(text), class_="hv-hint")
 
 
 def _tip(text: str) -> Tag:

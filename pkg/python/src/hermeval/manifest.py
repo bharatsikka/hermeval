@@ -23,6 +23,35 @@ from hermeval import gguf, machine
 from hermeval.spec import sha256_file, sha256_path, spec_hash, unpinned
 
 
+def portable_path(path: str | Path | None, base: str | Path) -> str | None:
+    """A path as a manifest records it: relative to `base` (the spec's
+    folder) when it is inside it, with `~` for the home folder otherwise, so
+    a manifest does not carry the name of the user's home folder."""
+    if path is None:
+        return None
+    text = str(path)
+    if not Path(text).is_absolute():
+        return text
+    resolved, root = Path(text), Path(base).resolve()
+    try:
+        return resolved.relative_to(root).as_posix() or "."
+    except ValueError:
+        pass
+    try:
+        return "~/" + resolved.relative_to(Path.home()).as_posix()
+    except (ValueError, RuntimeError):
+        return text
+
+
+def portable_source(source: str | None, base: str | Path) -> str | None:
+    """A template's source ("gguf /path", "file /path") with its path made
+    portable."""
+    if not source:
+        return source
+    kind, _, path = source.partition(" ")
+    return f"{kind} {portable_path(path, base)}" if path else source
+
+
 def _command(*arguments: str, cwd: Path | None = None) -> str | None:
     """A command's output, or None when it is missing or fails."""
     try:
@@ -288,6 +317,20 @@ def build(
     verified = model_verified(model, served)
     model_path = spec.get("local", {}).get("model_path")
     model_location = (spec_path.parent / model_path).resolve() if model_path else None
+    base = spec_path.parent
+    if served.get("path"):
+        served = {**served, "path": portable_path(served["path"], base)}
+    lock = engine_lock(spec["engine"]["name"], spec_path.parent)
+    if lock:
+        lock = {**lock, "path": portable_path(lock["path"], base)}
+    process = (
+        machine.engine_process(endpoint) if spec["engine"]["name"] != "hosted" else None
+    )
+    if process and process.get("executable"):
+        process = {
+            **process,
+            "executable": portable_path(process["executable"], base),
+        }
     return {
         "spec": spec,
         "spec_hash": spec_hash(spec),
@@ -320,7 +363,7 @@ def build(
         # How the engine says it was started (context, prefix caching, and
         # for SGLang every startup argument), where it can say.
         "engine_configuration": _engine_configuration(endpoint, spec),
-        "engine_lock": engine_lock(spec["engine"]["name"], spec_path.parent),
+        "engine_lock": lock,
         "host": {
             **host(),
             "memory_mib": machine.memory_mib(),
@@ -334,11 +377,7 @@ def build(
         "machine": machine.fingerprint(),
         # The engine's process on this machine, where it can be found: its
         # executable, and the few environment variables that change answers.
-        "engine_process": (
-            machine.engine_process(endpoint)
-            if spec["engine"]["name"] != "hosted"
-            else None
-        ),
+        "engine_process": process,
         "weights_precision": machine.weights_precision(model_location),
         "gpus": gpus(),
         "gpu_count": len(found_gpus) if (found_gpus := gpus()) else 0,
