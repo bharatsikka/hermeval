@@ -13,6 +13,12 @@ that produced it.
 
 ## [Unreleased]
 
+### Changed
+
+- The committed GPU reports (`experiments/feasibility/reports/`) are made
+  again with hermeval 0.4.0, from the same answers: the new columns, the
+  same numbers.
+
 ## [0.4.0] - 2026-11-18
 
 Report columns and JSON fields change in this version, hence 0.4.0.

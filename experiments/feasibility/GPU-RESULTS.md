@@ -84,10 +84,13 @@ verdicts (right or wrong) that differed between repeats of the same spec.
 The full reports, with timing, answer length, paired tests and token-level
 measures, are in [reports/](reports/), one per comparison; they are made by
 [make-gpu-reports.sh](make-gpu-reports.sh) from the stored results. They
-were made with hermeval 0.3, so they show its columns (among them
-*Larger than the baseline interval's width*, since replaced by *Interval
-excludes 0*) and its *Hermetic: yes*; they are to be made again with 0.4.0
-after its release, from the answers attached to the v0.2.0 release. Each
+were made again with hermeval 0.4.0 (18 November 2026), from the same
+answers, so they show 0.4.0's columns (among them *Interval excludes 0*,
+*Detectable difference*, the score over all passes, and *Texts differ*
+beside *Extracted answers differ*). Every score, interval and repeat
+measure is the same as in the 0.3 reports. Their level column reads
+*inputs verified (0.3)*: the runs were judged by 0.3's checklist, which
+had no levels. Each
 run's manifest and summary are in `results/rtx4090/` (1.5B) and
 `results/rtx4090-7b/` (7B).
 
