@@ -28,6 +28,10 @@ with something that is not JSON, stopping and resuming, and result files
 written by older versions. CI runs the whole check on Linux for every pull
 request, and on macOS when `flake.nix` or `flake.lock` changes.
 
+Before a commit, `gitleaks git --config .gitleaks.toml .` scans the history
+for secrets (in `nix shell nixpkgs#gitleaks`); the configuration allows the
+SHA-256 hashes hermeval records, which look like keys to its generic rule.
+
 Changes reach `main` through pull requests. Enable the hook that refuses
 direct pushes once per checkout: `git config core.hooksPath .githooks`.
 

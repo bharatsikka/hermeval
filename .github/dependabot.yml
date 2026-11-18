@@ -1,0 +1,12 @@
+# Keep the GitHub Actions the workflows pin (by commit) up to date. The
+# Python package's dependencies come from Nix, and the engines' from their
+# uv lock files, which are updated deliberately, with the experiments in
+# mind, not automatically.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "CI"

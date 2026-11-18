@@ -1,0 +1,16 @@
+# gitleaks (secret scanning): its default rules, with hermeval's own hashes
+# allowed. A manifest's `tokens_sha256` (the hash of the rendered prompt's
+# tokens) and a published file's SHA-256 look to the generic API-key rule
+# like a key, because of the word "token" next to a long hex value.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "SHA-256 hashes hermeval records"
+# Match the allowlist against the finding's whole match, which includes
+# the key name, not only the secret part (the hex value alone).
+regexTarget = "match"
+regexes = [
+  '''tokens?_sha256"?\s*[:=]\s*"?[0-9a-f]{64}''',
+  '''"?tokenizer\.model"\s*:\s*"[0-9a-f]{64}"''',
+]
