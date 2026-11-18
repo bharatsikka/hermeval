@@ -17,6 +17,9 @@ that produced it.
 
 - `experiments/review-gpu/run.sh`, which starts each spec's engine, checks
   and runs it, and the Ollama Modelfiles for Mistral and DeepSeek.
+- A security policy (`SECURITY.md`), code owners, issue and pull request
+  templates, Dependabot for the workflows' actions, CodeQL scanning (when
+  the repository is public), and a gitleaks configuration.
 - `tests/nix/cli.sh` checks, through the installed command, the level
   `check` prints, that `report` refuses an unfinished run, that extracted
   answers of different kinds are not compared, and `report --margin`.
