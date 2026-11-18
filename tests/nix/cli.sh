@@ -83,6 +83,10 @@ grep -q 'BLOCKED  engine: cannot reach' check.txt || fail "check output"
 hermeval check spec.toml --json > check.json || true
 python3 -c 'import json; d = json.load(open("check.json")); assert d["blocked"] and not d["hermetic"]' || fail "check --json"
 
+# The checklist ends with the run's level; blocked, there is none.
+grep -q '^level: none (1 to fix before a run)' check.txt || fail "check prints the level"
+python3 -c 'import json; d = json.load(open("check.json")); assert d["level"] is None, d["level"]' || fail "check --json level"
+
 # A run against it fails in one line, not a traceback.
 if hermeval run spec.toml --out results 2> run.txt; then fail "run should fail"; fi
 grep -q '^hermeval: the checklist has 1 item(s) to fix' run.txt && grep -q 'engine: cannot reach' run.txt || fail "run error"
@@ -105,6 +109,25 @@ hermeval report experiments/feasibility/results/penalty-*/ --format json > repor
 python3 -c 'import json; d = json.load(open("report.json")); assert len(d["runs"]) == 3 and len(d["comparisons"]) == 2 and d["across"]' || fail "report json"
 hermeval report experiments/feasibility/results/render-*/ --format csv | head -1 | grep -q '^name,' || fail "report csv"
 hermeval report experiments/feasibility/results/smoke-*/ > /dev/null || fail "old results together"
+
+# A stopped run is not reported as a finished one: a copy of a stored run
+# cut to 14 of its 20 answers is refused, saying it is unfinished.
+cp -r experiments/feasibility/results/penalty-llamacpp-a5d6c5289203 partial
+head -14 experiments/feasibility/results/penalty-llamacpp-a5d6c5289203/responses.jsonl > partial/responses.jsonl
+if hermeval report partial 2> partial.txt; then fail "report of an unfinished run"; fi
+grep -q 'the run is unfinished' partial.txt || fail "report names an unfinished run"
+if grep -q Traceback partial.txt; then fail "traceback for an unfinished run"; fi
+
+# Extracted answers are compared only when both runs record them: the smoke
+# run predates that, so its comparison gives none (it was 95% before 0.4.0,
+# although the texts are identical), and the texts are compared instead.
+hermeval report experiments/feasibility/results/smoke-llamacpp-no-prompt-cache-*/ experiments/feasibility/results/penalty-llamacpp-*/ --format json > kinds.json
+python3 -c 'import json; c = json.load(open("kinds.json"))["comparisons"][0]; assert c["disagreement"] is None and c["disagreement_note"] and c["texts_differ"] == 0, c' || fail "answers of different kinds"
+
+# An equivalence test within a margin, from the command line.
+hermeval report experiments/feasibility/results/penalty-*/ --margin 5 --format json > margin.json
+python3 -c 'import json; c = json.load(open("margin.json"))["comparisons"][0]; assert c["equivalence_margin"] == 0.05 and isinstance(c["equivalent"], bool), c' || fail "report --margin"
+hermeval report experiments/feasibility/results/penalty-*/ | grep -q 'How to read this' || fail "report legend"
 
 # Specs and results from before tasks existed keep their hashes and their
 # scores: the example spec's hash is pinned, and every stored answer that
