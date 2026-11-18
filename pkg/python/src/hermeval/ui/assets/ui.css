@@ -150,3 +150,23 @@ p.hv-guide { margin-bottom: .65rem; }
 .hv-status .big .hv-tip { vertical-align: .1rem; }
 ol.hv-guide { padding-left: 1.3rem; }
 ol.hv-guide li { margin-bottom: .35rem; }
+/* The checklist by level: a step per level, then what each needs. */
+.hv-levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; max-width: 56rem; margin: .2rem 0 1rem; }
+.hv-level { display: flex; flex-direction: column; gap: .35rem; padding: .7rem .8rem; border: 1px solid var(--hv-line); border-top-width: 4px; border-radius: 10px; background: var(--hv-surface); color: inherit; text-decoration: none; }
+.hv-level:hover { border-color: var(--hv-brand); }
+.hv-level-title { font-weight: 700; font-size: .95rem; }
+.hv-level.reached { border-top-color: var(--hv-ok); }
+.hv-level.next { border-top-color: var(--hv-warn); }
+.hv-level.blocked { border-top-color: var(--hv-bad); }
+.hv-level.later, .hv-level.compare { border-top-color: var(--hv-line); opacity: .85; }
+.hv-level-section { max-width: 56rem; border: 1px solid var(--hv-line); border-radius: 10px; padding: .55rem .8rem; margin-bottom: .6rem; background: var(--hv-surface); }
+.hv-level-section > summary { cursor: pointer; font-weight: 600; font-size: .92rem; }
+.hv-level-section.reached > summary { color: var(--hv-ok); }
+.hv-level-section.blocked > summary { color: var(--hv-bad); }
+.hv-level-section.next > summary { color: var(--hv-warn); }
+.hv-level-means { color: var(--hv-muted); font-size: .85rem; margin: .5rem 0 .6rem; max-width: 50rem; }
+.hv-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: .2rem 0 .3rem; }
+.hv-chip { font-size: .78rem; padding: .15rem .55rem; border-radius: 999px; }
+.hv-chip.ok { background: var(--hv-ok-soft); color: var(--hv-ok); }
+.hv-declared { opacity: .75; font-style: italic; }
+@media (max-width: 720px) { .hv-levels { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

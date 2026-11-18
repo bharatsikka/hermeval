@@ -15,6 +15,11 @@ that produced it.
 
 ### Changed
 
+- UI: the Checklist tab is arranged by level. Four cards, Declared,
+  Verified, Hermetic and Reproduced, show where the run stands (green
+  reached, yellow next, red blocked, grey later); below them each level
+  lists what it needs, with items that need attention in full and items
+  already in order as small chips.
 - The README is shorter: what hermeval does, installing, a quick start,
   the levels, what we found and an index of the documentation. Its other
   sections moved, unchanged, into new pages: `docs/install.md`,
