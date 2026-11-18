@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from hermeval import preflight
 from hermeval.spec import load_spec
 
 ENGINES = {
@@ -309,6 +310,106 @@ def elapsed_seconds(started: float | None, ended: float | None, clock: float) ->
     if started is None:
         return 0.0
     return max(0.0, (ended or clock) - started)
+
+
+# ---- The checklist, by level
+
+LEVEL_TEXT = {
+    "declared": (
+        "Declared",
+        "The spec is complete and nothing blocks the run.",
+    ),
+    "verified": (
+        "Verified",
+        "The dataset, the weights the engine reports it loaded and the rendered "
+        "prompt are pinned by hash and match.",
+    ),
+    "hermetic": (
+        "Hermetic",
+        "Also the hardware, the engine's build and hermeval's environment are "
+        "pinned, nothing makes answers unrepeatable, and the run asks each "
+        "question at least twice; a finished run keeps this level only if its "
+        "repeats gave identical answers.",
+    ),
+    "reproduced": (
+        "Reproduced",
+        "Another installation of hermeval, ideally on another machine, ran the "
+        "same spec hermetically and gave byte-identical answers. The checklist "
+        "cannot award this: compare the two runs in Compare, or with "
+        "`hermeval report`.",
+    ),
+}
+
+
+def level_groups(checks: list) -> list[dict[str, Any]]:
+    """The checklist arranged by the level each item counts towards.
+
+    One entry per level, in order, with `items` (the checks it needs),
+    `todo` (how many are not ok), `blocked` (how many stop the run) and a
+    `state`: "reached", "next" (the first level not reached), "blocked"
+    (something stops the run), "later" (beyond the next level) or "compare"
+    (reproduced, which only a comparison of runs awards). Items that no
+    level needs, such as the engine answering or the dataset's format, count
+    towards *declared*.
+    """
+    verified = list(preflight.VERIFIED_NEEDS)
+    if any(check.name == "few-shot" for check in checks):
+        verified.append("few-shot")
+    hermetic = [
+        name
+        for name in (*preflight.HERMETIC_NEEDS, *preflight.HERMETIC_CLEAN)
+        if name not in verified
+    ]
+    hermetic = list(dict.fromkeys(hermetic))
+    named = {
+        "verified": verified,
+        "hermetic": hermetic,
+    }
+    by_level: dict[str, list] = {level: [] for level in preflight.LEVELS}
+    for check in checks:
+        level = next(
+            (lvl for lvl, names in named.items() if check.name in names), "declared"
+        )
+        by_level[level].append(check)
+    reached = preflight.level(checks)
+    order = list(preflight.LEVELS)
+    reached_index = order.index(reached) if reached else -1
+    groups = []
+    for index, level in enumerate(order):
+        items = by_level[level]
+        todo = sum(check.status != preflight.OK for check in items)
+        if level == "hermetic":
+            # A deterministic mode taken from engine.flags, not seen running.
+            todo += sum(
+                check.status == preflight.OK
+                and check.basis == "declared"
+                and check.name == "deterministic mode"
+                for check in items
+            )
+        stops = sum(check.status == preflight.BLOCKED for check in items)
+        if level == "reproduced":
+            state = "compare"
+        elif reached is None and (stops or index == 0):
+            state = "blocked"
+        elif index <= reached_index:
+            state = "reached"
+        elif index == reached_index + 1:
+            state = "next"
+        else:
+            state = "later"
+        title, means = LEVEL_TEXT[level]
+        groups.append(
+            {
+                "level": level,
+                "title": title,
+                "means": means,
+                "items": items,
+                "todo": todo,
+                "blocked": stops,
+                "state": state,
+            }
+        )
+    return groups
 
 
 # ---- Run and Compare

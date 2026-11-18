@@ -94,6 +94,94 @@ def _check_card(check: preflight.Check) -> Tag:
     )
 
 
+def _level_view(groups: list[dict[str, Any]]) -> Tag:
+    """The checklist as a progress through the levels: a card per level,
+    then, for each, what it needs. Items that need attention are shown in
+    full with their fix; items already ok are listed compactly."""
+    state_word = {
+        "reached": "reached",
+        "blocked": "to fix",
+        "next": "next",
+        "later": "later",
+        "compare": "by comparison",
+    }
+    steps = []
+    for group in groups:
+        state = group["state"]
+        if state == "reached":
+            badge = _badge("ok", "✓ reached")
+        elif group["blocked"]:
+            badge = _badge("blocked", f"{group['blocked']} to fix")
+        elif state == "compare":
+            badge = _badge("none", "by comparison")
+        elif group["todo"]:
+            badge = _badge(
+                "warning" if state == "next" else "none",
+                f"{group['todo']} to review",
+            )
+        else:
+            badge = _badge("none", state_word[state])
+        steps.append(
+            tags.a(
+                tags.div(group["title"], class_="hv-level-title"),
+                badge,
+                href=f"#hv-level-{group['level']}",
+                class_=f"hv-level {state}",
+            )
+        )
+    sections = []
+    for group in groups:
+        items = group["items"]
+        attention = [c for c in items if c.status != preflight.OK]
+        fine = [c for c in items if c.status == preflight.OK]
+        body: list[Any] = [tags.p(_inline(group["means"]), class_="hv-level-means")]
+        if attention:
+            body.append(
+                tags.div(*[_check_card(c) for c in attention], class_="hv-checks")
+            )
+        if fine:
+            body.append(
+                tags.div(
+                    *[
+                        tags.span(
+                            "✓ ",
+                            c.name,
+                            tags.span(" (declared)", class_="hv-declared")
+                            if c.basis == "declared"
+                            else "",
+                            class_="hv-chip ok",
+                            title=c.message,
+                        )
+                        for c in fine
+                    ],
+                    class_="hv-chips",
+                )
+            )
+        if not items and group["level"] != "reproduced":
+            body.append(tags.p("Nothing to check here yet.", class_="hv-hint"))
+        summary_bits = [group["title"]]
+        if group["blocked"]:
+            summary_bits.append(f" · {group['blocked']} to fix")
+        elif group["todo"]:
+            summary_bits.append(f" · {group['todo']} to review")
+        elif group["state"] == "reached":
+            summary_bits.append(" · reached")
+        open_ = group["state"] in ("next", "blocked") or bool(group["blocked"])
+        sections.append(
+            tags.details(
+                tags.summary(*summary_bits),
+                *body,
+                id=f"hv-level-{group['level']}",
+                open=open_ or None,
+                class_=f"hv-level-section {group['state']}",
+            )
+        )
+    return tags.div(
+        tags.div(*steps, class_="hv-levels"),
+        *sections,
+    )
+
+
 def _lede(text: str) -> Tag:
     # Text between backticks is code, as in the guide.
     return tags.p(_inline(text), class_="hv-lede")
@@ -526,9 +614,10 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
     checklist_tab = ui.nav_panel(
         "Checklist",
         _lede(
-            "Everything the run depends on, in the order to fix it. A blocked "
-            "item stops the run; an item to review does not, but leaves "
-            "something unpinned or unrepeatable."
+            "Everything the run depends on, arranged by the level it counts "
+            "towards. Each level needs the one before it; open a level to see "
+            "what it still needs, with the fix for each item. Red stops the "
+            "run; yellow leaves something unpinned or unrepeatable."
         ),
         ui.output_ui("checklist"),
     )
@@ -1096,7 +1185,14 @@ def make_app(path: str | Path) -> App:
 
         @render.ui
         def checklist() -> Tag:
-            return cards(None)
+            if unsaved():
+                return tags.div("Save to check this step.", class_="hv-empty")
+            if not checks():
+                return tags.div(
+                    "Not checked yet: Save and check, or Check again.",
+                    class_="hv-empty",
+                )
+            return _level_view(L.level_groups(checks()))
 
         # ---- previews
 

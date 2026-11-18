@@ -336,3 +336,51 @@ def test_start_here_tab_has_the_guide(tmp_path):
     # A new spec opens on Start here, an existing one on its engine.
     assert 'data-value="Start here"' in page
     assert str(_page(tmp_path / "new.toml", form, new=False)).count("Start here") >= 1
+
+
+def test_checklist_by_level():
+    from hermeval.preflight import BLOCKED, OK, WARNING, Check
+
+    def c(name, status=OK, basis=""):
+        return Check(name, status, name, basis=basis)
+
+    everything_ok = [
+        c("spec"), c("engine"), c("dataset"), c("weights"), c("prompt"),
+        c("hardware"), c("engine build"), c("environment"), c("repeats"),
+        c("repeatability"),
+    ]  # fmt: skip
+    groups = L.level_groups(everything_ok)
+    assert [g["level"] for g in groups] == [
+        "declared",
+        "verified",
+        "hermetic",
+        "reproduced",
+    ]
+    assert [g["state"] for g in groups] == ["reached"] * 3 + ["compare"]
+    names = {g["level"]: [x.name for x in g["items"]] for g in groups}
+    assert names["declared"] == ["spec", "engine"]
+    assert names["verified"] == ["dataset", "weights", "prompt"]
+    assert "hardware" in names["hermetic"] and "repeats" in names["hermetic"]
+    assert names["reproduced"] == []
+
+    # Weights not pinned: verified is next, with one item to review.
+    unpinned = [
+        x if x.name != "weights" else c("weights", WARNING) for x in everything_ok
+    ]
+    groups = {g["level"]: g for g in L.level_groups(unpinned)}
+    assert groups["declared"]["state"] == "reached"
+    assert groups["verified"]["state"] == "next"
+    assert groups["verified"]["todo"] == 1
+    assert groups["hermetic"]["state"] == "later"
+
+    # The engine not answering blocks the run at declared.
+    stopped = [x if x.name != "engine" else c("engine", BLOCKED) for x in everything_ok]
+    groups = {g["level"]: g for g in L.level_groups(stopped)}
+    assert groups["declared"]["state"] == "blocked"
+    assert groups["declared"]["blocked"] == 1
+
+    # A deterministic mode only declared counts as one to review for hermetic.
+    declared_mode = everything_ok + [c("deterministic mode", OK, basis="declared")]
+    groups = {g["level"]: g for g in L.level_groups(declared_mode)}
+    assert groups["hermetic"]["todo"] == 1
+    assert groups["hermetic"]["state"] == "next"

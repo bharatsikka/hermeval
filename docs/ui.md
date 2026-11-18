@@ -227,11 +227,23 @@ list.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-7-checklist-review-dark.png">
-  <img alt="The checklist with items to review" src="images/ui-7-checklist-review.png">
+  <img alt="The checklist: four level cards, with what the next level needs" src="images/ui-7-checklist-review.png">
 </picture>
 
-Everything the run depends on, in the order to fix it. Each item that needs
-attention says **what to do**.
+Everything the run depends on, arranged by the level it counts towards. At
+the top, a card for each level, **Declared**, **Verified**, **Hermetic** and
+**Reproduced**, shows where the run stands: green when the level is
+reached, yellow for the next level with how many items it still needs, red
+when something stops the run, grey for levels further on. Click a card to
+jump to its section.
+
+Below the cards, each level lists what it needs. Items that need attention
+are shown in full and say **what to do**; items already in order are small
+green chips (*declared* beside one means the checklist took it from the
+spec, because the engine does not report it). The next level's section is
+open; reached ones fold away. *Reproduced* cannot be awarded here: it needs
+the same spec run hermetically by another installation, compared in
+Compare or with `hermeval report`.
 
 Many fixes are a value hermeval has already observed: the hash of your
 dataset, of the weights the engine loaded, of the rendered prompts. **Fill
@@ -240,11 +252,12 @@ again:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-8-checklist-hermetic-dark.png">
-  <img alt="The checklist when the spec is hermetic" src="images/ui-8-checklist-hermetic.png">
+  <img alt="The checklist after Fill them in: declared and verified reached, hermetic next" src="images/ui-8-checklist-hermetic.png">
 </picture>
 
-When something stops the run, the item is marked *to fix* and tells you how.
-Here the engine is not running:
+When something stops the run, *Declared* turns red, and its section opens
+on the item marked *to fix*, which tells you how. Here the engine is not
+running:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-12-blocked-dark.png">
