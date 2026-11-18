@@ -90,6 +90,9 @@ HARDWARE = {
     "a40": 'gpu = "A40"\ngpu_count = 1',
 }
 LLAMA = "-c 4096 -np 1 -ngl 99"
+# llama.cpp adds a start token to the finished text hermeval sends, whose
+# chat template already wrote one: two in all. This turns llama.cpp's off.
+ONE_BOS = "--override-kv tokenizer.ggml.add_bos_token=bool:false"
 VLLM = "VLLM_USE_FLASHINFER_SAMPLER=0 --max-model-len 4096 --seed 0"
 SGLANG = "--context-length 4096 --random-seed 0 --attention-backend triton --sampling-backend pytorch"
 SYSTEM = (
@@ -104,7 +107,7 @@ def spec(
     precision: str,
     *,
     flags: str = "",
-    repeats: int = 1,
+    repeats: int = 2,
     concurrency: int = 1,
     items: int = 500,
     max_tokens: int = 512,
@@ -114,8 +117,13 @@ def spec(
     cache_prompt: bool = False,
     cold_start: bool = True,
     served_suffix: str = "",
+    tokens_variant: str = "",
     note: str = "",
 ) -> str:
+    # Every run asks each question at least twice, so that every run can
+    # show its answers repeat and reach the hermetic level.
+    if repeats < 2:
+        raise ValueError(f"{name}: repeats = {repeats}; every spec needs 2 or more")
     version, endpoint = ENGINES[engine]
     info = QWEN[model]
     title = info["name"]
@@ -167,7 +175,7 @@ def spec(
         else 'text_sha256 = ""   # fill in from `hermeval check`; the same on every engine'
     )
     if engine in TOKENIZING:
-        tokens = PINS["tokens"].get(f"{model}:{items}:{engine}")
+        tokens = PINS["tokens"].get(f"{model}:{items}:{engine}{tokens_variant}")
         text_pin += (
             f'\ntokens_sha256 = "{tokens}"'
             if tokens
@@ -258,6 +266,11 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
             note="vLLM in bf16 again, with the prefix cache off, beside p1.",
         ))  # fmt: skip
 
+    add("e1-precision", "p5-ollama-fp16", spec(
+        "p5-ollama-fp16", "ollama", "1.5b", "fp16", repeats=2, flags="OLLAMA_NUM_PARALLEL=1",
+        note="Ollama on the same fp16 GGUF as p0: the RTX 4090 partner of E6's x-ollama-fp16.",
+    ))  # fmt: skip
+
     # E2, the reference engine (W2): transformers, one request at a time.
     add("e2-reference", "r1-reference-fp32", spec(
         "r1-reference-fp32", "transformers", "1.5b", "fp32", repeats=2,
@@ -281,6 +294,12 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
     # case of reference 1's 16.6 points).
     add("e3-models", "m1-llamacpp-fp16", spec(
         "m1-llamacpp-fp16", "llama.cpp", "mistral-7b", "fp16", repeats=3, flags=LLAMA,
+    ))  # fmt: skip
+    add("e3-models", "m5-llamacpp-fp16-one-start-token", spec(
+        "m5-llamacpp-fp16-one-start-token", "llama.cpp", "mistral-7b", "fp16", repeats=3,
+        flags=f"{LLAMA} {ONE_BOS}", tokens_variant=":one-start-token",
+        note="m1 with one start token: llama.cpp's own is turned off, so the prompt\n"
+        "starts as the chat template writes it. Separates the engine from the doubled token.",
     ))  # fmt: skip
     add("e3-models", "m2-ollama-fp16", spec(
         "m2-ollama-fp16", "ollama", "mistral-7b", "fp16", flags="OLLAMA_NUM_PARALLEL=1",
@@ -315,6 +334,12 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
         "--dtype bfloat16 --no-enable-prefix-caching", **long,
     ))  # fmt: skip
 
+    add("e3-models", "d5-llamacpp-fp16-one-start-token", spec(
+        "d5-llamacpp-fp16-one-start-token", "llama.cpp", "r1-7b", "fp16",
+        flags=f"{llama_long} {ONE_BOS}", tokens_variant=":one-start-token",
+        note="d1 with one start token, as m5 is m1.", **long,
+    ))  # fmt: skip
+
     # E4, batch invariance (W5): each deterministic mode at 1, 8 and 32
     # requests in flight; batch-invariant answers are the same at all three.
     for concurrency in (1, 8, 32):
@@ -334,7 +359,7 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
     for seed in (1, 2):
         add("e5-order", f"o-vllm-prefix-cache-shuffled-{seed}", spec(
             f"o-vllm-prefix-cache-shuffled-{seed}", "vllm", "1.5b", "bf16",
-            repeats=2 if seed == 1 else 1, order=str(seed),
+            repeats=2, order=str(seed),
             flags=f"{VLLM} --dtype bfloat16",
         ))  # fmt: skip
     add("e5-order", "o-vllm-file-order", spec(
@@ -357,15 +382,23 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
     # E6, a second GPU architecture: the core runs on an A40 (Ampere).
     core = [
         ("x-llamacpp-fp16", "llama.cpp", "fp16", LLAMA, 2, 1),
-        ("x-ollama-fp16", "ollama", "fp16", "OLLAMA_NUM_PARALLEL=1", 1, 1),
+        ("x-ollama-fp16", "ollama", "fp16", "OLLAMA_NUM_PARALLEL=1", 2, 1),
         ("x-vllm-bf16", "vllm", "bf16", f"{VLLM} --dtype bfloat16 --no-enable-prefix-caching", 2, 1),
         ("x-vllm-fp16", "vllm", "fp16", f"{VLLM} --dtype float16 --no-enable-prefix-caching", 2, 1),
         ("x-vllm-invariant-c32", "vllm", "bf16",
          f"VLLM_BATCH_INVARIANT=1 {VLLM} --dtype bfloat16 --no-enable-prefix-caching", 2, 32),
         ("x-sglang-deterministic-c32", "sglang", "bf16",
          f"{SGLANG} --dtype bfloat16 --enable-deterministic-inference", 2, 32),
-        ("x-reference-fp32", "transformers", "fp32", "hermeval reference-server --dtype float32", 1, 1),
+        ("x-reference-fp32", "transformers", "fp32", "hermeval reference-server --dtype float32", 2, 1),
     ]  # fmt: skip
+    # The 7B model's fp32 reference runs on the A40 (it does not fit the RTX
+    # 4090), so vLLM runs beside it on the same GPU: E2 at 7B without the
+    # hardware in the comparison, and E6's 7B pair with the RTX 4090.
+    for precision, dtype in (("fp16", "float16"), ("bf16", "bfloat16")):
+        add("e6-architecture", f"7b-x-vllm-{precision}", spec(
+            f"7b-x-vllm-{precision}", "vllm", "7b", precision, repeats=2, hardware="a40",
+            flags=f"{VLLM} --dtype {dtype} --no-enable-prefix-caching",
+        ))  # fmt: skip
     for name, engine, precision, flags, repeats, concurrency in core:
         add("e6-architecture", name, spec(
             name, engine, "1.5b", precision, flags=flags, repeats=repeats,

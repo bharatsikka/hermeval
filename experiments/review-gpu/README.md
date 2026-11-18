@@ -105,17 +105,21 @@ Benjamini-Hochberg corrections are made within each experiment.
 
 | Experiment | Specs | Machine | Hours (estimate) |
 |---|---|---|---|
-| E1 precision, 1.5B and 7B | 10: `p0`–`p4` at each size, 3 repeats | RTX 4090 | 6 |
-| E2 reference, 1.5B | 3: fp32 (2 repeats), bf16, fp16 | RTX 4090 | 4 |
+| E1 precision, 1.5B and 7B | 11: `p0`–`p4` at each size, 3 repeats; `p5` Ollama at 1.5B, 2 repeats | RTX 4090 | 8 |
+| E2 reference, 1.5B | 3: fp32, bf16, fp16, 2 repeats each | RTX 4090 | 6 |
 | E2 reference, 7B fp32 | 1 (2 repeats) | A40 | 5 |
-| E3 Mistral-7B-Instruct-v0.3 | 4 (llama.cpp ×3, Ollama, vLLM ×3, reference bf16) | RTX 4090 | 3 |
-| E3 DeepSeek-R1-Distill-Qwen-7B | 4 (300 questions, up to 8,192 tokens) | RTX 4090 | 6 |
+| E3 Mistral-7B-Instruct-v0.3 | 5 (llama.cpp ×3, llama.cpp with one start token ×3, Ollama ×2, vLLM ×3, reference bf16 ×2) | RTX 4090 | 6 |
+| E3 DeepSeek-R1-Distill-Qwen-7B | 5 (300 questions, up to 8,192 tokens, one with one start token), 2 repeats each | RTX 4090 | 14 |
 | E4 batch invariance | 6: two modes × 3 concurrencies, 2 repeats | RTX 4090 | 4 |
-| E5 order | 6 | RTX 4090 | 3 |
-| E6 architecture | 7, 1.5B | A40 | 7 |
+| E5 order | 6, 2 repeats each | RTX 4090 | 4 |
+| E6 architecture | 7 at 1.5B and vLLM fp16 and bf16 at 7B, 2 repeats each | A40 | 11 |
 | E7 errors caught, GPU cases | vLLM prefix cache, a doubled start token | RTX 4090 | 0.5 |
 | E9 parity | MMLU elementary mathematics through hermeval and the harness | RTX 4090 | 1 |
 | Setup | Nix, engines, downloads, conversions, on each machine | both | 3 + 2 |
+
+Every spec asks each question at least twice (`make-specs.py` refuses
+fewer), so every run can show whether its answers repeat and can reach the
+hermetic level. See [changes after the runs began](#changes-after-the-runs-began).
 
 The estimates come from the first runs' timings (`reports/`): about 1.7
 seconds per answer for llama.cpp at 1.5B, 4.8 for vLLM one at a time, 21
@@ -125,6 +129,39 @@ and about 1,000 tokens per answer for the reasoning model.
 
 E7's CPU cases and E8 run on a laptop with Qwen2.5-0.5B, as the first CPU
 runs did.
+
+## Changes after the runs began
+
+The runs started on 18 November 2026 from commit `e163f07`, with the
+hypotheses and decision rules above. These changes were made on the same
+day, while the runs were going. None changes a hypothesis, a threshold or
+the equivalence margin. Runs already finished are kept and reported as
+they are, beside their replacements.
+
+1. **Every spec asks each question at least twice.** Fourteen specs asked
+   once, to save time on slow setups, so their runs could reach *verified*
+   at most and could not show whether their answers repeat. They now ask
+   twice. Two A40 runs had finished with one pass (`x-ollama-fp16`,
+   `x-reference-fp32`); they run again with two. Prompted by the levels
+   `check` reported, not by any score.
+2. **`p5-ollama-fp16`**: Ollama on the RTX 4090. The A40's Ollama run had
+   no RTX 4090 partner, so E6 could not compare it.
+3. **`m5` and `d5`: llama.cpp with one start token.** In the live check
+   before the runs, llama.cpp's log showed two start tokens on every
+   Mistral and DeepSeek prompt: the chat template, which hermeval applies,
+   writes one, and llama.cpp adds its own. The E3 hypothesis allowed for
+   this. Without a control, though, `m1` and `d1` against vLLM would mix
+   the engine with the doubled token. `m5` and `d5` repeat them with
+   llama.cpp's own start token turned off
+   (`--override-kv tokenizer.ggml.add_bos_token=bool:false`). Their prompts
+   then have the same token counts as vLLM's (44,844 and 25,390), and for
+   DeepSeek the same tokens. `hermeval check` reported the doubled prompts'
+   token counts but did not flag the doubling; that is a gap in `check`,
+   recorded for the results.
+4. **`7b-x-vllm-fp16` and `7b-x-vllm-bf16`: vLLM at 7B on the A40.** The
+   7B fp32 reference runs on the A40, since it does not fit the RTX 4090,
+   so comparing it with the RTX 4090's 7B engines would also compare GPUs.
+   These two runs give E2 a same-GPU comparison at 7B, and E6 a 7B pair.
 
 ## Cost
 

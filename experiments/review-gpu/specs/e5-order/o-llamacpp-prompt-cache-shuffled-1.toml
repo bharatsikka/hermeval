@@ -47,7 +47,7 @@ cache_prompt = true
 method = "last_number"
 
 [determinism]
-repeats = 1
+repeats = 2
 order = "shuffled"
 order_seed = 1
 
