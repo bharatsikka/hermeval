@@ -162,7 +162,7 @@ nix flake check -L     # what CI runs
 [Developing hermeval](docs/development.md) describes the checks and the
 repository's layout.
 
-Status: early (0.4.0). Tested live on llama.cpp and Ollama (CPU and GPU) and
+Status: early (0.4.1). Tested live on llama.cpp and Ollama (CPU and GPU) and
 on vLLM and SGLang (an NVIDIA RTX 4090; see the
 [GPU results](experiments/feasibility/GPU-RESULTS.md)), including multiple
 choice by probability on vLLM and SGLang
@@ -180,7 +180,7 @@ repository" button reads [CITATION.cff](CITATION.cff); in BibTeX:
   author  = {Sikka, Bharat},
   title   = {hermeval: hermetic {LLM} evaluation},
   year    = {2026},
-  version = {0.4.0},
+  version = {0.4.1},
   url     = {https://github.com/bharatsikka/hermeval},
   license = {Apache-2.0}
 }
