@@ -1,0 +1,28 @@
+# The reference engine (`hermeval reference-server`): hermeval with PyTorch
+# and Hugging Face transformers, installed by uv from uv.lock (exact
+# versions and hashes of every package). PyTorch and transformers are the
+# versions vLLM's lock uses. Python and uv come from this repository's Nix
+# shell:
+#
+#   nix develop .#gpu
+#   cd engines/transformers
+#   uv sync --locked
+#   .venv/bin/hermeval reference-server <model directory>
+[project]
+name = "hermeval-engine-transformers"
+version = "0"
+requires-python = "==3.12.*"
+dependencies = [
+    "hermeval[reference]",
+    "torch==2.14.0",
+    "transformers==5.20.2",
+]
+
+[tool.uv]
+package = false
+# Resolve only for the machines this engine runs on: x86_64 Linux with an
+# NVIDIA GPU.
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[tool.uv.sources]
+hermeval = { path = "../../pkg/python" }

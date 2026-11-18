@@ -13,9 +13,21 @@ the first GPU runs. Every spec pins the hardware it is meant for, so a spec
 run on another GPU type is refused.
 """
 
+import json
 from pathlib import Path
 
 HERE = Path(__file__).parent
+# Hashes observed on the machine after the models were downloaded and
+# converted (written there by pin-hashes.py, then committed): the weights of
+# each GGUF file by file name, each model directory by name, and the
+# rendered prompts' text by model and number of questions. A spec without a
+# pin here says to fill it in.
+PINS_PATH = HERE / "pins.json"
+PINS = (
+    json.loads(PINS_PATH.read_text())
+    if PINS_PATH.exists()
+    else {"files": {}, "directories": {}, "text": {}}
+)
 
 # The first GPU runs' pins (experiments/feasibility/make-gpu-specs.py).
 GSM8K = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
@@ -75,7 +87,9 @@ HARDWARE = {
 LLAMA = "-c 4096 -np 1 -ngl 99"
 VLLM = "VLLM_USE_FLASHINFER_SAMPLER=0 --max-model-len 4096 --seed 0"
 SGLANG = "--context-length 4096 --random-seed 0 --attention-backend triton --sampling-backend pytorch"
-SYSTEM = "Solve the problem step by step. End with the final number alone on the last line."
+SYSTEM = (
+    "Solve the problem step by step. End with the final number alone on the last line."
+)
 
 
 def spec(
@@ -107,6 +121,8 @@ def spec(
             pin = f'sha256 = "{info["gguf_fp16_sha256"]}"'
         elif engine == "ollama" and precision == "fp16" and "weights_fp16" in info:
             pin = f'weights_sha256 = "{info["weights_fp16"]}"'
+        elif Path(path).name in PINS["files"]:
+            pin = f'weights_sha256 = "{PINS["files"][Path(path).name]}"'
         else:
             pin = 'weights_sha256 = ""   # fill in: hermeval weights <file>'
         form = f'format = "gguf"\nquantisation = "{precision}"'
@@ -115,9 +131,10 @@ def spec(
         form = f'format = "safetensors"\nquantisation = "{precision}"'
         if "revision" in info:
             form += f'\nrevision = "{info["revision"]}"'
+        directory = info.get("directory_sha256") or PINS["directories"].get(title)
         pin = (
-            f'sha256 = "{info["directory_sha256"]}"'
-            if "directory_sha256" in info
+            f'sha256 = "{directory}"'
+            if directory
             else 'sha256 = ""   # fill in: the model directory\'s hash, from `check`'
         )
     settings = [
@@ -138,6 +155,12 @@ def spec(
     if order:
         determinism += ['order = "shuffled"', f"order_seed = {order}"]
     comment = "".join(f"# {line}\n" for line in note.splitlines()) if note else ""
+    text = PINS["text"].get(f"{model}:{items}")
+    text_pin = (
+        f'text_sha256 = "{text}"'
+        if text
+        else 'text_sha256 = ""   # fill in from `hermeval check`; the same on every engine'
+    )
     return f'''# Written by make-specs.py; change that file, not this one.
 {comment}
 [run]
@@ -170,7 +193,7 @@ licence = "MIT"
 system = "{SYSTEM}"
 template = "{{question}}"
 render = "hermeval"
-text_sha256 = ""   # fill in from `hermeval check`; the same on every engine
+{text_pin}
 
 [settings]
 {chr(10).join(settings)}
