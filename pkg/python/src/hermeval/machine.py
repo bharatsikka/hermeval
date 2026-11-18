@@ -145,8 +145,14 @@ def engine_process(endpoint: str) -> dict[str, Any] | None:
     arguments = command_line(pid)
     # A Python engine (vLLM, SGLang) runs under its interpreter: the module
     # it runs is in the arguments.
+    # The interpreter as it was started (argv[0]), not resolved: a uv
+    # environment's bin/python is a link to the Python it was made with
+    # (from the Nix store, in hermeval's shells), so the executable alone
+    # does not say which environment, and so which engine build, runs.
+    interpreter = arguments[0] if arguments and arguments[0].startswith("/") else None
     return {
         "executable": path,
+        "interpreter": interpreter,
         "nix_store": bool(path and path.startswith("/nix/store/")),
         "python_module": _module(arguments),
         "variables": engine_variables(pid),
