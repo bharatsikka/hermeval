@@ -56,7 +56,9 @@ start_engine() {  # spec log
   engine=$(field "$spec" engine.name)
   flags=$(field "$spec" engine.flags)
   served=$(field "$spec" model.served_name)
-  model=$(cd "$(dirname "$spec")" && realpath -s "$(field "$spec" local.model_path)")
+  model=$(field "$spec" local.model_path)
+  model=$(cd "$(dirname "$spec")" && realpath -s "$model")
+  [ -e "$model" ] || { echo "no model at $model"; return 1; }
   port=$(field "$spec" local.endpoint | sed -E 's#.*:([0-9]+)/.*#\1#')
   for word in $flags; do
     if [[ $word == *=* && $word != -* && ${#args[@]} -eq 0 ]]; then env+=("$word"); else args+=("$word"); fi
@@ -83,7 +85,8 @@ start_engine() {  # spec log
 }
 
 run_spec() {  # spec
-  local spec=$1 name experiment out label hash status
+  local spec name experiment out label hash status
+  spec=$(realpath -s "$1")
   name=$(basename "$spec" .toml)
   experiment=$(basename "$(dirname "$spec")")
   out=results/$experiment

@@ -122,6 +122,23 @@ def test_flag_values():
     assert flag_values("") == {}
 
 
+def test_llama_cpp_without_a_model_loaded_is_reported_not_a_crash(engine, write_spec):
+    # llama-server started without a model (as found on a GPU machine, with
+    # an empty -m) answers /props with nulls where a model's settings go.
+    engine.props_extra = {
+        "default_generation_settings": None,
+        "model_path": None,
+        "chat_template": None,
+        "bos_token": None,
+        "total_slots": None,
+    }
+    checks = preflight.preflight(write_spec("a", engine_name="llama.cpp"))
+    assert checks
+    assert (
+        engines.observed(engine.endpoint, "llama.cpp", "m")["generation_defaults"] == {}
+    )
+
+
 def test_llama_cpp_flags_and_context(engine, write_spec, tmp_path):
     engine.slot = {"n_ctx": 4096}
     engine.props_extra = {"total_slots": 1}
