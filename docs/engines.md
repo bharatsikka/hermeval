@@ -1,0 +1,44 @@
+# Supported engines
+
+What hermeval checks on each engine, how each is installed, and what has been tested live. Back to the [README](../README.md). Numbers in brackets refer to the [references](background.md#references).
+
+## Supported engines
+
+| | llama.cpp | Ollama | vLLM | SGLang | Reference (`transformers`) | Hosted |
+|---|---|---|---|---|---|---|
+| Installed by | Nix | Nix | uv lock file | uv lock file | `pip install "hermeval[reference]"` | the provider |
+| Weights verified | file it loaded | blob it serves | model directory | model directory | model directory | no |
+| Rendered tokens reported | yes | no | yes | no | yes | no |
+| Finished text (`render = "hermeval"`) | `/v1/completions` | native API, raw mode | `/v1/completions` | `/v1/completions` | `/v1/completions` | `/v1/completions` |
+| Multiple choice by probability | no: probabilities of generated tokens only | no: likewise | yes (`echo`), tested live | yes (`/generate`), tested live | yes (`echo`) | no |
+| Repeatable answers | `cache_prompt = false` | `cold_start = true` | `--no-enable-prefix-caching`; `VLLM_BATCH_INVARIANT=1` when batching | `--enable-deterministic-inference` | designed to: one request at a time, greedy, nothing reused, PyTorch's deterministic algorithms; not yet run on a GPU | not from outside |
+| Startup options checked against `engine.flags` | context, slots (`/props`) | no | context, KV cache incl. prefix caching (`/v1/models`, `/metrics`) | every option it reports (`/server_info`) | precision and device (`/reference/info`) | no |
+| Tested live | CPU and GPU (build 9190) | CPU and GPU (0.32.3) | GPU (0.33.0) | GPU (0.5.23) | not yet: against a fake model only | not yet: against a fake service only |
+
+The reference engine is hermeval's own: `hermeval reference-server MODEL`
+serves a model directory with Hugging Face transformers, one request at a
+time, greedily, in fp32 by default (`--dtype`), the plainest way to run a
+model and the reference the published studies compare engines with [1, 3].
+Specs use `engine.name = "transformers"`. It is slow, and an fp32 7B model
+needs about 30 GB of GPU memory. It is designed to repeat its answers (one
+request at a time, PyTorch's deterministic algorithms, which stop it with an
+error where an operation has no deterministic version), but it has run only
+against a fake model: its first run on a GPU, and the lock file that pins
+its PyTorch and transformers (`engines/transformers/uv.lock`), are part of
+the [next GPU session](../experiments/review-gpu/README.md).
+
+"Live" means real runs on the engine: a Mac CPU for the first experiment,
+and an NVIDIA RTX 4090 for the [GPU results](../experiments/feasibility/GPU-RESULTS.md).
+The unit tests also run every engine's code paths against a fake
+OpenAI-compatible server, so they need no engine or GPU.
+
+On a Linux machine with an NVIDIA GPU, `nix develop .#gpu` gives llama.cpp
+and Ollama built with CUDA (from the NixOS CUDA cache; trust it with
+`tools/install-nix.sh` or the [NixOS wiki](https://wiki.nixos.org/wiki/CUDA)).
+vLLM and SGLang need such a machine too: from a clone, in that shell,
+`cd engines/vllm && uv sync --locked` (vLLM 0.33.0; SGLang 0.5.23 likewise,
+run inside `nix develop .#sglang`, which adds NVIDIA's compiler for the
+kernels SGLang compiles when it starts). Hosted services take `engine.provider` and `local.api_key_env`
+(the name of the environment variable holding the key, which is never
+written to disk); their runs never reach *verified*, since the weights
+behind a hosted model cannot be seen.

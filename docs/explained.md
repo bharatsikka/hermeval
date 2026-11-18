@@ -233,4 +233,4 @@ in the [GPU results](../experiments/feasibility/GPU-RESULTS.md).
    between engines were roughly 39% of the variation seen with each
    engine's own settings.
 
-Full references are in the [README](../README.md#references).
+Full references are in the [README](background.md#references).

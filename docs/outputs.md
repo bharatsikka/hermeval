@@ -6,7 +6,7 @@ says what is in each file a run writes, and what each number in the report
 means.
 
 The measures are the ones used by the studies hermeval builds on; the
-numbers in square brackets are the [references in the README](../README.md#references).
+numbers in square brackets are the [references in the README](background.md#references).
 
 ## The spec
 
@@ -228,7 +228,7 @@ What no level covers: what the engine does to the weights while loading
 another machine, whose process and files cannot be read; and whether the
 score is right. Weights are verified by hashing the file the engine names,
 on the machine hermeval runs on. The README's table [What is verified and
-what is only declared](../README.md#what-is-verified-and-what-is-only-declared)
+what is only declared](background.md#what-is-verified-and-what-is-only-declared)
 lists each input.
 
 The checklist also compares what the spec declares about the engine with

@@ -7,7 +7,7 @@ movement exceeds the interval's width, build the tool; if not, park it.
 
 Published work has since answered that question: environment-only changes
 do move scores by more than the intervals (references 1 to 3 in the
-[README](../../README.md#references)). So the rule is met without these
+[README](../../docs/background.md#references)). So the rule is met without these
 runs, and the experiment's purpose has changed. It now shows that hermeval
 does its job on real engines:
 

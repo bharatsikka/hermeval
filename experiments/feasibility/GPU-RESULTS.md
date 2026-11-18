@@ -134,7 +134,7 @@ Seconds per answer were about the same with and without the modes at 1.5B
 not throughput, measured on one machine. SGLang reports
 an average slowdown of 34% for its deterministic mode on H100 GPUs, and
 vLLM's documentation says batch invariance may cost performance
-(references 7 and 8 of the [README](../../README.md#references)); these runs
+(references 7 and 8 of the [README](../../docs/background.md#references)); these runs
 do not show otherwise.
 
 ### 2. Caches decide whether a single stream repeats itself
@@ -186,7 +186,7 @@ interval −6.8 to +0.8; McNemar p = 0.155, 0.31 adjusted), which 500
 questions cannot tell from chance.
 
 This reproduces the direction and the mechanism of the largest effect in
-reference 1 of the [README](../../README.md#references), not its size: there,
+reference 1 of the [README](../../docs/background.md#references), not its size: there,
 setting the penalty to 1.0 recovered 11.7 points on DeepSeek-R1-Distill-Qwen-7B,
 a reasoning model with much longer answers, and 1.7 on Llama 3.1 8B.
 
