@@ -16,6 +16,14 @@ import pytest
 from hermeval import run, runner
 
 
+def _sigint_by_default() -> None:
+    """In the child, before hermeval starts: SIGINT handled normally. A
+    process started with SIGINT ignored (by nohup, or as a background job of
+    a non-interactive shell) passes that on to its children, and hermeval
+    would then never see the Ctrl-C these tests send."""
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
 def test_ctrl_c_stops_sending_and_says_so_in_one_line(engine, write_spec, tmp_path):
     if os.name != "posix":
         pytest.skip("SIGINT")
@@ -28,6 +36,7 @@ def test_ctrl_c_stops_sending_and_says_so_in_one_line(engine, write_spec, tmp_pa
         stderr=subprocess.PIPE,
         text=True,
         env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        preexec_fn=_sigint_by_default,
     )
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
@@ -62,6 +71,7 @@ def test_ctrl_c_with_several_in_flight_sends_nothing_more(engine, write_spec, tm
         stderr=subprocess.PIPE,
         text=True,
         env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        preexec_fn=_sigint_by_default,
     )
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
