@@ -1,0 +1,5 @@
+# The Ollama model for specs/e3-models/d3-ollama-fp16-default-penalty.toml: the
+# same GGUF file with no repeat_penalty line, so Ollama applies its own
+# default repetition penalty (the setting reference 1 found moved a
+# reasoning model's score most).
+FROM ../models/deepseek-r1-distill-qwen-7b-fp16.gguf
