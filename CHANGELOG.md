@@ -39,6 +39,10 @@ that produced it.
   so every run can reach the hermetic level; `make-specs.py` refuses fewer.
   Fourteen specs that asked once now ask twice, and a new spec, `p5`, runs
   Ollama on the RTX 4090 as the partner of the A40's Ollama run.
+- The GPU plan adds controls: `m5` and `d5` run llama.cpp on Mistral and
+  DeepSeek with one start token instead of two, and `7b-x-vllm-*` run vLLM
+  at 7B on the A40 beside the 7B fp32 reference. The README lists every
+  change made after the runs began, and why.
 - The GPU plan's second architecture is an A40 (Ampere, 48 GB) instead of
   an A100: the same architecture, in stock, a quarter of the price, and
   enough memory for the 7B model in fp32. Its specs pin `gpu = "A40"`.

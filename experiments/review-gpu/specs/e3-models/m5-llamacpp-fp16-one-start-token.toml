@@ -1,0 +1,59 @@
+# Written by make-specs.py; change that file, not this one.
+# m1 with one start token: llama.cpp's own is turned off, so the prompt
+# starts as the chat template writes it. Separates the engine from the doubled token.
+
+[run]
+name = "m5-llamacpp-fp16-one-start-token"
+
+[local]
+endpoint = "http://127.0.0.1:8080/v1"
+dataset_path = "../../data/gsm8k-test.jsonl"
+model_path = "../../models/mistral-7b-instruct-v0.3-fp16.gguf"
+
+[engine]
+name = "llama.cpp"
+version = "9190"
+flags = "-c 4096 -np 1 -ngl 99 --override-kv tokenizer.ggml.add_bos_token=bool:false"
+
+[model]
+name = "Mistral-7B-Instruct-v0.3"
+served_name = "mistral-7b-instruct-v0.3"
+format = "gguf"
+quantisation = "fp16"
+weights_sha256 = "bf1b79bf7349cd339a7f2f1f7b1a986c4080fe56859edc5986e9bef043f6583f"
+
+[dataset]
+name = "gsm8k"
+split = "test"
+items = 500
+sha256 = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+licence = "MIT"
+
+[prompt]
+system = "Solve the problem step by step. End with the final number alone on the last line."
+template = "{question}"
+render = "hermeval"
+text_sha256 = "5a3bdf2a10d1f291fa96c0c936a2fed22c95ab73ddbb3b85ce14f2fe24366a07"
+tokens_sha256 = "c4918642260e0e34f9272c1891a6747cb2ee32d89d2542d4eaa16da93d28d88d"
+
+[settings]
+temperature = 0.0
+seed = 0
+top_p = 1.0
+max_tokens = 512
+context_length = 4096
+stream = true
+cache_prompt = false
+
+[scoring]
+method = "last_number"
+
+[determinism]
+repeats = 3
+
+[batching]
+concurrency = 1
+
+[hardware]
+gpu = "RTX 4090"
+gpu_count = 1
