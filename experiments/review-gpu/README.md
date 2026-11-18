@@ -20,11 +20,11 @@ machine, as for the first runs.
 | | Question | Review point | Where |
 |---|---|---|---|
 | E1 | Is the 15–21% of verdicts that differ between llama.cpp and vLLM/SGLang the engine, or bf16 against fp16? | W1 | RTX 4090 |
-| E2 | Which engine is closest to plain transformers in fp32, the reference of references 1 and 3? | W2 | RTX 4090 (1.5B), A100 (7B) |
+| E2 | Which engine is closest to plain transformers in fp32, the reference of references 1 and 3? | W2 | RTX 4090 (1.5B), A40 (7B) |
 | E3 | Do the findings hold for a model whose prompts start with a start token (Mistral-7B-Instruct-v0.3), and for a reasoning model with long answers (DeepSeek-R1-Distill-Qwen-7B)? Does *unexplained prompt tokens* catch a doubled start token? | W3 | RTX 4090 |
 | E4 | Are the deterministic modes batch-invariant: the same answers at 1, 8 and 32 requests in flight? | W5, C11 | RTX 4090 |
 | E5 | Does the order of the questions change the answers when work is reused, and only then? | W6, C10 | RTX 4090 |
-| E6 | Do the setups give the same answers on another GPU architecture (Ampere instead of Ada)? | §5.5, W3 | A100 SXM 80 GB |
+| E6 | Do the setups give the same answers on another GPU architecture (Ampere instead of Ada)? | §5.5, W3 | A40 48 GB (Ampere) |
 | E7 | Does hermeval catch realistic misconfigurations that other frameworks run through? | §7 (workshop) | CPU, then RTX 4090 for the GPU-only cases |
 | E8 | How large are engine effects next to prompt-format effects? | §5.10 | CPU |
 | E9 | Does hermeval's multiple choice by probability agree with lm-evaluation-harness question by question? | §5.7 | RTX 4090 |
@@ -78,11 +78,11 @@ Benjamini-Hochberg corrections are made within each experiment.
   - Each shuffled order repeats itself exactly.
 - **E6.**
   - llama.cpp and the reference engine are expected to give different
-    answers on the A100 than on the RTX 4090 (other kernels, other
+    answers on the A40 than on the RTX 4090 (other kernels, other
     rounding).
   - The rate is reported, and the scores are tested for equivalence within
     ±5 points.
-  - The deterministic modes repeat themselves on the A100 too.
+  - The deterministic modes repeat themselves on the A40 too.
   - *Reproduced* is not expected across architectures. Each spec pins its
     hardware, so a run on the other architecture is a different spec by
     design.
@@ -107,12 +107,12 @@ Benjamini-Hochberg corrections are made within each experiment.
 |---|---|---|---|
 | E1 precision, 1.5B and 7B | 10: `p0`–`p4` at each size, 3 repeats | RTX 4090 | 6 |
 | E2 reference, 1.5B | 3: fp32 (2 repeats), bf16, fp16 | RTX 4090 | 4 |
-| E2 reference, 7B fp32 | 1 (2 repeats) | A100 | 3 |
+| E2 reference, 7B fp32 | 1 (2 repeats) | A40 | 5 |
 | E3 Mistral-7B-Instruct-v0.3 | 4 (llama.cpp ×3, Ollama, vLLM ×3, reference bf16) | RTX 4090 | 3 |
 | E3 DeepSeek-R1-Distill-Qwen-7B | 4 (300 questions, up to 8,192 tokens) | RTX 4090 | 6 |
 | E4 batch invariance | 6: two modes × 3 concurrencies, 2 repeats | RTX 4090 | 4 |
 | E5 order | 6 | RTX 4090 | 3 |
-| E6 architecture | 7, 1.5B | A100 | 4 |
+| E6 architecture | 7, 1.5B | A40 | 7 |
 | E7 errors caught, GPU cases | vLLM prefix cache, a doubled start token | RTX 4090 | 0.5 |
 | E9 parity | MMLU elementary mathematics through hermeval and the harness | RTX 4090 | 1 |
 | Setup | Nix, engines, downloads, conversions, on each machine | both | 3 + 2 |
@@ -146,6 +146,17 @@ Runpod's prices, read on 17 November 2026 (on-demand, per GPU-hour):
 A margin of a third for engines that will not start, as in the first runs,
 brings the secure total to **about $62**. The first runs cost $39, and the
 reproduction $3.87.
+
+**Change made on 18 November 2026, before any run:** the second
+architecture is an **A40** (Ampere, 48 GB) instead of the A100. It is the
+same architecture, it was in stock (the A100 often was not), it costs
+$0.59 an hour on secure cloud instead of $2.19, and its 48 GB hold the 7B
+model in fp32 (about 30 GB). It is slower than an A100, so its runs are
+estimated at about 15 hours instead of 9: about $9 instead of $20. With
+the RTX 4090's $27, the plan comes to about $36, or $48 with a third added
+for setup trouble. vLLM's batch-invariant mode needs compute capability 8.0
+or more; the A40 has 8.6. SGLang tested its deterministic mode on Hopper
+GPUs, so whether it runs on Ampere is part of what E6 finds out.
 
 Notes on the choice of machines:
 - The A100 is the second architecture because it is Ampere, the

@@ -54,5 +54,5 @@ repeats = 2
 concurrency = 32
 
 [hardware]
-gpu = "A100"
+gpu = "A40"
 gpu_count = 1

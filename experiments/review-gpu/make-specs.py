@@ -67,7 +67,10 @@ ENGINES = {
 }
 HARDWARE = {
     "rtx4090": 'gpu = "RTX 4090"\ngpu_count = 1',
-    "a100": 'gpu = "A100"\ngpu_count = 1',
+    # Ampere, 48 GB: the second architecture (the A100, 80 GB, was the
+    # first choice; the A40 is the same architecture at a quarter of the
+    # price, and holds the 7B model in fp32).
+    "a40": 'gpu = "A40"\ngpu_count = 1',
 }
 LLAMA = "-c 4096 -np 1 -ngl 99"
 VLLM = "VLLM_USE_FLASHINFER_SAMPLER=0 --max-model-len 4096 --seed 0"
@@ -231,9 +234,9 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
             flags=f"hermeval reference-server --dtype {dtype}",
         ))  # fmt: skip
     add("e2-reference", "7b-r1-reference-fp32", spec(
-        "7b-r1-reference-fp32", "transformers", "7b", "fp32", repeats=2, hardware="a100",
+        "7b-r1-reference-fp32", "transformers", "7b", "fp32", repeats=2, hardware="a40",
         flags="hermeval reference-server --dtype float32",
-        note="fp32 7B needs about 30 GB: on the A100 (80 GB), not the RTX 4090.",
+        note="fp32 7B needs about 30 GB: on the A40 (48 GB), not the RTX 4090.",
     ))  # fmt: skip
 
     # E3, other models (W3): Mistral-7B-Instruct-v0.3, whose prompts start
@@ -316,7 +319,7 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
         "o-llamacpp-shuffled-1", "llama.cpp", "1.5b", "fp16", order="1", flags=LLAMA,
     ))  # fmt: skip
 
-    # E6, a second GPU architecture: the core runs on an A100 (Ampere).
+    # E6, a second GPU architecture: the core runs on an A40 (Ampere).
     core = [
         ("x-llamacpp-fp16", "llama.cpp", "fp16", LLAMA, 2, 1),
         ("x-ollama-fp16", "ollama", "fp16", "OLLAMA_NUM_PARALLEL=1", 1, 1),
@@ -331,7 +334,7 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
     for name, engine, precision, flags, repeats, concurrency in core:
         add("e6-architecture", name, spec(
             name, engine, "1.5b", precision, flags=flags, repeats=repeats,
-            concurrency=concurrency, hardware="a100",
+            concurrency=concurrency, hardware="a40",
         ))  # fmt: skip
     return found
 
