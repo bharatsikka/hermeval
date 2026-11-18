@@ -203,7 +203,7 @@
               HOME=$TMPDIR sh ${./tests/nix/cli.sh}
               touch $out
             '';
-            # The version, the documentation's links, the README's example
+            # The version, the documentation's links, the usage guide's example
             # spec and the engine lock files agree with the code.
             consistency = pkgs.runCommand "hermeval-consistency" {
               nativeBuildInputs = [ (python.withPackages (_: [ hermeval ])) ];

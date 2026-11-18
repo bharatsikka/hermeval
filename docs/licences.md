@@ -170,6 +170,6 @@ requires.
 
 ## Research cited
 
-The studies listed in the [README's references](../README.md#references)
+The studies listed in the [README's references](background.md#references)
 are cited, not copied. hermeval implements the measures they describe in
 its own code.

@@ -15,6 +15,13 @@ that produced it.
 
 ### Changed
 
+- The README is shorter: what hermeval does, installing, a quick start,
+  the levels, what we found and an index of the documentation. Its other
+  sections moved, unchanged, into new pages: `docs/install.md`,
+  `docs/usage.md` (features in detail, the quick start in full, the command
+  line, the spec file, outputs), `docs/engines.md`, `docs/background.md`
+  (the studies, our findings, what is verified, the recommendations,
+  related tools, references) and `docs/development.md`.
 - The committed GPU reports (`experiments/feasibility/reports/`) are made
   again with hermeval 0.4.0, from the same answers: the new columns, the
   same numbers.

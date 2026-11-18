@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Bharat Sikka
 # SPDX-License-Identifier: Apache-2.0
 """Things that must agree across the repository: the version everywhere it
-is written, the links in the documentation, the README's example spec, and
+is written, the links in the documentation, the usage guide's example spec, and
 the engine lock files' Python. Run by the flake's `consistency` check."""
 
 import pathlib
@@ -44,22 +44,22 @@ for page in pages:
         if not (page.parent / link).exists():
             problems.append(f"{page.relative_to(root)}: broken link {link}")
 
-# The README's example spec is valid TOML with every required table.
-readme = (root / "README.md").read_text()
+# The example spec in the usage guide is valid TOML with every required table.
+readme = (root / "docs/usage.md").read_text()
 example = re.search(r"```toml\n(\[run\].*?)```", readme, re.S)
 if not example:
-    problems.append("README: no example spec")
+    problems.append("docs/usage.md: no example spec")
 else:
     spec = tomllib.loads(example.group(1))
     for table in ("engine", "model", "dataset", "prompt", "settings"):
         if table not in spec:
-            problems.append(f"README example spec: no [{table}]")
+            problems.append(f"docs/usage.md example spec: no [{table}]")
     # and hermeval itself finds nothing wrong with it.
     from hermeval.spec import SCHEMA
     from hermeval.spec import problems as spec_problems
 
     errors, warnings = spec_problems(spec)
-    problems += [f"README example spec: {message}" for message in errors + warnings]
+    problems += [f"docs/usage.md example spec: {message}" for message in errors + warnings]
 
 # The spec reference documents every key hermeval knows.
 outputs = (root / "docs/outputs.md").read_text()
