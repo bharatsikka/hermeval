@@ -1,5 +1,5 @@
 # Written by make-specs.py; change that file, not this one.
-# fp32 7B needs about 30 GB: on the A100 (80 GB), not the RTX 4090.
+# fp32 7B needs about 30 GB: on the A40 (48 GB), not the RTX 4090.
 
 [run]
 name = "7b-r1-reference-fp32"
@@ -55,5 +55,5 @@ repeats = 2
 concurrency = 1
 
 [hardware]
-gpu = "A100"
+gpu = "A40"
 gpu_count = 1
