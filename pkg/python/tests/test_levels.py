@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from conftest import write_gguf
 
-from hermeval import machine, metrics, preflight, report, run
+from hermeval import machine, manifest, metrics, preflight, report, run
 
 
 def by_name(checks):
@@ -146,6 +146,63 @@ def test_the_engine_build_is_identified_from_its_process(
         (build,) = by_name(preflight.preflight(spec))["engine build"]
         assert build.status == status
     assert "/nix/store/abc-llama-cpp-9190" in build.message
+
+
+def test_a_python_engine_is_identified_by_the_environment_it_started_from(
+    engine, write_spec, monkeypatch, tmp_path
+):
+    # As found on a GPU machine: the process's executable is the Python from
+    # the Nix store that the uv environment links to; argv[0] is the
+    # environment's own bin/python. Only the environment pins the engine.
+    lock = tmp_path / "engines" / "vllm" / "uv.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_text("")
+    monkeypatch.setattr(
+        manifest,
+        "engine_lock",
+        lambda name, start: {"path": str(lock), "sha256": "a" * 64},
+    )
+    spec = write_spec(engine_name="vllm")
+    nix_python = "/nix/store/abc-python3-3.12.14/bin/python3.12"
+    for interpreter, status, words in (
+        (str(lock.parent / ".venv" / "bin" / "python"), "ok", "vllm/uv.lock"),
+        ("/home/someone/env/bin/python", "warning", "/home/someone/env/bin/python"),
+        ("/nix/store/def-python3-env/bin/python3", "ok", "/nix/store/def-python3-env"),
+        (None, "ok", "/nix/store/abc-python3-3.12.14"),
+    ):
+        process = {
+            "executable": nix_python,
+            "interpreter": interpreter,
+            "nix_store": True,
+        }
+        monkeypatch.setattr(machine, "engine_process", lambda endpoint, p=process: p)
+        (build,) = by_name(preflight.preflight(spec))["engine build"]
+        assert build.status == status, interpreter
+        assert words in build.message
+
+
+def test_the_interpreter_is_argv0_as_started(monkeypatch):
+    monkeypatch.setattr(machine, "listening_pid", lambda endpoint: 7)
+    monkeypatch.setattr(
+        machine, "executable", lambda pid: "/nix/store/x-python3/bin/python3.12"
+    )
+    monkeypatch.setattr(
+        machine,
+        "command_line",
+        lambda pid: [
+            "/w/engines/sglang/.venv/bin/python",
+            "-m",
+            "sglang.launch_server",
+        ],
+    )
+    monkeypatch.setattr(machine, "engine_variables", lambda pid: {})
+    found = machine.engine_process("http://127.0.0.1:30000/v1")
+    assert found["interpreter"] == "/w/engines/sglang/.venv/bin/python"
+    assert found["python_module"] == "sglang.launch_server"
+    monkeypatch.setattr(
+        machine, "command_line", lambda pid: ["llama-server", "-m", "x"]
+    )
+    assert machine.engine_process("http://127.0.0.1:8080/v1")["interpreter"] is None
 
 
 def test_sglang_deterministic_mode_is_read_from_the_engine(engine, write_spec):

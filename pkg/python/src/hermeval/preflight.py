@@ -1369,7 +1369,9 @@ def _engine_build(spec, spec_path, add, process) -> None:
     """Which build of the engine is running: its executable, found from the
     process listening on the endpoint's port. Identified when it runs from
     the Nix store (llama.cpp, Ollama from hermeval's shell) or from the
-    environment installed from hermeval's lock file (vLLM, SGLang)."""
+    environment installed from hermeval's lock file (vLLM, SGLang, the
+    reference engine): for those, the interpreter it was started as, since
+    the environment's Python links to one from the Nix store."""
     name = spec["engine"]["name"]
     if name == "hosted":
         return
@@ -1384,21 +1386,16 @@ def _engine_build(spec, spec_path, add, process) -> None:
         )
         return
     executable = process["executable"]
-    if process.get("nix_store"):
-        store = "/".join(executable.split("/")[:4])
-        add(
-            "engine build",
-            OK,
-            f"the engine runs from the Nix store ({store})",
-            basis="verified",
-        )
-        return
+    # A Python engine runs under an interpreter; the environment it was
+    # started from (argv[0]) holds the engine. Its bin/python links to a
+    # Python from the Nix store, which pins only the interpreter.
+    python_engine = name in ("vllm", "sglang", "transformers")
+    started = process.get("interpreter") or executable
     lock = manifest.engine_lock(name, Path(spec_path).parent)
     if lock:
         environment = Path(lock["path"]).parent / ".venv"
-        if executable.startswith(str(environment)) or executable.startswith(
-            str(environment.resolve())
-        ):
+        prefixes = (str(environment) + "/", str(environment.resolve()) + "/")
+        if any(path.startswith(prefixes) for path in (started, executable) if path):
             add(
                 "engine build",
                 OK,
@@ -1408,10 +1405,21 @@ def _engine_build(spec, spec_path, add, process) -> None:
                 basis="verified",
             )
             return
+    if process.get("nix_store") and (
+        not python_engine or started.startswith("/nix/store/")
+    ):
+        store = "/".join((started if python_engine else executable).split("/")[:4])
+        add(
+            "engine build",
+            OK,
+            f"the engine runs from the Nix store ({store})",
+            basis="verified",
+        )
+        return
     add(
         "engine build",
         WARNING,
-        f"the engine runs {executable}, which is not from the Nix store or "
+        f"the engine runs {started}, which is not from the Nix store or "
         "hermeval's lock file, so its build is not pinned",
         (
             "Run llama.cpp or Ollama from `nix develop github:bharatsikka/hermeval` "

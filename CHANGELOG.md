@@ -38,6 +38,12 @@ that produced it.
 
 ### Fixed
 
+- *engine build* no longer reports vLLM, SGLang or the reference engine
+  as running "from the Nix store" when their uv environment's Python links
+  to a Python from the store (as on a GPU machine in hermeval's shell):
+  that pinned only the interpreter. The environment the process was
+  started from (argv[0]) is compared with the lock file's; a Python engine
+  counts as from the Nix store only when started from it.
 - `check` no longer stops with a traceback when llama.cpp's `/props` has
   null where a model's settings go (llama-server started without a model).
 - The Ctrl-C tests reset SIGINT to its default in the process they start,
