@@ -1,0 +1,6 @@
+# The Ollama model for specs/e3-models/m2-ollama-fp16.toml, created on the GPU
+# machine by run.sh with `ollama create mistral-7b-instruct-v0.3 -f <this file>`.
+# The GGUF file llama.cpp loads (m1). hermeval sends finished text in raw
+# mode, so Ollama's template is not used; the repetition penalty is 1.0.
+FROM ../models/mistral-7b-instruct-v0.3-fp16.gguf
+PARAMETER repeat_penalty 1.0

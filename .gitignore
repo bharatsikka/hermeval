@@ -23,3 +23,6 @@ pkg/python/src/hermeval/_build.py
 # v0.2.0 GitHub release instead (see experiments/feasibility/GPU-RESULTS.md).
 experiments/feasibility/results/rtx4090*/*/responses.jsonl
 experiments/feasibility/pod-logs/
+# The review's GPU runs: answers and engine logs go to a release, as above.
+experiments/review-gpu/results/*/*/responses.jsonl
+experiments/review-gpu/logs/

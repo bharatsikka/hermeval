@@ -15,6 +15,8 @@ that produced it.
 
 ### Added
 
+- `experiments/review-gpu/run.sh`, which starts each spec's engine, checks
+  and runs it, and the Ollama Modelfiles for Mistral and DeepSeek.
 - A security policy (`SECURITY.md`), code owners, issue and pull request
   templates, Dependabot for the workflows' actions, CodeQL scanning (when
   the repository is public), and a gitleaks configuration.

@@ -1,0 +1,4 @@
+# The Ollama model for specs/e6-architecture/x-ollama-fp16.toml, created on
+# the A40 by run.sh. The GGUF file llama.cpp loads, repetition penalty 1.0.
+FROM ../models/qwen2.5-1.5b-instruct-fp16.gguf
+PARAMETER repeat_penalty 1.0
