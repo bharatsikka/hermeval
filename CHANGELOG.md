@@ -35,6 +35,8 @@ that produced it.
 
 ### Fixed
 
+- `check` no longer stops with a traceback when llama.cpp's `/props` has
+  null where a model's settings go (llama-server started without a model).
 - The Ctrl-C tests reset SIGINT to its default in the process they start,
   so they pass when the tests themselves run with SIGINT ignored (as under
   `nohup` or as a background job), which made them fail in a Nix build on a

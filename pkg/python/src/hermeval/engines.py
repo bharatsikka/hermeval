@@ -265,7 +265,10 @@ def observed(endpoint: str, engine: str, served_name: str) -> dict[str, Any]:
         if engine == "llama.cpp":
             props = call(f"{base}/props")
             found["version"] = props.get("build_info")
-            defaults = props.get("default_generation_settings", {}).get("params", {})
+            # A key may be present with null (llama-server with no model
+            # loaded): treat it as absent.
+            settings = props.get("default_generation_settings") or {}
+            defaults = settings.get("params") or {}
             found["generation_defaults"] = {
                 key: value
                 for key, value in defaults.items()
