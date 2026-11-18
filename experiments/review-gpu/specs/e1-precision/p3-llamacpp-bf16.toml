@@ -20,7 +20,7 @@ name = "Qwen2.5-1.5B-Instruct"
 served_name = "qwen2.5-1.5b-instruct"
 format = "gguf"
 quantisation = "bf16"
-weights_sha256 = ""   # fill in: hermeval weights <file>
+weights_sha256 = "a0c5b10629cabad741a97886f4e4a8fb1d34d64f02514216a69d761c08575da6"
 
 [dataset]
 name = "gsm8k"
@@ -33,7 +33,7 @@ licence = "MIT"
 system = "Solve the problem step by step. End with the final number alone on the last line."
 template = "{question}"
 render = "hermeval"
-text_sha256 = ""   # fill in from `hermeval check`; the same on every engine
+text_sha256 = "5251c0c1b73d7aa1446dcaafedd945d36d8980ca17f62ce6b18f5f8499ea5c68"
 
 [settings]
 temperature = 0.0
