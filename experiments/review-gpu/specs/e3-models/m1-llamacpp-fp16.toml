@@ -32,6 +32,7 @@ system = "Solve the problem step by step. End with the final number alone on the
 template = "{question}"
 render = "hermeval"
 text_sha256 = "5a3bdf2a10d1f291fa96c0c936a2fed22c95ab73ddbb3b85ce14f2fe24366a07"
+tokens_sha256 = "035237b81862b439067c593489466836c097dd22ccfae9f13e4582bb3bf63cc2"
 
 [settings]
 temperature = 0.0

@@ -15,6 +15,9 @@ that produced it.
 
 ### Added
 
+- The review's GPU specs pin the prompts' tokens for the engines that
+  tokenize, as `hermeval check` reported them on the RTX 4090, and the
+  reference engine's version 0.4.1.
 - `experiments/review-gpu/run.sh`, which starts each spec's engine, checks
   and runs it, and the Ollama Modelfiles for Mistral and DeepSeek.
 - A security policy (`SECURITY.md`), code owners, issue and pull request

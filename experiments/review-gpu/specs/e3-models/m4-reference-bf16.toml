@@ -11,7 +11,7 @@ model_path = "../../models/Mistral-7B-Instruct-v0.3"
 
 [engine]
 name = "transformers"
-version = "hermeval-reference-0.4.0"
+version = "hermeval-reference-0.4.1"
 flags = "hermeval reference-server --dtype bfloat16"
 
 [model]
@@ -34,6 +34,7 @@ system = "Solve the problem step by step. End with the final number alone on the
 template = "{question}"
 render = "hermeval"
 text_sha256 = "5a3bdf2a10d1f291fa96c0c936a2fed22c95ab73ddbb3b85ce14f2fe24366a07"
+tokens_sha256 = "3e705f4a493bdaf59fbe4afc3b59f152ff8bb67cd1e63948941f1ef807d1efa7"
 
 [settings]
 temperature = 0.0

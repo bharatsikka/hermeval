@@ -10,7 +10,7 @@ model_path = "../../models/Qwen2.5-1.5B-Instruct"
 
 [engine]
 name = "transformers"
-version = "hermeval-reference-0.4.0"
+version = "hermeval-reference-0.4.1"
 flags = "hermeval reference-server --dtype float16"
 
 [model]
@@ -33,6 +33,7 @@ system = "Solve the problem step by step. End with the final number alone on the
 template = "{question}"
 render = "hermeval"
 text_sha256 = "5251c0c1b73d7aa1446dcaafedd945d36d8980ca17f62ce6b18f5f8499ea5c68"
+tokens_sha256 = "dbce2a8789c97249c60d95388fc4428962c580069018d9743c86232e411aea0b"
 
 [settings]
 temperature = 0.0
