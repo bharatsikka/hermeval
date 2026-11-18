@@ -134,7 +134,9 @@ def test_llama_cpp_without_a_model_loaded_is_reported_not_a_crash(engine, write_
     }
     checks = preflight.preflight(write_spec("a", engine_name="llama.cpp"))
     assert checks
-    assert engines.observed(engine.endpoint, "llama.cpp", "m")["generation_defaults"] == {}
+    assert (
+        engines.observed(engine.endpoint, "llama.cpp", "m")["generation_defaults"] == {}
+    )
 
 
 def test_llama_cpp_flags_and_context(engine, write_spec, tmp_path):
