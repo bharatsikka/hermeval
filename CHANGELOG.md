@@ -13,8 +13,10 @@ that produced it.
 
 ## [Unreleased]
 
-These changes alter report columns and JSON fields, so the next release is
-0.4.0. Results written by earlier versions still read.
+## [0.4.0] - 2026-11-18
+
+Report columns and JSON fields change in this version, hence 0.4.0.
+Results written by earlier versions still read.
 
 ### Added
 
@@ -517,7 +519,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/bharatsikka/hermeval/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/bharatsikka/hermeval/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/bharatsikka/hermeval/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/bharatsikka/hermeval/compare/v0.3.0...v0.3.1
