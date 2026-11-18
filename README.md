@@ -32,7 +32,7 @@ reports, rather than relying on what the user declares.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/ui-7-checklist-review-dark.png">
-  <img alt="The hermeval UI: a checklist of what the run depends on, with the fix for each problem" src="docs/images/ui-7-checklist-review.png">
+  <img alt="The hermeval UI: the checklist as four level cards (declared, verified, hermetic, reproduced), with what the next level needs and the fix for each item" src="docs/images/ui-7-checklist-review.png">
 </picture>
 
 

@@ -15,6 +15,9 @@ that produced it.
 
 ### Added
 
+- `tests/nix/cli.sh` checks, through the installed command, the level
+  `check` prints, that `report` refuses an unfinished run, that extracted
+  answers of different kinds are not compared, and `report --margin`.
 - `engines/transformers/`: the reference engine's locked environment
   (hermeval with PyTorch 2.14.0 and transformers 5.20.2, the versions
   vLLM's lock uses), so its *engine build* can be identified.
@@ -27,6 +30,13 @@ that produced it.
 - The GPU plan's second architecture is an A40 (Ampere, 48 GB) instead of
   an A100: the same architecture, in stock, a quarter of the price, and
   enough memory for the 7B model in fp32. Its specs pin `gpu = "A40"`.
+
+### Fixed
+
+- The Ctrl-C tests reset SIGINT to its default in the process they start,
+  so they pass when the tests themselves run with SIGINT ignored (as under
+  `nohup` or as a background job), which made them fail in a Nix build on a
+  rented GPU machine.
 
 ## [0.4.1] - 2026-11-18
 
