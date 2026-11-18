@@ -32,7 +32,9 @@ Every pull request that changes what users see adds a line to the
    python3 tools/release.py 0.2.0
    ```
 
-2. Commit, push, open a pull request, and merge it once CI passes.
+2. Commit, push, open a pull request, run the macOS check on its branch
+   (`gh workflow run macos.yml --ref <branch>`), and merge it once both
+   pass.
 
 3. Tag the merge commit on `main` and push the tag:
 

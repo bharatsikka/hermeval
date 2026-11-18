@@ -35,6 +35,10 @@ that produced it.
 
 ### Changed
 
+- CI uses fewer of the private repository's minutes: it runs on pull
+  requests that are not drafts, not again on the merge to `main`; macOS runs
+  by hand (for flake changes and before a release); Dependabot opens one
+  pull request a month for the workflows' actions.
 - Every spec in the review's GPU plan asks each question at least twice,
   so every run can reach the hermetic level; `make-specs.py` refuses fewer.
   Fourteen specs that asked once now ask twice, and a new spec, `p5`, runs

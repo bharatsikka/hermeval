@@ -26,7 +26,11 @@ The Python tests (over 300) cover the edge cases too: broken or truncated
 files, datasets missing fields, typos in a spec, engines that drop the connection or answer
 with something that is not JSON, stopping and resuming, and result files
 written by older versions. CI runs the whole check on Linux for every pull
-request, and on macOS when `flake.nix` or `flake.lock` changes.
+request that is not a draft (not again after the merge, to save the private
+repository's minutes). The macOS check runs by hand, `gh workflow run
+macos.yml --ref <branch>`: for a change to `flake.nix` or `flake.lock`, and
+before a release. Open a pull request as a draft while still pushing to it,
+and push commits together rather than one at a time: each push is a run.
 
 Before a commit, `gitleaks git --config .gitleaks.toml .` scans the history
 for secrets (in `nix shell nixpkgs#gitleaks`); the configuration allows the
