@@ -13,6 +13,15 @@ that produced it.
 
 ## [Unreleased]
 
+### Added
+
+- `engines/transformers/`: the reference engine's locked environment
+  (hermeval with PyTorch 2.14.0 and transformers 5.20.2, the versions
+  vLLM's lock uses), so its *engine build* can be identified.
+- `experiments/review-gpu/pin-hashes.py`: computes on the machine the
+  hashes the GPU plan's specs leave to fill in (GGUF weights, model
+  directories, prompt text) into `pins.json`, which `make-specs.py` reads.
+
 ### Changed
 
 - The GPU plan's second architecture is an A40 (Ampere, 48 GB) instead of
