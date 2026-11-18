@@ -20,14 +20,19 @@ HERE = Path(__file__).parent
 # Hashes observed on the machine after the models were downloaded and
 # converted (written there by pin-hashes.py, then committed): the weights of
 # each GGUF file by file name, each model directory by name, and the
-# rendered prompts' text by model and number of questions. A spec without a
-# pin here says to fill it in.
+# rendered prompts' text by model and number of questions. The prompts'
+# tokens, by model, number of questions and engine, for the engines that
+# tokenize (llama.cpp, vLLM, the reference engine), come from `hermeval
+# check` on the machine with each engine running (`run.sh --check-only`).
+# A spec without a pin here says to fill it in.
 PINS_PATH = HERE / "pins.json"
 PINS = (
     json.loads(PINS_PATH.read_text())
     if PINS_PATH.exists()
     else {"files": {}, "directories": {}, "text": {}}
 )
+PINS.setdefault("tokens", {})
+TOKENIZING = ("llama.cpp", "vllm", "transformers")
 
 # The first GPU runs' pins (experiments/feasibility/make-gpu-specs.py).
 GSM8K = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
@@ -75,7 +80,7 @@ ENGINES = {
     "ollama": ("0.32.3", "http://127.0.0.1:11434/v1"),
     "vllm": ("0.33.0", "http://127.0.0.1:8000/v1"),
     "sglang": ("0.5.23", "http://127.0.0.1:30000/v1"),
-    "transformers": ("hermeval-reference-0.4.0", "http://127.0.0.1:8100/v1"),
+    "transformers": ("hermeval-reference-0.4.1", "http://127.0.0.1:8100/v1"),
 }
 HARDWARE = {
     "rtx4090": 'gpu = "RTX 4090"\ngpu_count = 1',
@@ -161,6 +166,13 @@ def spec(
         if text
         else 'text_sha256 = ""   # fill in from `hermeval check`; the same on every engine'
     )
+    if engine in TOKENIZING:
+        tokens = PINS["tokens"].get(f"{model}:{items}:{engine}")
+        text_pin += (
+            f'\ntokens_sha256 = "{tokens}"'
+            if tokens
+            else '\ntokens_sha256 = ""   # fill in from `hermeval check` with the engine running'
+        )
     return f'''# Written by make-specs.py; change that file, not this one.
 {comment}
 [run]
