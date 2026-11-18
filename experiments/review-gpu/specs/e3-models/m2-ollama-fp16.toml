@@ -48,7 +48,7 @@ top_logprobs = 5
 method = "last_number"
 
 [determinism]
-repeats = 1
+repeats = 2
 cold_start = true
 
 [batching]

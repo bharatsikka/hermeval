@@ -47,7 +47,7 @@ cache_prompt = false
 method = "last_number"
 
 [determinism]
-repeats = 1
+repeats = 2
 
 [batching]
 concurrency = 1

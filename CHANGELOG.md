@@ -35,6 +35,10 @@ that produced it.
 
 ### Changed
 
+- Every spec in the review's GPU plan asks each question at least twice,
+  so every run can reach the hermetic level; `make-specs.py` refuses fewer.
+  Fourteen specs that asked once now ask twice, and a new spec, `p5`, runs
+  Ollama on the RTX 4090 as the partner of the A40's Ollama run.
 - The GPU plan's second architecture is an A40 (Ampere, 48 GB) instead of
   an A100: the same architecture, in stock, a quarter of the price, and
   enough memory for the 7B model in fp32. Its specs pin `gpu = "A40"`.

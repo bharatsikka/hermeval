@@ -104,7 +104,7 @@ def spec(
     precision: str,
     *,
     flags: str = "",
-    repeats: int = 1,
+    repeats: int = 2,
     concurrency: int = 1,
     items: int = 500,
     max_tokens: int = 512,
@@ -116,6 +116,10 @@ def spec(
     served_suffix: str = "",
     note: str = "",
 ) -> str:
+    # Every run asks each question at least twice, so that every run can
+    # show its answers repeat and reach the hermetic level.
+    if repeats < 2:
+        raise ValueError(f"{name}: repeats = {repeats}; every spec needs 2 or more")
     version, endpoint = ENGINES[engine]
     info = QWEN[model]
     title = info["name"]
@@ -258,6 +262,11 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
             note="vLLM in bf16 again, with the prefix cache off, beside p1.",
         ))  # fmt: skip
 
+    add("e1-precision", "p5-ollama-fp16", spec(
+        "p5-ollama-fp16", "ollama", "1.5b", "fp16", repeats=2, flags="OLLAMA_NUM_PARALLEL=1",
+        note="Ollama on the same fp16 GGUF as p0: the RTX 4090 partner of E6's x-ollama-fp16.",
+    ))  # fmt: skip
+
     # E2, the reference engine (W2): transformers, one request at a time.
     add("e2-reference", "r1-reference-fp32", spec(
         "r1-reference-fp32", "transformers", "1.5b", "fp32", repeats=2,
@@ -334,7 +343,7 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
     for seed in (1, 2):
         add("e5-order", f"o-vllm-prefix-cache-shuffled-{seed}", spec(
             f"o-vllm-prefix-cache-shuffled-{seed}", "vllm", "1.5b", "bf16",
-            repeats=2 if seed == 1 else 1, order=str(seed),
+            repeats=2, order=str(seed),
             flags=f"{VLLM} --dtype bfloat16",
         ))  # fmt: skip
     add("e5-order", "o-vllm-file-order", spec(
@@ -357,14 +366,14 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
     # E6, a second GPU architecture: the core runs on an A40 (Ampere).
     core = [
         ("x-llamacpp-fp16", "llama.cpp", "fp16", LLAMA, 2, 1),
-        ("x-ollama-fp16", "ollama", "fp16", "OLLAMA_NUM_PARALLEL=1", 1, 1),
+        ("x-ollama-fp16", "ollama", "fp16", "OLLAMA_NUM_PARALLEL=1", 2, 1),
         ("x-vllm-bf16", "vllm", "bf16", f"{VLLM} --dtype bfloat16 --no-enable-prefix-caching", 2, 1),
         ("x-vllm-fp16", "vllm", "fp16", f"{VLLM} --dtype float16 --no-enable-prefix-caching", 2, 1),
         ("x-vllm-invariant-c32", "vllm", "bf16",
          f"VLLM_BATCH_INVARIANT=1 {VLLM} --dtype bfloat16 --no-enable-prefix-caching", 2, 32),
         ("x-sglang-deterministic-c32", "sglang", "bf16",
          f"{SGLANG} --dtype bfloat16 --enable-deterministic-inference", 2, 32),
-        ("x-reference-fp32", "transformers", "fp32", "hermeval reference-server --dtype float32", 1, 1),
+        ("x-reference-fp32", "transformers", "fp32", "hermeval reference-server --dtype float32", 2, 1),
     ]  # fmt: skip
     for name, engine, precision, flags, repeats, concurrency in core:
         add("e6-architecture", name, spec(

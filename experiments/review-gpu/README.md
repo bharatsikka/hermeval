@@ -105,17 +105,23 @@ Benjamini-Hochberg corrections are made within each experiment.
 
 | Experiment | Specs | Machine | Hours (estimate) |
 |---|---|---|---|
-| E1 precision, 1.5B and 7B | 10: `p0`–`p4` at each size, 3 repeats | RTX 4090 | 6 |
-| E2 reference, 1.5B | 3: fp32 (2 repeats), bf16, fp16 | RTX 4090 | 4 |
+| E1 precision, 1.5B and 7B | 11: `p0`–`p4` at each size, 3 repeats; `p5` Ollama at 1.5B, 2 repeats | RTX 4090 | 8 |
+| E2 reference, 1.5B | 3: fp32, bf16, fp16, 2 repeats each | RTX 4090 | 6 |
 | E2 reference, 7B fp32 | 1 (2 repeats) | A40 | 5 |
-| E3 Mistral-7B-Instruct-v0.3 | 4 (llama.cpp ×3, Ollama, vLLM ×3, reference bf16) | RTX 4090 | 3 |
-| E3 DeepSeek-R1-Distill-Qwen-7B | 4 (300 questions, up to 8,192 tokens) | RTX 4090 | 6 |
+| E3 Mistral-7B-Instruct-v0.3 | 4 (llama.cpp ×3, Ollama ×2, vLLM ×3, reference bf16 ×2) | RTX 4090 | 5 |
+| E3 DeepSeek-R1-Distill-Qwen-7B | 4 (300 questions, up to 8,192 tokens), 2 repeats each | RTX 4090 | 11 |
 | E4 batch invariance | 6: two modes × 3 concurrencies, 2 repeats | RTX 4090 | 4 |
-| E5 order | 6 | RTX 4090 | 3 |
-| E6 architecture | 7, 1.5B | A40 | 7 |
+| E5 order | 6, 2 repeats each | RTX 4090 | 4 |
+| E6 architecture | 7, 1.5B, 2 repeats each | A40 | 9 |
 | E7 errors caught, GPU cases | vLLM prefix cache, a doubled start token | RTX 4090 | 0.5 |
 | E9 parity | MMLU elementary mathematics through hermeval and the harness | RTX 4090 | 1 |
 | Setup | Nix, engines, downloads, conversions, on each machine | both | 3 + 2 |
+
+Every spec asks each question at least twice (`make-specs.py` refuses
+fewer), so every run can show whether its answers repeat and can reach the
+hermetic level. A first version of this plan asked some slow setups once to
+save time; those runs could reach verified at most, and the Ollama run on
+the A40 had no RTX 4090 partner to compare with. `p5` is that partner.
 
 The estimates come from the first runs' timings (`reports/`): about 1.7
 seconds per answer for llama.cpp at 1.5B, 4.8 for vLLM one at a time, 21
