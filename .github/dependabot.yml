@@ -6,7 +6,11 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    # Monthly, all updates in one pull request: each pull request runs CI.
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
     commit-message:
       prefix: "CI"

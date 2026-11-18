@@ -2,15 +2,17 @@
 # package (which runs its tests), builds it again with the browser UI, and
 # runs ruff, all in the Nix sandbox. Nothing is installed with pip.
 #
-# This runs on Linux for every pull request and push to main. macOS runs in
-# macos.yml, only when the flake changes, because macOS minutes count ten
-# times in a private repository.
+# This runs on Linux for every pull request that is ready for review, not
+# again on the push to main a merge makes: the pull request's run already
+# checked that change, and private repositories have a monthly allowance of
+# minutes. A release tag runs the full check again (release.yml), and the
+# workflow can be run by hand from Actions > CI > Run workflow. macOS runs
+# only by hand (macos.yml): its minutes count ten times.
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # A newer push to the same branch or pull request replaces the run in
@@ -25,6 +27,7 @@ permissions:
 
 jobs:
   nix-flake-check:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
