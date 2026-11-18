@@ -18,7 +18,7 @@ name = "DeepSeek-R1-Distill-Qwen-7B"
 served_name = "deepseek-r1-distill-qwen-7b"
 format = "gguf"
 quantisation = "fp16"
-weights_sha256 = ""   # fill in: hermeval weights <file>
+weights_sha256 = "dca1089c5724b5a2314bf12683d9114cdea965e4c6495781637e29a2293c32b3"
 
 [dataset]
 name = "gsm8k"
@@ -31,7 +31,7 @@ licence = "MIT"
 system = "Solve the problem step by step. End with the final number alone on the last line."
 template = "{question}"
 render = "hermeval"
-text_sha256 = ""   # fill in from `hermeval check`; the same on every engine
+text_sha256 = "0b88bba88df9135633c6e610d072d2add23bcf4ac65ed30bc89fd2c01b433054"
 
 [settings]
 temperature = 0.0

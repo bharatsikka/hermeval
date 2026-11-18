@@ -19,7 +19,7 @@ served_name = "mistral-7b-instruct-v0.3"
 format = "safetensors"
 quantisation = "bf16"
 revision = "c170c708c41dac9275d15a8fff4eca08d52bab71"
-sha256 = ""   # fill in: the model directory's hash, from `check`
+sha256 = "6f92fac2e921bbec0dc36be9cffa463db5c827e1c46c976638a123aac657ad90"
 
 [dataset]
 name = "gsm8k"
@@ -32,7 +32,7 @@ licence = "MIT"
 system = "Solve the problem step by step. End with the final number alone on the last line."
 template = "{question}"
 render = "hermeval"
-text_sha256 = ""   # fill in from `hermeval check`; the same on every engine
+text_sha256 = "5a3bdf2a10d1f291fa96c0c936a2fed22c95ab73ddbb3b85ce14f2fe24366a07"
 
 [settings]
 temperature = 0.0

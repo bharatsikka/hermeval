@@ -19,7 +19,7 @@ name = "Mistral-7B-Instruct-v0.3"
 served_name = "mistral-7b-instruct-v0.3"
 format = "gguf"
 quantisation = "fp16"
-weights_sha256 = ""   # fill in: hermeval weights <file>
+weights_sha256 = "bf1b79bf7349cd339a7f2f1f7b1a986c4080fe56859edc5986e9bef043f6583f"
 
 [dataset]
 name = "gsm8k"
@@ -32,7 +32,7 @@ licence = "MIT"
 system = "Solve the problem step by step. End with the final number alone on the last line."
 template = "{question}"
 render = "hermeval"
-text_sha256 = ""   # fill in from `hermeval check`; the same on every engine
+text_sha256 = "5a3bdf2a10d1f291fa96c0c936a2fed22c95ab73ddbb3b85ce14f2fe24366a07"
 
 [settings]
 temperature = 0.0

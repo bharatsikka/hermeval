@@ -1,0 +1,22 @@
+{
+  "directories": {
+    "DeepSeek-R1-Distill-Qwen-7B": "e2d4433753efd0e3705916dc366e80cc892fccff6b330c2cf764384b615e90ec",
+    "Mistral-7B-Instruct-v0.3": "6f92fac2e921bbec0dc36be9cffa463db5c827e1c46c976638a123aac657ad90",
+    "Qwen2.5-1.5B-Instruct": "d1f80e51eb403160aeb657120e54ae840d0c37a440093a368968f8d29af1d9e5",
+    "Qwen2.5-7B-Instruct": "ecc0b9f46d9559ac8ef29ba0e179004f1d174cb7d205a85eeb9a3ed5ebb05f0d"
+  },
+  "files": {
+    "deepseek-r1-distill-qwen-7b-fp16.gguf": "dca1089c5724b5a2314bf12683d9114cdea965e4c6495781637e29a2293c32b3",
+    "mistral-7b-instruct-v0.3-fp16.gguf": "bf1b79bf7349cd339a7f2f1f7b1a986c4080fe56859edc5986e9bef043f6583f",
+    "qwen2.5-1.5b-instruct-bf16.gguf": "a0c5b10629cabad741a97886f4e4a8fb1d34d64f02514216a69d761c08575da6",
+    "qwen2.5-1.5b-instruct-fp16.gguf": "28f5b91966b3878936dfa33b5df1a05468a7897f547283017ee04cfca27d3608",
+    "qwen2.5-7b-instruct-bf16.gguf": "43954d3aac83f7d01b15340436ae2f29b84eea51e421ecf68ac3165c487e41c7",
+    "qwen2.5-7b-instruct-fp16.gguf": "4e524d2d5c2985789602f3231012a17972f7fa22643f68027751be4ee7dd8f91"
+  },
+  "text": {
+    "1.5b:500": "5251c0c1b73d7aa1446dcaafedd945d36d8980ca17f62ce6b18f5f8499ea5c68",
+    "7b:500": "5251c0c1b73d7aa1446dcaafedd945d36d8980ca17f62ce6b18f5f8499ea5c68",
+    "mistral-7b:500": "5a3bdf2a10d1f291fa96c0c936a2fed22c95ab73ddbb3b85ce14f2fe24366a07",
+    "r1-7b:300": "0b88bba88df9135633c6e610d072d2add23bcf4ac65ed30bc89fd2c01b433054"
+  }
+}

@@ -19,7 +19,7 @@ served_name = "deepseek-r1-distill-qwen-7b"
 format = "safetensors"
 quantisation = "bf16"
 revision = "916b56a44061fd5cd7d6a8fb632557ed4f724f60"
-sha256 = ""   # fill in: the model directory's hash, from `check`
+sha256 = "e2d4433753efd0e3705916dc366e80cc892fccff6b330c2cf764384b615e90ec"
 
 [dataset]
 name = "gsm8k"
@@ -32,7 +32,7 @@ licence = "MIT"
 system = "Solve the problem step by step. End with the final number alone on the last line."
 template = "{question}"
 render = "hermeval"
-text_sha256 = ""   # fill in from `hermeval check`; the same on every engine
+text_sha256 = "0b88bba88df9135633c6e610d072d2add23bcf4ac65ed30bc89fd2c01b433054"
 
 [settings]
 temperature = 0.0
