@@ -1,0 +1,5 @@
+# The Ollama model for specs/e3-models/d2-ollama-fp16.toml, created on the GPU
+# machine by run.sh. The GGUF file llama.cpp loads (d1), with the repetition
+# penalty set to 1.0 (none). Raw mode: Ollama's template is not used.
+FROM ../models/deepseek-r1-distill-qwen-7b-fp16.gguf
+PARAMETER repeat_penalty 1.0

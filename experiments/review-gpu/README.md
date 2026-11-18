@@ -210,9 +210,15 @@ Notes on the choice of machines:
   safetensors, with llama.cpp's `convert_hf_to_gguf.py` at build 9190,
   and their hashes are pinned there. The bf16 GGUF files for E1 are made
   the same way.
-- **Ollama models** are made with Modelfiles like those in
-  [../feasibility/ollama](../feasibility/ollama): `repeat_penalty 1.0`,
-  and a default-penalty variant for `d3`.
+- **Ollama models** are made from the Modelfiles in [ollama/](ollama/),
+  like those in [../feasibility/ollama](../feasibility/ollama):
+  `repeat_penalty 1.0`, and a default-penalty variant for `d3`.
+- **[run.sh](run.sh) runs the specs**: for each, it starts the engine the
+  spec names with the spec's flags, runs `hermeval check` (kept beside
+  the results), then `hermeval run`, and stops the engine. SGLang's specs
+  run inside `nix develop .#sglang`, the others inside
+  `nix develop .#gpu`. `run.sh --check-only` starts each engine and runs
+  only `check`: the live test below.
 - **The reference engine** needs `pip install "hermeval[reference]"` in a
   pinned environment. A lock file for it (`engines/transformers/uv.lock`)
   is created at the start of the session and committed, so the *engine
