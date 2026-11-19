@@ -1,0 +1,24 @@
+ok       spec: has every required table, and every key is known
+ok       task: answers are scored by last_number
+ok       dataset: the file matches the declared hash
+ok       dataset format: items have the fields question and answer
+ok       dataset size: the file has 1319 questions; the run uses the first 500
+ok       dataset licence: MIT, recorded with the run
+ok       engine: llama.cpp answers at http://127.0.0.1:8080/v1
+ok       served model: the engine serves qwen2.5-1.5b-instruct
+ok       engine version: the engine reports b9190-b64739e, as declared
+ok       context length: llama.cpp reports a context of 4096 tokens per slot, as declared
+ok       engine flags: 2 options in engine.flags agree with what llama.cpp reports
+ok       weights: the engine loaded the declared weights
+ok       chat template: hermeval applies the model's chat template (gguf /workspace/hermeval/experiments/review-gpu/models/qwen2.5-1.5b-instruct-fp16.gguf, sha256 d5495a1e5db0) and sends the finished text
+ok       prompt: 500 prompts rendered, as declared (text_sha256)
+ok       prompt: 500 prompts render to 46328 tokens, as declared (tokens_sha256)
+ok       repeatability: the settings ask for repeatable answers
+ok       precision: the weights are stored as F16 (of the bytes: F16 100%, F32 0%; read from the model file)
+ok       engine build: the engine runs from the Nix store (/nix/store/0g7jkrch83df1af13i1km04avrlpfjwg-llama-cpp-9190)
+ok       hardware: the machine matches [hardware] (gpu RTX 4090, gpu_count 1)
+ok       repeats: each seed is asked 3 times, so the run shows whether the answers repeat
+ok       token detail: answers are stored as text: runs are compared answer by answer; for token-level comparison, add logprobs = true and top_logprobs = 5 (slow on llama.cpp and Ollama; a few questions are enough)
+ok       environment: pinned by commit 21337ea3218f
+
+level: hermetic (if its repeats give identical answers)

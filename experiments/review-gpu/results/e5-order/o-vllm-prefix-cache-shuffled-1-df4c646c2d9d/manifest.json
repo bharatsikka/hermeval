@@ -1,0 +1,258 @@
+{
+  "spec": {
+    "run": {
+      "name": "o-vllm-prefix-cache-shuffled-1"
+    },
+    "local": {
+      "endpoint": "http://127.0.0.1:8000/v1",
+      "dataset_path": "../../data/gsm8k-test.jsonl",
+      "model_path": "../../models/Qwen2.5-1.5B-Instruct"
+    },
+    "engine": {
+      "name": "vllm",
+      "version": "0.33.0",
+      "flags": "VLLM_USE_FLASHINFER_SAMPLER=0 --max-model-len 4096 --seed 0 --dtype bfloat16"
+    },
+    "model": {
+      "name": "Qwen2.5-1.5B-Instruct",
+      "served_name": "qwen2.5-1.5b-instruct",
+      "format": "safetensors",
+      "quantisation": "bf16",
+      "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+      "sha256": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e"
+    },
+    "dataset": {
+      "name": "gsm8k",
+      "split": "test",
+      "items": 500,
+      "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+      "licence": "MIT"
+    },
+    "prompt": {
+      "system": "Solve the problem step by step. End with the final number alone on the last line.",
+      "template": "{question}",
+      "render": "hermeval",
+      "text_sha256": "5251c0c1b73d7aa1446dcaafedd945d36d8980ca17f62ce6b18f5f8499ea5c68",
+      "tokens_sha256": "dbce2a8789c97249c60d95388fc4428962c580069018d9743c86232e411aea0b"
+    },
+    "settings": {
+      "temperature": 0.0,
+      "seed": 0,
+      "top_p": 1.0,
+      "max_tokens": 512,
+      "context_length": 4096,
+      "stream": true,
+      "logprobs": true,
+      "top_logprobs": 5
+    },
+    "scoring": {
+      "method": "last_number"
+    },
+    "determinism": {
+      "repeats": 2,
+      "order": "shuffled",
+      "order_seed": 1
+    },
+    "batching": {
+      "concurrency": 1
+    },
+    "hardware": {
+      "gpu": "RTX 4090",
+      "gpu_count": 1
+    }
+  },
+  "spec_hash": "df4c646c2d9d72a2b13da8ba0a2243f799347ede21d4bd52bea13dce79824ef4",
+  "unpinned": [],
+  "hermetic": false,
+  "model": {
+    "served": {
+      "source": "vllm /v1/models",
+      "path": "/workspace/hermeval/experiments/review-gpu/models/Qwen2.5-1.5B-Instruct",
+      "sha256": "d1f80e51eb403160aeb657120e54ae840d0c37a440093a368968f8d29af1d9e5",
+      "weights_sha256": null,
+      "sha256_all_files": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e"
+    },
+    "file_sha256": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e",
+    "verified": true,
+    "matched": "sha256_all_files"
+  },
+  "dataset": {
+    "sha256_observed": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+  },
+  "hosted": null,
+  "engine_reported": {
+    "object": "list",
+    "data": [
+      {
+        "id": "qwen2.5-1.5b-instruct",
+        "object": "model",
+        "created": 1795029585,
+        "owned_by": "vllm",
+        "root": "/workspace/hermeval/experiments/review-gpu/models/Qwen2.5-1.5B-Instruct",
+        "parent": null,
+        "max_model_len": 4096,
+        "permission": [
+          {
+            "id": "modelperm-bfc2bfa420180584",
+            "object": "model_permission",
+            "created": 1795029585,
+            "allow_create_engine": false,
+            "allow_sampling": true,
+            "allow_logprobs": true,
+            "allow_search_indices": false,
+            "allow_view": true,
+            "allow_fine_tuning": false,
+            "organization": "*",
+            "group": null,
+            "is_blocking": false
+          }
+        ]
+      }
+    ]
+  },
+  "engine_observed": {
+    "version": "0.33.0",
+    "generation_defaults": null,
+    "chat_template": null,
+    "bos_token": null,
+    "chat_template_sha256": null
+  },
+  "engine_configuration": {
+    "source": "vllm /v1/models and /metrics",
+    "context_length": 4096,
+    "prefix_caching": true,
+    "reported": {
+      "max_model_len": 4096,
+      "cache_config": {
+        "_block_size_resolved": "True",
+        "block_size": "16",
+        "cache_dtype": "auto",
+        "cache_hit_alignment_tokens": "None",
+        "effective_attention_block_size": "16",
+        "enable_mamba_shared_prefix_checkpoint": "False",
+        "enable_prefix_caching": "True",
+        "gpu_memory_utilization": "0.92",
+        "hash_block_size": "None",
+        "is_attention_free": "False",
+        "kv_cache_dtype_skip_layers": "[]",
+        "kv_cache_layout": "None",
+        "kv_cache_max_concurrency": "162.48046875",
+        "kv_cache_memory_bytes": "None",
+        "kv_cache_size_tokens": "665520",
+        "kv_offloading_backend": "native",
+        "kv_offloading_size": "None",
+        "kv_sharing_fast_prefill": "False",
+        "mamba_block_size": "None",
+        "mamba_cache_dtype": "auto",
+        "mamba_cache_mode": "none",
+        "mamba_page_size_padded": "None",
+        "mamba_ssm_cache_dtype": "auto",
+        "num_cpu_blocks": "None",
+        "num_gpu_blocks": "41595",
+        "num_gpu_blocks_override": "None",
+        "prefix_cache_retention_interval": "0",
+        "prefix_caching_hash_algo": "sha256",
+        "prefix_match_unit": "None",
+        "replayssm_buffer_len": "16",
+        "simple_cpu_offload_num_blocks": "None",
+        "skip_page_size_padded": "None",
+        "sliding_window": "None",
+        "swa_bounded_replay": "True",
+        "use_kda_recoverssm": "False",
+        "use_replayssm": "False",
+        "user_specified_block_size": "False"
+      },
+      "prefix_cache_queries": 0.0,
+      "prefix_cache_hits": 0.0
+    }
+  },
+  "engine_lock": {
+    "path": "/workspace/hermeval/engines/vllm/uv.lock",
+    "sha256": "15a77bf9c8d22ead1ea1bb9e1f2f73c8333d31f49a8814aa89e2a16d2c92aed5"
+  },
+  "host": {
+    "system": "Linux",
+    "release": "6.8.0-138-generic",
+    "machine": "x86_64",
+    "cpu": "AMD EPYC 7352 24-Core Processor",
+    "python": "3.12.14",
+    "memory_mib": 257590,
+    "model_storage": {
+      "filesystem": "overlay",
+      "device": "overlay"
+    }
+  },
+  "machine": "e1befc72554de1c4",
+  "engine_process": {
+    "executable": "/nix/store/7xyci35ybc45yr9dz8iajk24pxcqx37x-python3-3.12.14/bin/python3.12",
+    "interpreter": "/workspace/hermeval/engines/vllm/.venv/bin/python",
+    "nix_store": true,
+    "python_module": null,
+    "variables": {
+      "VLLM_USE_FLASHINFER_SAMPLER": "0"
+    }
+  },
+  "weights_precision": {
+    "source": "safetensors",
+    "main": "BF16",
+    "shares": {
+      "BF16": 1.0
+    }
+  },
+  "gpus": [
+    "NVIDIA GeForce RTX 4090, 595.112.07, 24564 MiB"
+  ],
+  "gpu_count": 1,
+  "cuda": "13.2",
+  "gpu_memory_used_mib": [
+    22498
+  ],
+  "repository": {
+    "commit": "26b20ec32a8bb876e9336baf43e263684bcc4438",
+    "dirty": false,
+    "flake_lock_sha256": "bbbda8ad96d47808a11f1d01edaa2e109db521264cb67f90ef82eebe87b01744"
+  },
+  "environment": {
+    "nix_revision": "e163f071430a82200d356bbcde5c7426cd4e1388"
+  },
+  "hermeval_version": "0.4.1",
+  "hermeval_revision": "e163f071430a82200d356bbcde5c7426cd4e1388",
+  "started_at": "2026-11-18T19:19:45+00:00",
+  "prompts": {
+    "items": 500,
+    "tokens_sha256": "dbce2a8789c97249c60d95388fc4428962c580069018d9743c86232e411aea0b",
+    "text_sha256": "5251c0c1b73d7aa1446dcaafedd945d36d8980ca17f62ce6b18f5f8499ea5c68",
+    "token_count": 46328,
+    "render": "hermeval",
+    "template": {
+      "source": "directory /workspace/hermeval/experiments/review-gpu/models/Qwen2.5-1.5B-Instruct",
+      "sha256": "cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f",
+      "date": null
+    }
+  },
+  "task": {
+    "source": "spec",
+    "method": "last_number",
+    "kind": "generate"
+  },
+  "level": "verified",
+  "checklist": {
+    "level": "verified",
+    "hermetic": false,
+    "declared": [
+      "precision"
+    ],
+    "open": [
+      {
+        "name": "repeatability",
+        "message": "vLLM reuses work between requests: it reports its prefix cache is on"
+      }
+    ]
+  },
+  "order": {
+    "mode": "shuffled",
+    "seed": 1,
+    "sha256": "5532575f62b0159afda4a8d818f4211df4203bfb3ea1c029495eca5e40bdac1a",
+    "concurrency": 1
+  }
+}

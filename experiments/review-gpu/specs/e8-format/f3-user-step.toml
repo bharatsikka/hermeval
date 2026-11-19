@@ -31,8 +31,8 @@ licence = "MIT"
 [prompt]
 template = "Solve the problem step by step. End with the final number alone on the last line.\n\n{question}"
 render = "hermeval"
-text_sha256 = ""   # fill in from `hermeval check`; the same on every engine
-tokens_sha256 = ""   # fill in from `hermeval check` with the engine running
+text_sha256 = "7d2bf13ce07c4c5483fc7aa5f1275c604b06f931112e7d869b7e102bdce4a86f"
+tokens_sha256 = "9a27d6479ad47c4cbf8a6f33f0c5dfafc286b59e9e34a49eae682baf5e35cc16"
 
 [settings]
 temperature = 0.0

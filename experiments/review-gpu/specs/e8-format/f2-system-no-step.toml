@@ -32,8 +32,8 @@ licence = "MIT"
 system = "End with the final number alone on the last line."
 template = "{question}"
 render = "hermeval"
-text_sha256 = ""   # fill in from `hermeval check`; the same on every engine
-tokens_sha256 = ""   # fill in from `hermeval check` with the engine running
+text_sha256 = "ec32ddfeed4ef8d9876b43a04c5470f1df4d9bc30d29c5c45eb1a642925376a9"
+tokens_sha256 = "296c5081cbe067fe2c22acaca96ae0d81fa9a08fc82de088e2a34992f094e07b"
 
 [settings]
 temperature = 0.0

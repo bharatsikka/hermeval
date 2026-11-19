@@ -23,7 +23,9 @@
 # repetition penalty (a Modelfile without `repeat_penalty 1.0`), and a
 # dataset file that differs from the declared one. For each engine
 # misconfiguration, lm-evaluation-harness runs GSM8K (its own task, first
-# 250 questions) against the same server, to show what it reports. The
+# 250 questions) against the same server, to show what it reports; to
+# Ollama it sends text (`tokenized_requests=False`), since Ollama's
+# /v1/completions takes no lists of token ids. The
 # correctly started llama.cpp is checked and run through the harness too,
 # as the control.
 #
@@ -82,17 +84,17 @@ ollama_with() {  # log, Modelfile
   wait_ready 11434 || return 1
   (cd "$(dirname "$2")" && OLLAMA_HOST=127.0.0.1:11434 ollama create "$SERVED" -f "$(basename "$2")") >>"$1" 2>&1
 }
-harness() {  # case, base URL
+harness() {  # case, base URL, extra model arguments (optional)
   "$HARNESS" -m lm_eval --model local-completions \
-    --model_args "model=$SERVED,base_url=$2/v1/completions,tokenizer=$TOKENIZER,num_concurrent=1,max_retries=3" \
+    --model_args "model=$SERVED,base_url=$2/v1/completions,tokenizer=$TOKENIZER${3:+,$3},num_concurrent=1,max_retries=3" \
     --tasks gsm8k --limit 250 --batch_size 1 --log_samples \
     --output_path "$OUT/harness-$1" >"logs/e7-harness-$1.log" 2>&1
   echo "harness $1 exit $?"; grep -E "gsm8k|exact_match" "logs/e7-harness-$1.log" | tail -3
 }
-case_() {  # case, spec, base URL, run the harness (yes or no)
+case_() {  # case, spec, base URL, run the harness (yes or no), extra harness model arguments
   hermeval check "$2" >"$OUT/$1.check.txt" 2>&1
   echo "check $1 exit $?"; grep -E "^blocked|^warning|^level" "$OUT/$1.check.txt"
-  [ "$4" = yes ] && harness "$1" "$3"
+  [ "$4" = yes ] && harness "$1" "$3" "${5:-}"
 }
 
 say "E7 control: llama.cpp started as p0 declares"
@@ -115,6 +117,6 @@ stop_engine
 say "E7: Ollama's default repetition penalty (no repeat_penalty in the Modelfile)"
 mkdir -p /workspace/e7-ollama
 printf 'FROM %s\n' "$M/qwen2.5-1.5b-instruct-fp16.gguf" >/workspace/e7-ollama/Modelfile.default-penalty
-ollama_with logs/e7-ollama-default-penalty.server.log /workspace/e7-ollama/Modelfile.default-penalty && case_ ollama-default-penalty "$P5" http://127.0.0.1:11434 yes
+ollama_with logs/e7-ollama-default-penalty.server.log /workspace/e7-ollama/Modelfile.default-penalty && case_ ollama-default-penalty "$P5" http://127.0.0.1:11434 yes tokenized_requests=False
 stop_engine
 say "done"

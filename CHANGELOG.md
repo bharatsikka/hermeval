@@ -29,6 +29,10 @@ that produced it.
 - The review's E8 specs (prompt format against engine) and
   `run-e7-e8.sh`, which checks honest specs against misconfigured engines
   and runs lm-evaluation-harness against each (E7's remaining cases).
+- The review's GPU results (`experiments/review-gpu/RESULTS.md`): every
+  run's manifest and summary, the comparison reports and
+  `make-reports.sh`; the answers and engine logs are attached to a
+  release. `run-e7-e8.sh` sends Ollama text prompts, as the run did.
 - `experiments/review-gpu/run.sh`, which starts each spec's engine, checks
   and runs it, and the Ollama Modelfiles for Mistral and DeepSeek.
 - A security policy (`SECURITY.md`), code owners, issue and pull request

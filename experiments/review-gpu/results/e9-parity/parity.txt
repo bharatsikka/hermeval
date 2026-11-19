@@ -1,0 +1,7 @@
+hermeval run mmlu-vllm-bf16-efebcfc156c9 against lm-evaluation-harness samples results/e9-parity/harness-prefix-off/qwen2.5-1.5b-instruct/samples_mmlu_elementary_mathematics_2026-11-19T10-21-48.784608.jsonl (acc):
+
+matched           378 questions (0 harness documents and -1 hermeval items without a match)
+score             harness 49.7%, hermeval 49.7%
+difference        0.0 points (95% interval 0.0 to 0.0; McNemar p 1.000)
+verdicts agree    100.0% (kappa 1.00)
+choices agree     100.0% of 378 multiple-choice questions

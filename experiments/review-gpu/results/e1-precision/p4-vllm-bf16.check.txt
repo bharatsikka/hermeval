@@ -1,0 +1,26 @@
+ok       spec: has every required table, and every key is known
+ok       task: answers are scored by last_number
+ok       dataset: the file matches the declared hash
+ok       dataset format: items have the fields question and answer
+ok       dataset size: the file has 1319 questions; the run uses the first 500
+ok       dataset licence: MIT, recorded with the run
+ok       engine: vllm answers at http://127.0.0.1:8000/v1
+ok       served model: the engine serves qwen2.5-1.5b-instruct
+ok       engine version: the engine reports 0.33.0, as declared
+ok       context length: vLLM reports a context of 4096 tokens, as declared
+ok       engine flags: 2 options in engine.flags agree with what vLLM reports
+ok       weights: the engine loaded the declared weights (the declared hash is the directory hash of hermeval before 0.4.0, over every file in it; the current one is d1f80e51eb403160aeb657120e54ae840d0c37a440093a368968f8d29af1d9e5)
+ok       chat template: hermeval applies the model's chat template (directory /workspace/hermeval/experiments/review-gpu/models/Qwen2.5-1.5B-Instruct, sha256 cd8e9439f057) and sends the finished text
+ok       prompt: 500 prompts rendered, as declared (text_sha256)
+ok       prompt: 500 prompts render to 46328 tokens, as declared (tokens_sha256)
+ok       repeatability: the settings ask for repeatable answers
+ok       precision: the weights are stored as BF16 (BF16 100%; read from the model file)
+ok       precision: engine.flags declares --dtype bfloat16; vLLM does not report it (declared, not verified)
+ok       engine build: the engine runs from the environment installed from vllm/uv.lock (sha256 15a77bf9c8d2)
+ok       hardware: the machine matches [hardware] (gpu RTX 4090, gpu_count 1)
+ok       repeats: each seed is asked 3 times, so the run shows whether the answers repeat
+ok       token detail: token probabilities are recorded with each answer
+ok       environment: pinned by commit e163f071430a
+
+level: hermetic (if its repeats give identical answers)
+Declared, not verified: precision.

@@ -1,0 +1,281 @@
+{
+  "spec": {
+    "run": {
+      "name": "m1-llamacpp-fp16"
+    },
+    "local": {
+      "endpoint": "http://127.0.0.1:8080/v1",
+      "dataset_path": "../../data/gsm8k-test.jsonl",
+      "model_path": "../../models/mistral-7b-instruct-v0.3-fp16.gguf"
+    },
+    "engine": {
+      "name": "llama.cpp",
+      "version": "9190",
+      "flags": "-c 4096 -np 1 -ngl 99"
+    },
+    "model": {
+      "name": "Mistral-7B-Instruct-v0.3",
+      "served_name": "mistral-7b-instruct-v0.3",
+      "format": "gguf",
+      "quantisation": "fp16",
+      "weights_sha256": "bf1b79bf7349cd339a7f2f1f7b1a986c4080fe56859edc5986e9bef043f6583f"
+    },
+    "dataset": {
+      "name": "gsm8k",
+      "split": "test",
+      "items": 500,
+      "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+      "licence": "MIT"
+    },
+    "prompt": {
+      "system": "Solve the problem step by step. End with the final number alone on the last line.",
+      "template": "{question}",
+      "render": "hermeval",
+      "text_sha256": "5a3bdf2a10d1f291fa96c0c936a2fed22c95ab73ddbb3b85ce14f2fe24366a07",
+      "tokens_sha256": "035237b81862b439067c593489466836c097dd22ccfae9f13e4582bb3bf63cc2"
+    },
+    "settings": {
+      "temperature": 0.0,
+      "seed": 0,
+      "top_p": 1.0,
+      "max_tokens": 512,
+      "context_length": 4096,
+      "stream": true,
+      "cache_prompt": false
+    },
+    "scoring": {
+      "method": "last_number"
+    },
+    "determinism": {
+      "repeats": 3
+    },
+    "batching": {
+      "concurrency": 1
+    },
+    "hardware": {
+      "gpu": "RTX 4090",
+      "gpu_count": 1
+    }
+  },
+  "spec_hash": "7b7a4ef173a87102c87b725891bde807edfc3b50b29740df4b29d9d705fb4d58",
+  "unpinned": [],
+  "hermetic": true,
+  "model": {
+    "served": {
+      "source": "llama.cpp /props",
+      "path": "/workspace/hermeval/experiments/review-gpu/models/mistral-7b-instruct-v0.3-fp16.gguf",
+      "sha256": "e7d8a5b244885fa46df63e28dc1fb36dc6a940e8203af9a3f2175f9691677ffc",
+      "weights_sha256": "bf1b79bf7349cd339a7f2f1f7b1a986c4080fe56859edc5986e9bef043f6583f",
+      "weights_sha256_padded": "bf1b79bf7349cd339a7f2f1f7b1a986c4080fe56859edc5986e9bef043f6583f",
+      "weights_sha256_legacy": "bf1b79bf7349cd339a7f2f1f7b1a986c4080fe56859edc5986e9bef043f6583f",
+      "engine_reports": {
+        "n_params": 7248023552,
+        "n_vocab": 32768,
+        "n_embd": 4096,
+        "n_ctx_train": 32768,
+        "size": 14496579584
+      },
+      "file_has": {
+        "n_params": 7248023552,
+        "size": 14496579584,
+        "n_vocab": 32768,
+        "n_embd": 4096,
+        "n_ctx_train": 32768
+      },
+      "mismatch": []
+    },
+    "file_sha256": "e7d8a5b244885fa46df63e28dc1fb36dc6a940e8203af9a3f2175f9691677ffc",
+    "verified": true,
+    "matched": "weights_sha256"
+  },
+  "dataset": {
+    "sha256_observed": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+  },
+  "hosted": null,
+  "engine_reported": {
+    "models": [
+      {
+        "name": "mistral-7b-instruct-v0.3",
+        "model": "mistral-7b-instruct-v0.3",
+        "modified_at": "",
+        "size": "",
+        "digest": "",
+        "type": "model",
+        "description": "",
+        "tags": [
+          ""
+        ],
+        "capabilities": [
+          "completion"
+        ],
+        "parameters": "",
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "",
+          "families": [
+            ""
+          ],
+          "parameter_size": "",
+          "quantization_level": ""
+        }
+      }
+    ],
+    "object": "list",
+    "data": [
+      {
+        "id": "mistral-7b-instruct-v0.3",
+        "aliases": [
+          "mistral-7b-instruct-v0.3"
+        ],
+        "tags": [],
+        "object": "model",
+        "created": 1795009012,
+        "owned_by": "llamacpp",
+        "meta": {
+          "vocab_type": 1,
+          "n_vocab": 32768,
+          "n_ctx": 4096,
+          "n_ctx_train": 32768,
+          "n_embd": 4096,
+          "n_params": 7248023552,
+          "size": 14496579584
+        }
+      }
+    ]
+  },
+  "engine_observed": {
+    "version": "b9190-b64739e",
+    "generation_defaults": {
+      "seed": 4294967295,
+      "temperature": 0.800000011920929,
+      "dynatemp_range": 0.0,
+      "dynatemp_exponent": 1.0,
+      "top_k": 40,
+      "top_p": 0.949999988079071,
+      "min_p": 0.05000000074505806,
+      "top_n_sigma": -1.0,
+      "xtc_probability": 0.0,
+      "xtc_threshold": 0.10000000149011612,
+      "typical_p": 1.0,
+      "repeat_last_n": 64,
+      "repeat_penalty": 1.0,
+      "presence_penalty": 0.0,
+      "frequency_penalty": 0.0,
+      "dry_multiplier": 0.0,
+      "dry_base": 1.75,
+      "dry_allowed_length": 2,
+      "dry_penalty_last_n": -1,
+      "mirostat": 0,
+      "mirostat_tau": 5.0,
+      "mirostat_eta": 0.10000000149011612,
+      "max_tokens": -1,
+      "n_predict": -1,
+      "n_keep": 0,
+      "n_discard": 0,
+      "ignore_eos": false,
+      "stream": true,
+      "n_probs": 0,
+      "min_keep": 0,
+      "chat_format": "Content-only",
+      "reasoning_format": "none",
+      "reasoning_in_content": false,
+      "generation_prompt": "",
+      "speculative.types": "none",
+      "timings_per_token": false,
+      "post_sampling_probs": false,
+      "backend_sampling": false
+    },
+    "chat_template": "{%- if messages[0][\"role\"] == \"system\" %}\n    {%- set system_message = messages[0][\"content\"] %}\n    {%- set loop_messages = messages[1:] %}\n{%- else %}\n    {%- set loop_messages = messages %}\n{%- endif %}\n{%- if not tools is defined %}\n    {%- set tools = none %}\n{%- endif %}\n{%- set user_messages = loop_messages | selectattr(\"role\", \"equalto\", \"user\") | list %}\n\n{#- This block checks for alternating user/assistant messages, skipping tool calling messages #}\n{%- set ns = namespace() %}\n{%- set ns.index = 0 %}\n{%- for message in loop_messages %}\n    {%- if not (message.role == \"tool\" or message.role == \"tool_results\" or (message.tool_calls is defined and message.tool_calls is not none)) %}\n        {%- if (message[\"role\"] == \"user\") != (ns.index % 2 == 0) %}\n            {{- raise_exception(\"After the optional system message, conversation roles must alternate user/assistant/user/assistant/...\") }}\n        {%- endif %}\n        {%- set ns.index = ns.index + 1 %}\n    {%- endif %}\n{%- endfor %}\n\n{{- bos_token }}\n{%- for message in loop_messages %}\n    {%- if message[\"role\"] == \"user\" %}\n        {%- if tools is not none and (message == user_messages[-1]) %}\n            {{- \"[AVAILABLE_TOOLS] [\" }}\n            {%- for tool in tools %}\n                {%- set tool = tool.function %}\n                {{- '{\"type\": \"function\", \"function\": {' }}\n                {%- for key, val in tool.items() if key != \"return\" %}\n                    {%- if val is string %}\n                        {{- '\"' + key + '\": \"' + val + '\"' }}\n                    {%- else %}\n                        {{- '\"' + key + '\": ' + val|tojson }}\n                    {%- endif %}\n                    {%- if not loop.last %}\n                        {{- \", \" }}\n                    {%- endif %}\n                {%- endfor %}\n                {{- \"}}\" }}\n                {%- if not loop.last %}\n                    {{- \", \" }}\n                {%- else %}\n                    {{- \"]\" }}\n                {%- endif %}\n            {%- endfor %}\n            {{- \"[/AVAILABLE_TOOLS]\" }}\n            {%- endif %}\n        {%- if loop.last and system_message is defined %}\n            {{- \"[INST] \" + system_message + \"\\n\\n\" + message[\"content\"] + \"[/INST]\" }}\n        {%- else %}\n            {{- \"[INST] \" + message[\"content\"] + \"[/INST]\" }}\n        {%- endif %}\n    {%- elif message.tool_calls is defined and message.tool_calls is not none %}\n        {{- \"[TOOL_CALLS] [\" }}\n        {%- for tool_call in message.tool_calls %}\n            {%- set out = tool_call.function|tojson %}\n            {{- out[:-1] }}\n            {%- if not tool_call.id is defined or tool_call.id|length != 9 %}\n                {{- raise_exception(\"Tool call IDs should be alphanumeric strings with length 9!\") }}\n            {%- endif %}\n            {{- ', \"id\": \"' + tool_call.id + '\"}' }}\n            {%- if not loop.last %}\n                {{- \", \" }}\n            {%- else %}\n                {{- \"]\" + eos_token }}\n            {%- endif %}\n        {%- endfor %}\n    {%- elif message[\"role\"] == \"assistant\" %}\n        {{- \" \" + message[\"content\"]|trim + eos_token}}\n    {%- elif message[\"role\"] == \"tool_results\" or message[\"role\"] == \"tool\" %}\n        {%- if message.content is defined and message.content.content is defined %}\n            {%- set content = message.content.content %}\n        {%- else %}\n            {%- set content = message.content %}\n        {%- endif %}\n        {{- '[TOOL_RESULTS] {\"content\": ' + content|string + \", \" }}\n        {%- if not message.tool_call_id is defined or message.tool_call_id|length != 9 %}\n            {{- raise_exception(\"Tool call IDs should be alphanumeric strings with length 9!\") }}\n        {%- endif %}\n        {{- '\"call_id\": \"' + message.tool_call_id + '\"}[/TOOL_RESULTS]' }}\n    {%- else %}\n        {{- raise_exception(\"Only user and assistant roles are supported, with the exception of an initial optional system message!\") }}\n    {%- endif %}\n{%- endfor %}",
+    "bos_token": "<s>",
+    "chat_template_sha256": "cafb64e0e9e5fd2503054b3479593fae39cbdfd52338ce8af9bb4664a8eb05bd"
+  },
+  "engine_configuration": {
+    "source": "llama.cpp /props",
+    "context_length": 4096,
+    "prefix_caching": null,
+    "reported": {
+      "n_ctx": 4096,
+      "total_slots": 1
+    }
+  },
+  "engine_lock": null,
+  "host": {
+    "system": "Linux",
+    "release": "6.8.0-138-generic",
+    "machine": "x86_64",
+    "cpu": "AMD Ryzen 9 7950X 16-Core Processor",
+    "python": "3.12.14",
+    "memory_mib": 127910,
+    "model_storage": {
+      "filesystem": "overlay",
+      "device": "overlay"
+    }
+  },
+  "machine": "12f5ccdaac50558b",
+  "engine_process": {
+    "executable": "/nix/store/0g7jkrch83df1af13i1km04avrlpfjwg-llama-cpp-9190/bin/llama-server",
+    "interpreter": null,
+    "nix_store": true,
+    "python_module": "/workspace/hermeval/experiments/review-gpu/models/mistral-7b-instruct-v0.3-fp16.gguf",
+    "variables": {}
+  },
+  "weights_precision": {
+    "source": "gguf",
+    "main": "F16",
+    "shares": {
+      "F16": 0.9999,
+      "F32": 0.0001
+    },
+    "file_type": 1
+  },
+  "gpus": [
+    "NVIDIA GeForce RTX 4090, 595.112.07, 24564 MiB"
+  ],
+  "gpu_count": 1,
+  "cuda": "13.2",
+  "gpu_memory_used_mib": [
+    14640
+  ],
+  "repository": {
+    "commit": "26b20ec32a8bb876e9336baf43e263684bcc4438",
+    "dirty": false,
+    "flake_lock_sha256": "bbbda8ad96d47808a11f1d01edaa2e109db521264cb67f90ef82eebe87b01744"
+  },
+  "environment": {
+    "nix_revision": "26b20ec32a8bb876e9336baf43e263684bcc4438"
+  },
+  "hermeval_version": "0.4.1",
+  "hermeval_revision": "26b20ec32a8bb876e9336baf43e263684bcc4438",
+  "started_at": "2026-11-18T13:36:52+00:00",
+  "prompts": {
+    "items": 500,
+    "tokens_sha256": "035237b81862b439067c593489466836c097dd22ccfae9f13e4582bb3bf63cc2",
+    "text_sha256": "5a3bdf2a10d1f291fa96c0c936a2fed22c95ab73ddbb3b85ce14f2fe24366a07",
+    "token_count": 45344,
+    "render": "hermeval",
+    "template": {
+      "source": "gguf /workspace/hermeval/experiments/review-gpu/models/mistral-7b-instruct-v0.3-fp16.gguf",
+      "sha256": "e16746b40344d6c5b5265988e0328a0bf7277be86f1c335156eae07e29c82826",
+      "date": null
+    }
+  },
+  "task": {
+    "source": "spec",
+    "method": "last_number",
+    "kind": "generate"
+  },
+  "level": "hermetic",
+  "checklist": {
+    "level": "hermetic",
+    "hermetic": true,
+    "declared": [],
+    "open": []
+  },
+  "order": {
+    "mode": "file",
+    "seed": null,
+    "sha256": "0c107320ad64414bb5cfb06c86c5f3ca9fd7cacd1fae82b9101d9623a80d992b",
+    "concurrency": 1
+  }
+}

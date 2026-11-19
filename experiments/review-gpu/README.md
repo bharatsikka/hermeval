@@ -236,6 +236,13 @@ they are, beside their replacements.
      and against the correctly started one as the control. Together with
      the GPU cases (vLLM's prefix cache, its repetition penalty, a doubled
      start token) this is the detection matrix the plan describes.
+   - In the run, the harness's Ollama case failed at once: the harness
+     sent each prompt as a list of token ids, and Ollama's
+     `/v1/completions` accepts only text. It was run again on the same
+     machine with `tokenized_requests=False`, which sends the text and is
+     what [run-e7-e8.sh](run-e7-e8.sh) now does for Ollama. The other
+     cases sent token ids; the harness makes them from the same tokenizer
+     and text, so the prompts are meant to be the same.
 
 ## Cost
 

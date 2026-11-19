@@ -1,0 +1,281 @@
+{
+  "spec": {
+    "run": {
+      "name": "p3-llamacpp-bf16"
+    },
+    "local": {
+      "endpoint": "http://127.0.0.1:8080/v1",
+      "dataset_path": "../../data/gsm8k-test.jsonl",
+      "model_path": "../../models/qwen2.5-1.5b-instruct-bf16.gguf"
+    },
+    "engine": {
+      "name": "llama.cpp",
+      "version": "9190",
+      "flags": "-c 4096 -np 1 -ngl 99"
+    },
+    "model": {
+      "name": "Qwen2.5-1.5B-Instruct",
+      "served_name": "qwen2.5-1.5b-instruct",
+      "format": "gguf",
+      "quantisation": "bf16",
+      "weights_sha256": "a0c5b10629cabad741a97886f4e4a8fb1d34d64f02514216a69d761c08575da6"
+    },
+    "dataset": {
+      "name": "gsm8k",
+      "split": "test",
+      "items": 500,
+      "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+      "licence": "MIT"
+    },
+    "prompt": {
+      "system": "Solve the problem step by step. End with the final number alone on the last line.",
+      "template": "{question}",
+      "render": "hermeval",
+      "text_sha256": "5251c0c1b73d7aa1446dcaafedd945d36d8980ca17f62ce6b18f5f8499ea5c68",
+      "tokens_sha256": "dbce2a8789c97249c60d95388fc4428962c580069018d9743c86232e411aea0b"
+    },
+    "settings": {
+      "temperature": 0.0,
+      "seed": 0,
+      "top_p": 1.0,
+      "max_tokens": 512,
+      "context_length": 4096,
+      "stream": true,
+      "cache_prompt": false
+    },
+    "scoring": {
+      "method": "last_number"
+    },
+    "determinism": {
+      "repeats": 3
+    },
+    "batching": {
+      "concurrency": 1
+    },
+    "hardware": {
+      "gpu": "RTX 4090",
+      "gpu_count": 1
+    }
+  },
+  "spec_hash": "09d630b63b12f5933fb9a02ef299bdac4829a600e85434b80c9eedc532e74569",
+  "unpinned": [],
+  "hermetic": true,
+  "model": {
+    "served": {
+      "source": "llama.cpp /props",
+      "path": "/workspace/hermeval/experiments/review-gpu/models/qwen2.5-1.5b-instruct-bf16.gguf",
+      "sha256": "5836c92337158ddda134b65b2e5afd7501cbad6018bfc3563fe324bfd1944e3e",
+      "weights_sha256": "a0c5b10629cabad741a97886f4e4a8fb1d34d64f02514216a69d761c08575da6",
+      "weights_sha256_padded": "a0c5b10629cabad741a97886f4e4a8fb1d34d64f02514216a69d761c08575da6",
+      "weights_sha256_legacy": "a0c5b10629cabad741a97886f4e4a8fb1d34d64f02514216a69d761c08575da6",
+      "engine_reports": {
+        "n_params": 1543714304,
+        "n_vocab": 151936,
+        "n_embd": 1536,
+        "n_ctx_train": 32768,
+        "size": 3087718400
+      },
+      "file_has": {
+        "n_params": 1543714304,
+        "size": 3087718400,
+        "n_vocab": 151936,
+        "n_embd": 1536,
+        "n_ctx_train": 32768
+      },
+      "mismatch": []
+    },
+    "file_sha256": "5836c92337158ddda134b65b2e5afd7501cbad6018bfc3563fe324bfd1944e3e",
+    "verified": true,
+    "matched": "weights_sha256"
+  },
+  "dataset": {
+    "sha256_observed": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+  },
+  "hosted": null,
+  "engine_reported": {
+    "models": [
+      {
+        "name": "qwen2.5-1.5b-instruct",
+        "model": "qwen2.5-1.5b-instruct",
+        "modified_at": "",
+        "size": "",
+        "digest": "",
+        "type": "model",
+        "description": "",
+        "tags": [
+          ""
+        ],
+        "capabilities": [
+          "completion"
+        ],
+        "parameters": "",
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "",
+          "families": [
+            ""
+          ],
+          "parameter_size": "",
+          "quantization_level": ""
+        }
+      }
+    ],
+    "object": "list",
+    "data": [
+      {
+        "id": "qwen2.5-1.5b-instruct",
+        "aliases": [
+          "qwen2.5-1.5b-instruct"
+        ],
+        "tags": [],
+        "object": "model",
+        "created": 1794995696,
+        "owned_by": "llamacpp",
+        "meta": {
+          "vocab_type": 2,
+          "n_vocab": 151936,
+          "n_ctx": 4096,
+          "n_ctx_train": 32768,
+          "n_embd": 1536,
+          "n_params": 1543714304,
+          "size": 3087718400
+        }
+      }
+    ]
+  },
+  "engine_observed": {
+    "version": "b9190-b64739e",
+    "generation_defaults": {
+      "seed": 4294967295,
+      "temperature": 0.699999988079071,
+      "dynatemp_range": 0.0,
+      "dynatemp_exponent": 1.0,
+      "top_k": 20,
+      "top_p": 0.800000011920929,
+      "min_p": 0.05000000074505806,
+      "top_n_sigma": -1.0,
+      "xtc_probability": 0.0,
+      "xtc_threshold": 0.10000000149011612,
+      "typical_p": 1.0,
+      "repeat_last_n": 64,
+      "repeat_penalty": 1.0,
+      "presence_penalty": 0.0,
+      "frequency_penalty": 0.0,
+      "dry_multiplier": 0.0,
+      "dry_base": 1.75,
+      "dry_allowed_length": 2,
+      "dry_penalty_last_n": -1,
+      "mirostat": 0,
+      "mirostat_tau": 5.0,
+      "mirostat_eta": 0.10000000149011612,
+      "max_tokens": -1,
+      "n_predict": -1,
+      "n_keep": 0,
+      "n_discard": 0,
+      "ignore_eos": false,
+      "stream": true,
+      "n_probs": 0,
+      "min_keep": 0,
+      "chat_format": "Content-only",
+      "reasoning_format": "none",
+      "reasoning_in_content": false,
+      "generation_prompt": "",
+      "speculative.types": "none",
+      "timings_per_token": false,
+      "post_sampling_probs": false,
+      "backend_sampling": false
+    },
+    "chat_template": "{%- if tools %}\n    {{- '<|im_start|>system\\n' }}\n    {%- if messages[0]['role'] == 'system' %}\n        {{- messages[0]['content'] }}\n    {%- else %}\n        {{- 'You are Qwen, created by Alibaba Cloud. You are a helpful assistant.' }}\n    {%- endif %}\n    {{- \"\\n\\n# Tools\\n\\nYou may call one or more functions to assist with the user query.\\n\\nYou are provided with function signatures within <tools></tools> XML tags:\\n<tools>\" }}\n    {%- for tool in tools %}\n        {{- \"\\n\" }}\n        {{- tool | tojson }}\n    {%- endfor %}\n    {{- \"\\n</tools>\\n\\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\\n<tool_call>\\n{\\\"name\\\": <function-name>, \\\"arguments\\\": <args-json-object>}\\n</tool_call><|im_end|>\\n\" }}\n{%- else %}\n    {%- if messages[0]['role'] == 'system' %}\n        {{- '<|im_start|>system\\n' + messages[0]['content'] + '<|im_end|>\\n' }}\n    {%- else %}\n        {{- '<|im_start|>system\\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\\n' }}\n    {%- endif %}\n{%- endif %}\n{%- for message in messages %}\n    {%- if (message.role == \"user\") or (message.role == \"system\" and not loop.first) or (message.role == \"assistant\" and not message.tool_calls) %}\n        {{- '<|im_start|>' + message.role + '\\n' + message.content + '<|im_end|>' + '\\n' }}\n    {%- elif message.role == \"assistant\" %}\n        {{- '<|im_start|>' + message.role }}\n        {%- if message.content %}\n            {{- '\\n' + message.content }}\n        {%- endif %}\n        {%- for tool_call in message.tool_calls %}\n            {%- if tool_call.function is defined %}\n                {%- set tool_call = tool_call.function %}\n            {%- endif %}\n            {{- '\\n<tool_call>\\n{\"name\": \"' }}\n            {{- tool_call.name }}\n            {{- '\", \"arguments\": ' }}\n            {{- tool_call.arguments | tojson }}\n            {{- '}\\n</tool_call>' }}\n        {%- endfor %}\n        {{- '<|im_end|>\\n' }}\n    {%- elif message.role == \"tool\" %}\n        {%- if (loop.index0 == 0) or (messages[loop.index0 - 1].role != \"tool\") %}\n            {{- '<|im_start|>user' }}\n        {%- endif %}\n        {{- '\\n<tool_response>\\n' }}\n        {{- message.content }}\n        {{- '\\n</tool_response>' }}\n        {%- if loop.last or (messages[loop.index0 + 1].role != \"tool\") %}\n            {{- '<|im_end|>\\n' }}\n        {%- endif %}\n    {%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {{- '<|im_start|>assistant\\n' }}\n{%- endif %}",
+    "bos_token": "<|endoftext|>",
+    "chat_template_sha256": "55b2f4a26ac9ee719330a61a0c39d9e538b0e9322212f048326318cff4f8674a"
+  },
+  "engine_configuration": {
+    "source": "llama.cpp /props",
+    "context_length": 4096,
+    "prefix_caching": null,
+    "reported": {
+      "n_ctx": 4096,
+      "total_slots": 1
+    }
+  },
+  "engine_lock": null,
+  "host": {
+    "system": "Linux",
+    "release": "6.8.0-138-generic",
+    "machine": "x86_64",
+    "cpu": "AMD EPYC 7352 24-Core Processor",
+    "python": "3.12.14",
+    "memory_mib": 257590,
+    "model_storage": {
+      "filesystem": "overlay",
+      "device": "overlay"
+    }
+  },
+  "machine": "e1befc72554de1c4",
+  "engine_process": {
+    "executable": "/nix/store/0g7jkrch83df1af13i1km04avrlpfjwg-llama-cpp-9190/bin/llama-server",
+    "interpreter": null,
+    "nix_store": true,
+    "python_module": "/workspace/hermeval/experiments/review-gpu/models/qwen2.5-1.5b-instruct-bf16.gguf",
+    "variables": {}
+  },
+  "weights_precision": {
+    "source": "gguf",
+    "main": "BF16",
+    "shares": {
+      "BF16": 0.9998,
+      "F32": 0.0002
+    },
+    "file_type": 32
+  },
+  "gpus": [
+    "NVIDIA GeForce RTX 4090, 595.112.07, 24564 MiB"
+  ],
+  "gpu_count": 1,
+  "cuda": "13.2",
+  "gpu_memory_used_mib": [
+    3806
+  ],
+  "repository": {
+    "commit": "e163f071430a82200d356bbcde5c7426cd4e1388",
+    "dirty": false,
+    "flake_lock_sha256": "bbbda8ad96d47808a11f1d01edaa2e109db521264cb67f90ef82eebe87b01744"
+  },
+  "environment": {
+    "nix_revision": "e163f071430a82200d356bbcde5c7426cd4e1388"
+  },
+  "hermeval_version": "0.4.1",
+  "hermeval_revision": "e163f071430a82200d356bbcde5c7426cd4e1388",
+  "started_at": "2026-11-18T09:54:57+00:00",
+  "prompts": {
+    "items": 500,
+    "tokens_sha256": "dbce2a8789c97249c60d95388fc4428962c580069018d9743c86232e411aea0b",
+    "text_sha256": "5251c0c1b73d7aa1446dcaafedd945d36d8980ca17f62ce6b18f5f8499ea5c68",
+    "token_count": 46328,
+    "render": "hermeval",
+    "template": {
+      "source": "gguf /workspace/hermeval/experiments/review-gpu/models/qwen2.5-1.5b-instruct-bf16.gguf",
+      "sha256": "cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f",
+      "date": null
+    }
+  },
+  "task": {
+    "source": "spec",
+    "method": "last_number",
+    "kind": "generate"
+  },
+  "level": "hermetic",
+  "checklist": {
+    "level": "hermetic",
+    "hermetic": true,
+    "declared": [],
+    "open": []
+  },
+  "order": {
+    "mode": "file",
+    "seed": null,
+    "sha256": "0c107320ad64414bb5cfb06c86c5f3ca9fd7cacd1fae82b9101d9623a80d992b",
+    "concurrency": 1
+  }
+}
