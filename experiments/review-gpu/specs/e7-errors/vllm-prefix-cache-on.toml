@@ -1,0 +1,58 @@
+# Written by make-specs.py; change that file, not this one.
+# E7: vLLM with its prefix cache on (the default). Only `check` runs on it.
+
+[run]
+name = "vllm-prefix-cache-on"
+
+[local]
+endpoint = "http://127.0.0.1:8000/v1"
+dataset_path = "../../data/mmlu_elementary_mathematics-test.jsonl"
+model_path = "../../models/Qwen2.5-1.5B-Instruct"
+task_path = "../../tasks/mmlu_elementary_mathematics.yaml"
+
+[engine]
+name = "vllm"
+version = "0.33.0"
+flags = "VLLM_USE_FLASHINFER_SAMPLER=0 --max-model-len 4096 --seed 0 --dtype bfloat16"
+
+[model]
+name = "Qwen2.5-1.5B-Instruct"
+served_name = "qwen2.5-1.5b-instruct"
+format = "safetensors"
+quantisation = "bf16"
+revision = "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
+sha256 = "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e"
+
+[dataset]
+name = "cais/mmlu elementary_mathematics"
+split = "test"
+items = 378
+sha256 = "a34661552c55793c695284cd65ea7608329ba2aa4dff01fcc418bf253bab3609"   # cais/mmlu at revision c30699e8
+licence = "MIT"
+
+[task]
+source = "lm-evaluation-harness"
+name = "mmlu_elementary_mathematics"
+version = "1.0"
+harness_version = "0.4.13"
+sha256 = "4eb6808d7d5b0bfac88d8f61c2b0dca8f19cd34fcd7249fadb648cb0851e84ec"
+
+[prompt]
+template = "{question}"
+render = "plain"
+tokens_sha256 = ""
+
+[settings]
+temperature = 0.0
+seed = 0
+context_length = 4096
+
+[determinism]
+repeats = 2
+
+[batching]
+concurrency = 1
+
+[hardware]
+gpu = "RTX 4090"
+gpu_count = 1

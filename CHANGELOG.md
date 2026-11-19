@@ -18,6 +18,10 @@ that produced it.
 - The review's GPU specs pin the prompts' tokens for the engines that
   tokenize, as `hermeval check` reported them on the RTX 4090, and the
   reference engine's version 0.4.1.
+- The review's E7 GPU case and E9 as specs (`specs/e7-errors`,
+  `specs/e9-parity`) with `run-e7-e9.sh`, which runs hermeval and
+  lm-evaluation-harness 0.4.13 against the same vLLM server, and the
+  harness's MMLU elementary mathematics task files with its licence.
 - `experiments/review-gpu/run.sh`, which starts each spec's engine, checks
   and runs it, and the Ollama Modelfiles for Mistral and DeepSeek.
 - A security policy (`SECURITY.md`), code owners, issue and pull request
