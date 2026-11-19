@@ -1,0 +1,57 @@
+# Written by make-specs.py; change that file, not this one.
+# E8: p0 with another prompt format (README.md, change 7).
+
+[run]
+name = "f3-user-step"
+
+[local]
+endpoint = "http://127.0.0.1:8080/v1"
+dataset_path = "../../data/gsm8k-test.jsonl"
+model_path = "../../models/qwen2.5-1.5b-instruct-fp16.gguf"
+
+[engine]
+name = "llama.cpp"
+version = "9190"
+flags = "-c 4096 -np 1 -ngl 99"
+
+[model]
+name = "Qwen2.5-1.5B-Instruct"
+served_name = "qwen2.5-1.5b-instruct"
+format = "gguf"
+quantisation = "fp16"
+sha256 = "fc89e330deb3fd8fa560f1c0f35a1e2b8da96d59e13445559ed190307a6f5649"
+
+[dataset]
+name = "gsm8k"
+split = "test"
+items = 500
+sha256 = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+licence = "MIT"
+
+[prompt]
+template = "Solve the problem step by step. End with the final number alone on the last line.\n\n{question}"
+render = "hermeval"
+text_sha256 = ""   # fill in from `hermeval check`; the same on every engine
+tokens_sha256 = ""   # fill in from `hermeval check` with the engine running
+
+[settings]
+temperature = 0.0
+seed = 0
+top_p = 1.0
+max_tokens = 512
+context_length = 4096
+stream = true
+cache_prompt = false
+
+[scoring]
+method = "last_number"
+
+[determinism]
+repeats = 2
+
+[batching]
+concurrency = 1
+
+[hardware]
+gpu = "RTX 4090"
+gpu_count = 1

@@ -26,6 +26,9 @@ that produced it.
   vLLM had applied the repetition penalty in Qwen2.5's
   `generation_config.json` to every earlier run, which the other engines
   did not. E9's prompt tokens are pinned from the RTX 4090.
+- The review's E8 specs (prompt format against engine) and
+  `run-e7-e8.sh`, which checks honest specs against misconfigured engines
+  and runs lm-evaluation-harness against each (E7's remaining cases).
 - `experiments/review-gpu/run.sh`, which starts each spec's engine, checks
   and runs it, and the Ollama Modelfiles for Mistral and DeepSeek.
 - A security policy (`SECURITY.md`), code owners, issue and pull request

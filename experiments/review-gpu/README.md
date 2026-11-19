@@ -115,6 +115,7 @@ Benjamini-Hochberg corrections are made within each experiment.
 | E6 architecture | 7 at 1.5B and vLLM fp16 and bf16 at 7B, 2 repeats each | A40 | 11 |
 | E7 errors caught, GPU cases | vLLM prefix cache (`specs/e7-errors`, [run-e7-e9.sh](run-e7-e9.sh)); a doubled start token (from `m1`, `d1`) | RTX 4090 | 0.5 |
 | Greedy vLLM (change 6) | 4 on the RTX 4090 (`p1`, `p4` at 1.5B and 7B), 2 on the A40 (7B), 2 repeats each | RTX 4090, A40 | 2 + 1.5, with 1 + 1 setup |
+| E7 remaining cases, E8 (change 7) | 3 E8 specs (llama.cpp, 2 repeats); E7: 4 misconfigured engines, `check` and the harness ([run-e7-e8.sh](run-e7-e8.sh)) | RTX 4090 | 1.5 |
 | E9 parity | 1: MMLU elementary mathematics through hermeval and the harness (`specs/e9-parity`, [run-e7-e9.sh](run-e7-e9.sh)) | RTX 4090 | 1 |
 | Setup | Nix, engines, downloads, conversions, on each machine | both | 3 + 2 |
 
@@ -128,8 +129,8 @@ for Ollama reloaded before each question. Two figures are assumptions, not
 measurements: transformers at about a third of vLLM's single-stream speed,
 and about 1,000 tokens per answer for the reasoning model.
 
-E7's CPU cases and E8 run on a laptop with Qwen2.5-0.5B, as the first CPU
-runs did.
+E7's CPU cases and E8 were to run on a laptop with Qwen2.5-0.5B, as the
+first CPU runs did; they ran on the RTX 4090 instead (change 7).
 
 ## Changes after the runs began
 
@@ -208,10 +209,33 @@ they are, beside their replacements.
      overrides). E4, E5 and E6 compare vLLM with itself, and E9 scores
      prompts without generating, so their conclusions stand; their vLLM
      scores are with the penalty.
+   - `p4-vllm-bf16` (RTX 4090) and `7b-x-vllm-bf16` (A40) run again on
+     the new machines as controls: identical answers would show that the
+     new machine is not part of the comparison.
    - The original runs are kept and reported beside the greedy ones.
      `hermeval check` did not notice the penalty; that is a gap in `check`,
      recorded for the results, as for Ollama's default penalty, which it
      does check.
+7. **E8 and E7's remaining cases on the RTX 4090** (19 November, after the
+   other runs, before these). They were planned for a laptop with
+   Qwen2.5-0.5B and had no specs yet. On the RTX 4090 with
+   Qwen2.5-1.5B they share the model, machine and engines of E1 and E2, so
+   E8's engine half is E1's and E2's runs on `p0`'s prompt format, and
+   only the format half needs new runs.
+   - E8: `specs/e8-format/`, three llama.cpp fp16 runs with `p0`'s
+     instruction moved out of the system message, the "step by step"
+     sentence dropped, or both. Every format keeps "End with the final
+     number alone on the last line.", so the answers are scored alike.
+     The prompts' hashes are taken from `check` on the machine.
+   - E7: [run-e7-e8.sh](run-e7-e8.sh) checks the honest spec (`p0`, or
+     `p5` for Ollama) against an engine started wrongly: the wrong weights
+     file (q8_0 where the spec says fp16), a context of 2048 where it says
+     4096, Ollama's default repetition penalty, and a dataset file that
+     differs from the declared one. lm-evaluation-harness 0.4.13 runs its
+     own GSM8K task (first 250 questions) against each misconfigured engine,
+     and against the correctly started one as the control. Together with
+     the GPU cases (vLLM's prefix cache, its repetition penalty, a doubled
+     start token) this is the detection matrix the plan describes.
 
 ## Cost
 
