@@ -119,6 +119,9 @@ def spec(
     served_suffix: str = "",
     tokens_variant: str = "",
     note: str = "",
+    system: str = SYSTEM,
+    template: str = "{question}",
+    prompt_variant: str = "",
 ) -> str:
     # Every run asks each question at least twice, so that every run can
     # show its answers repeat and reach the hermetic level.
@@ -168,14 +171,16 @@ def spec(
     if order:
         determinism += ['order = "shuffled"', f"order_seed = {order}"]
     comment = "".join(f"# {line}\n" for line in note.splitlines()) if note else ""
-    text = PINS["text"].get(f"{model}:{items}")
+    text = PINS["text"].get(f"{model}:{items}{prompt_variant}")
     text_pin = (
         f'text_sha256 = "{text}"'
         if text
         else 'text_sha256 = ""   # fill in from `hermeval check`; the same on every engine'
     )
     if engine in TOKENIZING:
-        tokens = PINS["tokens"].get(f"{model}:{items}:{engine}{tokens_variant}")
+        tokens = PINS["tokens"].get(
+            f"{model}:{items}:{engine}{tokens_variant}{prompt_variant}"
+        )
         text_pin += (
             f'\ntokens_sha256 = "{tokens}"'
             if tokens
@@ -210,8 +215,7 @@ sha256 = "{GSM8K}"
 licence = "MIT"
 
 [prompt]
-system = "{SYSTEM}"
-template = "{{question}}"
+{f'system = "{system}"{chr(10)}' if system else ""}template = "{template}"
 render = "hermeval"
 {text_pin}
 
@@ -496,7 +500,10 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
     # the engine and the number format alone.
     greedy = "--generation-config vllm"
     for size, prefix in (("1.5b", ""), ("7b", "7b-")):
-        for short, dtype, base in (("fp16", "float16", "p1"), ("bf16", "bfloat16", "p4")):
+        for short, dtype, base in (
+            ("fp16", "float16", "p1"),
+            ("bf16", "bfloat16", "p4"),
+        ):
             add("e1-precision", f"{prefix}{base}-vllm-{short}-greedy", spec(
                 f"{prefix}{base}-vllm-{short}-greedy", "vllm", size, short, repeats=2,
                 flags=f"{VLLM} --dtype {dtype} --no-enable-prefix-caching {greedy}",
@@ -507,6 +514,26 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
             f"7b-x-vllm-{short}-greedy", "vllm", "7b", short, repeats=2, hardware="a40",
             flags=f"{VLLM} --dtype {dtype} --no-enable-prefix-caching {greedy}",
             note=f"7b-x-vllm-{short} without the model's repetition penalty (README.md, change 6).",
+        ))  # fmt: skip
+
+    # E8, prompt format against engine (§5.10; added 19 November, README
+    # change 7): llama.cpp in fp16 at 1.5B with the instruction moved out of
+    # the system message, the "step by step" sentence dropped, or both. The
+    # fourth format is p0's, and E1's and E2's runs on that format are the
+    # engine half. Every format keeps "End with the final number alone on
+    # the last line." so the answers are scored the same way.
+    last = "End with the final number alone on the last line."
+    step = "Solve the problem step by step."
+    formats = [
+        ("f2-system-no-step", last, "{question}", ":f2"),
+        ("f3-user-step", "", f"{step} {last}\\n\\n{{question}}", ":f3"),
+        ("f4-user-no-step", "", f"{last}\\n\\n{{question}}", ":f4"),
+    ]
+    for name, system, template, variant in formats:
+        add("e8-format", name, spec(
+            name, "llama.cpp", "1.5b", "fp16", flags=LLAMA,
+            system=system, template=template, prompt_variant=variant,
+            note="E8: p0 with another prompt format (README.md, change 7).",
         ))  # fmt: skip
 
     # E9, parity with lm-evaluation-harness (§5.7): hermeval and the harness
