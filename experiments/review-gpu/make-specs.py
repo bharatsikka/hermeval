@@ -487,6 +487,28 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
             concurrency=concurrency, hardware="a40",
         ))  # fmt: skip
 
+    # Greedy vLLM (added 19 November, after the runs; README.md, change 6).
+    # vLLM applies the sampling defaults in the model's generation_config.json
+    # unless told not to; Qwen2.5's set a repetition penalty (1.1 at 1.5B,
+    # 1.05 at 7B), which the request does not override. Every other engine
+    # here decodes plainly greedy. These repeat E1's and E2's vLLM runs with
+    # vLLM's own defaults (`--generation-config vllm`), so the comparison is
+    # the engine and the number format alone.
+    greedy = "--generation-config vllm"
+    for size, prefix in (("1.5b", ""), ("7b", "7b-")):
+        for short, dtype, base in (("fp16", "float16", "p1"), ("bf16", "bfloat16", "p4")):
+            add("e1-precision", f"{prefix}{base}-vllm-{short}-greedy", spec(
+                f"{prefix}{base}-vllm-{short}-greedy", "vllm", size, short, repeats=2,
+                flags=f"{VLLM} --dtype {dtype} --no-enable-prefix-caching {greedy}",
+                note=f"{prefix}{base} without the model's repetition penalty (README.md, change 6).",
+            ))  # fmt: skip
+    for short, dtype in (("fp16", "float16"), ("bf16", "bfloat16")):
+        add("e6-architecture", f"7b-x-vllm-{short}-greedy", spec(
+            f"7b-x-vllm-{short}-greedy", "vllm", "7b", short, repeats=2, hardware="a40",
+            flags=f"{VLLM} --dtype {dtype} --no-enable-prefix-caching {greedy}",
+            note=f"7b-x-vllm-{short} without the model's repetition penalty (README.md, change 6).",
+        ))  # fmt: skip
+
     # E9, parity with lm-evaluation-harness (§5.7): hermeval and the harness
     # ask the same vLLM server, one request at a time, prefix cache off.
     off = f"{VLLM} --dtype bfloat16 --no-enable-prefix-caching"

@@ -22,6 +22,10 @@ that produced it.
   `specs/e9-parity`) with `run-e7-e9.sh`, which runs hermeval and
   lm-evaluation-harness 0.4.13 against the same vLLM server, and the
   harness's MMLU elementary mathematics task files with its licence.
+- Six greedy vLLM specs for the review (`--generation-config vllm`):
+  vLLM had applied the repetition penalty in Qwen2.5's
+  `generation_config.json` to every earlier run, which the other engines
+  did not. E9's prompt tokens are pinned from the RTX 4090.
 - `experiments/review-gpu/run.sh`, which starts each spec's engine, checks
   and runs it, and the Ollama Modelfiles for Mistral and DeepSeek.
 - A security policy (`SECURITY.md`), code owners, issue and pull request
