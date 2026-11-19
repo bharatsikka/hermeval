@@ -40,7 +40,7 @@ sha256 = "4eb6808d7d5b0bfac88d8f61c2b0dca8f19cd34fcd7249fadb648cb0851e84ec"
 [prompt]
 template = "{question}"
 render = "plain"
-tokens_sha256 = ""
+tokens_sha256 = "ca0dd03f12f080d5e7818c347e00e20f92b3c5134328290824bd4c1ecaa38b24"
 
 [settings]
 temperature = 0.0

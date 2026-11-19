@@ -114,6 +114,7 @@ Benjamini-Hochberg corrections are made within each experiment.
 | E5 order | 6, 2 repeats each | RTX 4090 | 4 |
 | E6 architecture | 7 at 1.5B and vLLM fp16 and bf16 at 7B, 2 repeats each | A40 | 11 |
 | E7 errors caught, GPU cases | vLLM prefix cache (`specs/e7-errors`, [run-e7-e9.sh](run-e7-e9.sh)); a doubled start token (from `m1`, `d1`) | RTX 4090 | 0.5 |
+| Greedy vLLM (change 6) | 4 on the RTX 4090 (`p1`, `p4` at 1.5B and 7B), 2 on the A40 (7B), 2 repeats each | RTX 4090, A40 | 2 + 1.5, with 1 + 1 setup |
 | E9 parity | 1: MMLU elementary mathematics through hermeval and the harness (`specs/e9-parity`, [run-e7-e9.sh](run-e7-e9.sh)) | RTX 4090 | 1 |
 | Setup | Nix, engines, downloads, conversions, on each machine | both | 3 + 2 |
 
@@ -184,6 +185,33 @@ they are, beside their replacements.
      3). The harness is not run on it, since the doubling comes from
      hermeval rendering the chat template itself, which the harness does
      not do against an OpenAI-compatible server.
+6. **Greedy vLLM** (19 November, after every run had finished). vLLM
+   replaces its own sampling defaults with those in the model's
+   `generation_config.json`, unless started with `--generation-config
+   vllm`. Its log says so on every start ("Default vLLM sampling parameters
+   have been overridden by the model's `generation_config.json`").
+   Qwen2.5's files set a repetition penalty: 1.1 at 1.5B, 1.05 at 7B.
+   hermeval's requests send temperature 0 and top_p 1, which override the
+   rest, but not the penalty. So every vLLM run of Qwen2.5, here and in the
+   first GPU runs, decoded with a repetition penalty. llama.cpp, Ollama
+   (`repeat_penalty 1.0`), the reference engine and SGLang (whose log says
+   it applies the model's defaults to chat requests only; hermeval sends
+   finished text to `/v1/completions`) did not. E1's and E2's comparisons
+   with vLLM therefore mix the engine with the penalty. Found while reading
+   the results, when vLLM scored below every other engine at 1.5B.
+   - Six specs repeat those runs with `--generation-config vllm`, 2
+     repeats each: `p1-vllm-fp16-greedy`, `p4-vllm-bf16-greedy` and their
+     7B partners on the RTX 4090, and `7b-x-vllm-fp16-greedy`,
+     `7b-x-vllm-bf16-greedy` on the A40 beside the 7B reference.
+   - Not affected: Mistral (`m3`; its file sets no penalty) and DeepSeek
+     (`d4`; its file sets only temperature and top_p, which the request
+     overrides). E4, E5 and E6 compare vLLM with itself, and E9 scores
+     prompts without generating, so their conclusions stand; their vLLM
+     scores are with the penalty.
+   - The original runs are kept and reported beside the greedy ones.
+     `hermeval check` did not notice the penalty; that is a gap in `check`,
+     recorded for the results, as for Ollama's default penalty, which it
+     does check.
 
 ## Cost
 
