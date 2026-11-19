@@ -232,6 +232,88 @@ concurrency = {concurrency}
 '''
 
 
+# E9: MMLU's elementary mathematics questions (MIT), saved with `datasets`
+# 5.2.0 from cais/mmlu at this revision as lm-evaluation-harness loads them,
+# and the harness's own task files (lm-evaluation-harness 0.4.13, MIT), in
+# tasks/.
+MMLU = {
+    "items": 378,
+    "sha256": "a34661552c55793c695284cd65ea7608329ba2aa4dff01fcc418bf253bab3609",
+    "revision": "c30699e8356da336a370243923dbaf21066bb9fe",
+}
+HARNESS_VERSION = "0.4.13"
+
+
+def harness_spec(name: str, flags: str, note: str = "") -> str:
+    """MMLU elementary mathematics from the harness's task file, multiple
+    choice by probability, on vLLM with Qwen2.5-1.5B-Instruct in bf16. The
+    tokens and the task files' hash are left empty: `hermeval check` offers
+    them on the machine with vLLM running, and run-e7-e9.sh writes them in
+    before the run (and they are then recorded in pins.json)."""
+    info = QWEN["1.5b"]
+    version, endpoint = ENGINES["vllm"]
+    tokens = PINS["tokens"].get(f"1.5b:mmlu:{MMLU['items']}:vllm", "")
+    task = PINS.get("tasks", {}).get("mmlu_elementary_mathematics", "")
+    comment = "".join(f"# {line}\n" for line in note.splitlines()) if note else ""
+    return f'''# Written by make-specs.py; change that file, not this one.
+{comment}
+[run]
+name = "{name}"
+
+[local]
+endpoint = "{endpoint}"
+dataset_path = "../../data/mmlu_elementary_mathematics-test.jsonl"
+model_path = "../../models/{info["name"]}"
+task_path = "../../tasks/mmlu_elementary_mathematics.yaml"
+
+[engine]
+name = "vllm"
+version = "{version}"
+flags = "{flags}"
+
+[model]
+name = "{info["name"]}"
+served_name = "{info["name"].lower()}"
+format = "safetensors"
+quantisation = "bf16"
+revision = "{info["revision"]}"
+sha256 = "{info["directory_sha256"]}"
+
+[dataset]
+name = "cais/mmlu elementary_mathematics"
+split = "test"
+items = {MMLU["items"]}
+sha256 = "{MMLU["sha256"]}"   # cais/mmlu at revision {MMLU["revision"][:8]}
+licence = "MIT"
+
+[task]
+source = "lm-evaluation-harness"
+name = "mmlu_elementary_mathematics"
+version = "1.0"
+harness_version = "{HARNESS_VERSION}"
+sha256 = "{task}"
+
+[prompt]
+template = "{{question}}"
+render = "plain"
+tokens_sha256 = "{tokens}"
+
+[settings]
+temperature = 0.0
+seed = 0
+context_length = 4096
+
+[determinism]
+repeats = 2
+
+[batching]
+concurrency = 1
+
+[hardware]
+{HARDWARE["rtx4090"]}
+'''
+
+
 def experiments() -> dict[str, list[tuple[str, str]]]:
     found: dict[str, list[tuple[str, str]]] = {}
 
@@ -404,6 +486,22 @@ def experiments() -> dict[str, list[tuple[str, str]]]:
             name, engine, "1.5b", precision, flags=flags, repeats=repeats,
             concurrency=concurrency, hardware="a40",
         ))  # fmt: skip
+
+    # E9, parity with lm-evaluation-harness (§5.7): hermeval and the harness
+    # ask the same vLLM server, one request at a time, prefix cache off.
+    off = f"{VLLM} --dtype bfloat16 --no-enable-prefix-caching"
+    add("e9-parity", "mmlu-vllm-bf16", harness_spec(
+        "mmlu-vllm-bf16", off,
+        note="hermeval's half of E9; run-e7-e9.sh runs the harness against the same server.",
+    ))  # fmt: skip
+    # E7, a GPU case: vLLM's prefix cache left on (its default). The spec
+    # says so honestly; `check` is expected to warn. The other E7 GPU case,
+    # the spec above checked against a server started with the cache on, is
+    # a misdeclared flag, and `check` is expected to block it.
+    add("e7-errors", "vllm-prefix-cache-on", harness_spec(
+        "vllm-prefix-cache-on", f"{VLLM} --dtype bfloat16",
+        note="E7: vLLM with its prefix cache on (the default). Only `check` runs on it.",
+    ))  # fmt: skip
     return found
 
 

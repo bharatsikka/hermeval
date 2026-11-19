@@ -33,5 +33,8 @@
     "r1-7b:300:vllm": "dce906dc3620d653b3b6b9e41d59310f957011a620a2d4e87181ee414ea8cf14",
     "mistral-7b:500:llama.cpp:one-start-token": "c4918642260e0e34f9272c1891a6747cb2ee32d89d2542d4eaa16da93d28d88d",
     "r1-7b:300:llama.cpp:one-start-token": "dce906dc3620d653b3b6b9e41d59310f957011a620a2d4e87181ee414ea8cf14"
+  },
+  "tasks": {
+    "mmlu_elementary_mathematics": "4eb6808d7d5b0bfac88d8f61c2b0dca8f19cd34fcd7249fadb648cb0851e84ec"
   }
 }

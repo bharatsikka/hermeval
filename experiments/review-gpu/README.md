@@ -113,8 +113,8 @@ Benjamini-Hochberg corrections are made within each experiment.
 | E4 batch invariance | 6: two modes × 3 concurrencies, 2 repeats | RTX 4090 | 4 |
 | E5 order | 6, 2 repeats each | RTX 4090 | 4 |
 | E6 architecture | 7 at 1.5B and vLLM fp16 and bf16 at 7B, 2 repeats each | A40 | 11 |
-| E7 errors caught, GPU cases | vLLM prefix cache, a doubled start token | RTX 4090 | 0.5 |
-| E9 parity | MMLU elementary mathematics through hermeval and the harness | RTX 4090 | 1 |
+| E7 errors caught, GPU cases | vLLM prefix cache (`specs/e7-errors`, [run-e7-e9.sh](run-e7-e9.sh)); a doubled start token (from `m1`, `d1`) | RTX 4090 | 0.5 |
+| E9 parity | 1: MMLU elementary mathematics through hermeval and the harness (`specs/e9-parity`, [run-e7-e9.sh](run-e7-e9.sh)) | RTX 4090 | 1 |
 | Setup | Nix, engines, downloads, conversions, on each machine | both | 3 + 2 |
 
 Every spec asks each question at least twice (`make-specs.py` refuses
@@ -162,6 +162,28 @@ they are, beside their replacements.
    7B fp32 reference runs on the A40, since it does not fit the RTX 4090,
    so comparing it with the RTX 4090's 7B engines would also compare GPUs.
    These two runs give E2 a same-GPU comparison at 7B, and E6 a 7B pair.
+5. **E7's GPU case and E9 written down as specs** (19 November, before
+   either ran). The plan named them; their specs and script were written
+   once the other runs were nearly done:
+   - `specs/e9-parity/mmlu-vllm-bf16.toml`: MMLU elementary mathematics
+     from the harness's own task files (lm-evaluation-harness 0.4.13, in
+     `tasks/`), multiple choice by probability, Qwen2.5-1.5B-Instruct on
+     vLLM in bf16, prefix cache off, one request at a time, 2 repeats. The
+     dataset is `cais/mmlu` at revision `c30699e8`, saved with `datasets`
+     as the harness loads it (378 questions).
+   - `specs/e7-errors/vllm-prefix-cache-on.toml`: the same with vLLM's
+     prefix cache on, its default, stated honestly in the spec.
+   - [run-e7-e9.sh](run-e7-e9.sh) runs hermeval and the harness against
+     the same server, then `hermeval parity`; then, with the server
+     restarted with the prefix cache on, `check` on the E9 spec (which
+     says the cache is off: a misdeclared flag), `check` on the E7 spec,
+     and the harness again. The prompt's tokens hash is taken from
+     `check` on the machine, as for the other specs.
+   - E7's other GPU case, the doubled start token, needs no new run: `check`
+     on `m1` and `d1` already shows whether it was caught (it was not; see
+     3). The harness is not run on it, since the doubling comes from
+     hermeval rendering the chat template itself, which the harness does
+     not do against an OpenAI-compatible server.
 
 ## Cost
 
@@ -206,6 +228,11 @@ Notes on the choice of machines:
 
 ## Before the runs
 
+- **E9's dataset**: `data/mmlu_elementary_mathematics-test.jsonl`, saved
+  with `datasets` from `cais/mmlu` at revision `c30699e8`
+  (`load_dataset("cais/mmlu", "elementary_mathematics", split="test",
+  revision="c30699e8356da336a370243923dbaf21066bb9fe").to_json(...)`) and
+  pinned by its hash in the spec.
 - **The dataset**: the specs read `data/gsm8k-test.jsonl` in this folder,
   the same file as the first runs (made by
   [../feasibility/fetch-dataset.sh](../feasibility/fetch-dataset.sh),
