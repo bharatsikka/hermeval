@@ -1,0 +1,203 @@
+{
+  "spec": {
+    "run": {
+      "name": "m4-reference-bf16"
+    },
+    "local": {
+      "endpoint": "http://127.0.0.1:8100/v1",
+      "dataset_path": "../../data/gsm8k-test.jsonl",
+      "model_path": "../../models/Mistral-7B-Instruct-v0.3"
+    },
+    "engine": {
+      "name": "transformers",
+      "version": "hermeval-reference-0.4.1",
+      "flags": "hermeval reference-server --dtype bfloat16"
+    },
+    "model": {
+      "name": "Mistral-7B-Instruct-v0.3",
+      "served_name": "mistral-7b-instruct-v0.3",
+      "format": "safetensors",
+      "quantisation": "bf16",
+      "revision": "c170c708c41dac9275d15a8fff4eca08d52bab71",
+      "sha256": "6f92fac2e921bbec0dc36be9cffa463db5c827e1c46c976638a123aac657ad90"
+    },
+    "dataset": {
+      "name": "gsm8k",
+      "split": "test",
+      "items": 500,
+      "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+      "licence": "MIT"
+    },
+    "prompt": {
+      "system": "Solve the problem step by step. End with the final number alone on the last line.",
+      "template": "{question}",
+      "render": "hermeval",
+      "text_sha256": "5a3bdf2a10d1f291fa96c0c936a2fed22c95ab73ddbb3b85ce14f2fe24366a07",
+      "tokens_sha256": "3e705f4a493bdaf59fbe4afc3b59f152ff8bb67cd1e63948941f1ef807d1efa7"
+    },
+    "settings": {
+      "temperature": 0.0,
+      "seed": 0,
+      "top_p": 1.0,
+      "max_tokens": 512,
+      "context_length": 4096,
+      "stream": true,
+      "logprobs": true,
+      "top_logprobs": 5
+    },
+    "scoring": {
+      "method": "last_number"
+    },
+    "determinism": {
+      "repeats": 2
+    },
+    "batching": {
+      "concurrency": 1
+    },
+    "hardware": {
+      "gpu": "RTX 4090",
+      "gpu_count": 1
+    }
+  },
+  "spec_hash": "67f2be2eb2c317adba5a83df5f0b87bb54e96bfa99cb6d460942833c12bf06c7",
+  "unpinned": [],
+  "hermetic": true,
+  "model": {
+    "served": {
+      "source": "transformers /v1/models",
+      "path": "/workspace/hermeval/experiments/review-gpu/models/Mistral-7B-Instruct-v0.3",
+      "sha256": "6f92fac2e921bbec0dc36be9cffa463db5c827e1c46c976638a123aac657ad90",
+      "weights_sha256": null,
+      "sha256_all_files": "6f92fac2e921bbec0dc36be9cffa463db5c827e1c46c976638a123aac657ad90"
+    },
+    "file_sha256": "6f92fac2e921bbec0dc36be9cffa463db5c827e1c46c976638a123aac657ad90",
+    "verified": true,
+    "matched": "sha256"
+  },
+  "dataset": {
+    "sha256_observed": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+  },
+  "hosted": null,
+  "engine_reported": {
+    "object": "list",
+    "data": [
+      {
+        "id": "mistral-7b-instruct-v0.3",
+        "object": "model",
+        "root": "/workspace/hermeval/experiments/review-gpu/models/Mistral-7B-Instruct-v0.3",
+        "max_model_len": 32768
+      }
+    ]
+  },
+  "engine_observed": {
+    "version": "hermeval-reference-0.4.1",
+    "generation_defaults": null,
+    "chat_template": null,
+    "bos_token": null,
+    "chat_template_sha256": null
+  },
+  "engine_configuration": {
+    "source": "hermeval reference-server /reference/info",
+    "context_length": 32768,
+    "prefix_caching": false,
+    "reported": {
+      "model_path": "/workspace/hermeval/experiments/review-gpu/models/Mistral-7B-Instruct-v0.3",
+      "dtype": "bfloat16",
+      "device": "cuda",
+      "device_name": "NVIDIA GeForce RTX 4090",
+      "context_length": 32768,
+      "torch": "2.14.0+cu130",
+      "transformers": "5.20.2",
+      "engine": "hermeval reference-server",
+      "hermeval": "0.4.1",
+      "batch_size": 1,
+      "decoding": "greedy",
+      "prefix_caching": false
+    }
+  },
+  "engine_lock": {
+    "path": "/workspace/hermeval/engines/transformers/uv.lock",
+    "sha256": "3be5073217751961a5bf2f2637d6adfaa1f1c1389c7c58612b0d5b5d067da5e1"
+  },
+  "host": {
+    "system": "Linux",
+    "release": "6.8.0-138-generic",
+    "machine": "x86_64",
+    "cpu": "AMD Ryzen 9 7950X 16-Core Processor",
+    "python": "3.12.14",
+    "memory_mib": 127910,
+    "model_storage": {
+      "filesystem": "overlay",
+      "device": "overlay"
+    }
+  },
+  "machine": "12f5ccdaac50558b",
+  "engine_process": {
+    "executable": "/nix/store/7xyci35ybc45yr9dz8iajk24pxcqx37x-python3-3.12.14/bin/python3.12",
+    "interpreter": "/workspace/hermeval/engines/transformers/.venv/bin/python",
+    "nix_store": true,
+    "python_module": null,
+    "variables": {}
+  },
+  "weights_precision": {
+    "source": "safetensors",
+    "main": "BF16",
+    "shares": {
+      "BF16": 1.0
+    }
+  },
+  "gpus": [
+    "NVIDIA GeForce RTX 4090, 595.112.07, 24564 MiB"
+  ],
+  "gpu_count": 1,
+  "cuda": "13.2",
+  "gpu_memory_used_mib": [
+    14412
+  ],
+  "repository": {
+    "commit": "26b20ec32a8bb876e9336baf43e263684bcc4438",
+    "dirty": false,
+    "flake_lock_sha256": "bbbda8ad96d47808a11f1d01edaa2e109db521264cb67f90ef82eebe87b01744"
+  },
+  "environment": {
+    "nix_revision": "26b20ec32a8bb876e9336baf43e263684bcc4438"
+  },
+  "hermeval_version": "0.4.1",
+  "hermeval_revision": "26b20ec32a8bb876e9336baf43e263684bcc4438",
+  "started_at": "2026-11-18T18:10:17+00:00",
+  "prompts": {
+    "items": 500,
+    "tokens_sha256": "3e705f4a493bdaf59fbe4afc3b59f152ff8bb67cd1e63948941f1ef807d1efa7",
+    "text_sha256": "5a3bdf2a10d1f291fa96c0c936a2fed22c95ab73ddbb3b85ce14f2fe24366a07",
+    "token_count": 44844,
+    "render": "hermeval",
+    "template": {
+      "source": "directory /workspace/hermeval/experiments/review-gpu/models/Mistral-7B-Instruct-v0.3",
+      "sha256": "e16746b40344d6c5b5265988e0328a0bf7277be86f1c335156eae07e29c82826",
+      "date": null
+    }
+  },
+  "task": {
+    "source": "spec",
+    "method": "last_number",
+    "kind": "generate"
+  },
+  "level": "hermetic",
+  "checklist": {
+    "level": "hermetic",
+    "hermetic": true,
+    "declared": [],
+    "open": [
+      {
+        "name": "context length",
+        "message": "settings.context_length is 4096, but the reference server reports a context of 32768 tokens"
+      }
+    ]
+  },
+  "order": {
+    "mode": "file",
+    "seed": null,
+    "sha256": "0c107320ad64414bb5cfb06c86c5f3ca9fd7cacd1fae82b9101d9623a80d992b",
+    "concurrency": 1
+  }
+}

@@ -1,0 +1,28 @@
+ok       spec: has every required table, and every key is known
+ok       task: lm-evaluation-harness task mmlu_elementary_mathematics (version 1.0, multiple_choice, zero-shot); the task file matches the declared hash
+ok       dataset: the file matches the declared hash
+ok       dataset format: the task file's templates render the first item
+ok       dataset size: the file has 378 questions; the run uses the first 378
+ok       dataset licence: MIT, recorded with the run
+ok       engine: vllm answers at http://127.0.0.1:8000/v1
+ok       served model: the engine serves qwen2.5-1.5b-instruct
+ok       engine version: the engine reports 0.33.0, as declared
+ok       context length: vLLM reports a context of 4096 tokens, as declared
+warning  engine flags: engine.flags has --no-enable-prefix-caching, but vLLM reports enable_prefix_caching = True
+         -> Correct engine.flags to how the engine was started, or restart the engine with the declared flags.
+ok       weights: the engine loaded the declared weights (the declared hash is the directory hash of hermeval before 0.4.0, over every file in it; the current one is d1f80e51eb403160aeb657120e54ae840d0c37a440093a368968f8d29af1d9e5)
+ok       prompt log-probabilities: vllm reports them: the first item's 4 choices scored over 4 tokens
+ok       prompt: 378 prompts render to 31852 tokens, as declared (tokens_sha256)
+warning  repeatability: vLLM reuses work between requests: it reports its prefix cache is on
+         -> Start vLLM with --no-enable-prefix-caching and record it in engine.flags.
+ok       precision: the weights are stored as BF16 (BF16 100%; read from the model file)
+ok       precision: engine.flags declares --dtype bfloat16; vLLM does not report it (declared, not verified)
+ok       engine build: the engine runs from the environment installed from vllm/uv.lock (sha256 15a77bf9c8d2)
+ok       hardware: the machine matches [hardware] (gpu RTX 4090, gpu_count 1)
+ok       repeats: each seed is asked 2 times, so the run shows whether the answers repeat
+ok       token detail: each choice's tokens and their log-probabilities are recorded
+ok       environment: pinned by commit b10bc983521b
+
+level: verified (for hermetic: repeatability, engine flags)
+Declared, not verified: precision.
+The answers may not repeat: see repeatability.

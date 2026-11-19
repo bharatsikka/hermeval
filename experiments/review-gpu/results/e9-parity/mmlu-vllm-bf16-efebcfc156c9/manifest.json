@@ -1,0 +1,263 @@
+{
+  "spec": {
+    "run": {
+      "name": "mmlu-vllm-bf16"
+    },
+    "local": {
+      "endpoint": "http://127.0.0.1:8000/v1",
+      "dataset_path": "../../data/mmlu_elementary_mathematics-test.jsonl",
+      "model_path": "../../models/Qwen2.5-1.5B-Instruct",
+      "task_path": "../../tasks/mmlu_elementary_mathematics.yaml"
+    },
+    "engine": {
+      "name": "vllm",
+      "version": "0.33.0",
+      "flags": "VLLM_USE_FLASHINFER_SAMPLER=0 --max-model-len 4096 --seed 0 --dtype bfloat16 --no-enable-prefix-caching"
+    },
+    "model": {
+      "name": "Qwen2.5-1.5B-Instruct",
+      "served_name": "qwen2.5-1.5b-instruct",
+      "format": "safetensors",
+      "quantisation": "bf16",
+      "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+      "sha256": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e"
+    },
+    "dataset": {
+      "name": "cais/mmlu elementary_mathematics",
+      "split": "test",
+      "items": 378,
+      "sha256": "a34661552c55793c695284cd65ea7608329ba2aa4dff01fcc418bf253bab3609",
+      "licence": "MIT"
+    },
+    "task": {
+      "source": "lm-evaluation-harness",
+      "name": "mmlu_elementary_mathematics",
+      "version": "1.0",
+      "harness_version": "0.4.13",
+      "sha256": "4eb6808d7d5b0bfac88d8f61c2b0dca8f19cd34fcd7249fadb648cb0851e84ec"
+    },
+    "prompt": {
+      "template": "{question}",
+      "render": "plain",
+      "tokens_sha256": "ca0dd03f12f080d5e7818c347e00e20f92b3c5134328290824bd4c1ecaa38b24"
+    },
+    "settings": {
+      "temperature": 0.0,
+      "seed": 0,
+      "context_length": 4096
+    },
+    "determinism": {
+      "repeats": 2
+    },
+    "batching": {
+      "concurrency": 1
+    },
+    "hardware": {
+      "gpu": "RTX 4090",
+      "gpu_count": 1
+    }
+  },
+  "spec_hash": "efebcfc156c921b27da17c57cb95af1dbbbb29c251e87314693596af248b0d14",
+  "unpinned": [],
+  "hermetic": true,
+  "model": {
+    "served": {
+      "source": "vllm /v1/models",
+      "path": "/workspace/hermeval/experiments/review-gpu/models/Qwen2.5-1.5B-Instruct",
+      "sha256": "d1f80e51eb403160aeb657120e54ae840d0c37a440093a368968f8d29af1d9e5",
+      "weights_sha256": null,
+      "sha256_all_files": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e"
+    },
+    "file_sha256": "186e86e7926e8bb99ec809c2758b64aef2e55cc3e5038f43ebcfb0b04536df9e",
+    "verified": true,
+    "matched": "sha256_all_files"
+  },
+  "dataset": {
+    "sha256_observed": "a34661552c55793c695284cd65ea7608329ba2aa4dff01fcc418bf253bab3609"
+  },
+  "hosted": null,
+  "engine_reported": {
+    "object": "list",
+    "data": [
+      {
+        "id": "qwen2.5-1.5b-instruct",
+        "object": "model",
+        "created": 1795082985,
+        "owned_by": "vllm",
+        "root": "/workspace/hermeval/experiments/review-gpu/models/Qwen2.5-1.5B-Instruct",
+        "parent": null,
+        "max_model_len": 4096,
+        "permission": [
+          {
+            "id": "modelperm-98ede754778fe674",
+            "object": "model_permission",
+            "created": 1795082985,
+            "allow_create_engine": false,
+            "allow_sampling": true,
+            "allow_logprobs": true,
+            "allow_search_indices": false,
+            "allow_view": true,
+            "allow_fine_tuning": false,
+            "organization": "*",
+            "group": null,
+            "is_blocking": false
+          }
+        ]
+      }
+    ]
+  },
+  "engine_observed": {
+    "version": "0.33.0",
+    "generation_defaults": null,
+    "chat_template": null,
+    "bos_token": null,
+    "chat_template_sha256": null
+  },
+  "engine_configuration": {
+    "source": "vllm /v1/models and /metrics",
+    "context_length": 4096,
+    "prefix_caching": false,
+    "reported": {
+      "max_model_len": 4096,
+      "cache_config": {
+        "_block_size_resolved": "True",
+        "block_size": "16",
+        "cache_dtype": "auto",
+        "cache_hit_alignment_tokens": "None",
+        "effective_attention_block_size": "16",
+        "enable_mamba_shared_prefix_checkpoint": "False",
+        "enable_prefix_caching": "False",
+        "gpu_memory_utilization": "0.92",
+        "hash_block_size": "None",
+        "is_attention_free": "False",
+        "kv_cache_dtype_skip_layers": "[]",
+        "kv_cache_layout": "None",
+        "kv_cache_max_concurrency": "162.48046875",
+        "kv_cache_memory_bytes": "None",
+        "kv_cache_size_tokens": "665520",
+        "kv_offloading_backend": "native",
+        "kv_offloading_size": "None",
+        "kv_sharing_fast_prefill": "False",
+        "mamba_block_size": "None",
+        "mamba_cache_dtype": "auto",
+        "mamba_cache_mode": "none",
+        "mamba_page_size_padded": "None",
+        "mamba_ssm_cache_dtype": "auto",
+        "num_cpu_blocks": "None",
+        "num_gpu_blocks": "41595",
+        "num_gpu_blocks_override": "None",
+        "prefix_cache_retention_interval": "0",
+        "prefix_caching_hash_algo": "sha256",
+        "prefix_match_unit": "None",
+        "replayssm_buffer_len": "16",
+        "simple_cpu_offload_num_blocks": "None",
+        "skip_page_size_padded": "None",
+        "sliding_window": "None",
+        "swa_bounded_replay": "True",
+        "use_kda_recoverssm": "False",
+        "use_replayssm": "False",
+        "user_specified_block_size": "False"
+      },
+      "prefix_cache_queries": 0.0,
+      "prefix_cache_hits": 0.0
+    }
+  },
+  "engine_lock": {
+    "path": "/workspace/hermeval/engines/vllm/uv.lock",
+    "sha256": "15a77bf9c8d22ead1ea1bb9e1f2f73c8333d31f49a8814aa89e2a16d2c92aed5"
+  },
+  "host": {
+    "system": "Linux",
+    "release": "6.8.0-138-generic",
+    "machine": "x86_64",
+    "cpu": "AMD EPYC 7352 24-Core Processor",
+    "python": "3.12.14",
+    "memory_mib": 257590,
+    "model_storage": {
+      "filesystem": "overlay",
+      "device": "overlay"
+    }
+  },
+  "machine": "e1befc72554de1c4",
+  "engine_process": {
+    "executable": "/nix/store/7xyci35ybc45yr9dz8iajk24pxcqx37x-python3-3.12.14/bin/python3.12",
+    "interpreter": "/workspace/hermeval/engines/vllm/.venv/bin/python",
+    "nix_store": true,
+    "python_module": null,
+    "variables": {
+      "VLLM_USE_FLASHINFER_SAMPLER": "0"
+    }
+  },
+  "weights_precision": {
+    "source": "safetensors",
+    "main": "BF16",
+    "shares": {
+      "BF16": 1.0
+    }
+  },
+  "gpus": [
+    "NVIDIA GeForce RTX 4090, 595.112.07, 24564 MiB"
+  ],
+  "gpu_count": 1,
+  "cuda": "13.2",
+  "gpu_memory_used_mib": [
+    22518
+  ],
+  "repository": {
+    "commit": "b10bc983521b09a05a346648efb120fe25c869a8",
+    "dirty": true,
+    "flake_lock_sha256": "bbbda8ad96d47808a11f1d01edaa2e109db521264cb67f90ef82eebe87b01744"
+  },
+  "environment": {
+    "nix_revision": "b10bc983521b09a05a346648efb120fe25c869a8"
+  },
+  "hermeval_version": "0.4.1",
+  "hermeval_revision": "b10bc983521b09a05a346648efb120fe25c869a8",
+  "started_at": "2026-11-19T10:09:45+00:00",
+  "prompts": {
+    "items": 378,
+    "tokens_sha256": "ca0dd03f12f080d5e7818c347e00e20f92b3c5134328290824bd4c1ecaa38b24",
+    "text_sha256": "5930a54098b431b69ecb8b8fe9da22d4c7070577bffe52e986c738e064d84e48",
+    "token_count": 31852,
+    "render": "plain",
+    "template": null
+  },
+  "task": {
+    "source": "lm-evaluation-harness",
+    "method": "choice_logprob",
+    "kind": "loglikelihood",
+    "file": "/workspace/hermeval/experiments/review-gpu/tasks/mmlu_elementary_mathematics.yaml",
+    "files": [
+      "mmlu_elementary_mathematics.yaml",
+      "_default_template_yaml"
+    ],
+    "sha256": "4eb6808d7d5b0bfac88d8f61c2b0dca8f19cd34fcd7249fadb648cb0851e84ec",
+    "name": "mmlu_elementary_mathematics",
+    "version": 1.0,
+    "harness_version": "0.4.13",
+    "output_type": "multiple_choice",
+    "metrics": [
+      "acc"
+    ],
+    "dataset_path": "cais/mmlu",
+    "dataset_name": "elementary_mathematics",
+    "test_split": "test",
+    "validation_split": null,
+    "generation": null
+  },
+  "level": "hermetic",
+  "checklist": {
+    "level": "hermetic",
+    "hermetic": true,
+    "declared": [
+      "precision"
+    ],
+    "open": []
+  },
+  "order": {
+    "mode": "file",
+    "seed": null,
+    "sha256": "70a4398e5f9f96e2ab16f1eb32c08cb3147dc2063441afef14c4427361724ac7",
+    "concurrency": 1
+  }
+}
