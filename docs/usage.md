@@ -14,9 +14,11 @@ The quick start in full, the command line, the spec file and what a run writes. 
   and prompt hashes before any question is sent.
 - **Preflight checklist.** `hermeval check` reports every problem with its
   fix: an engine not running, a hash mismatch, a hidden engine default
-  (such as Ollama's repetition penalty), settings that make answers
-  unrepeatable (including vLLM's prefix cache), and declared engine options
-  that contradict what the engine reports about how it was started.
+  (Ollama's repetition penalty, vLLM's sampling defaults from the model's
+  `generation_config.json`), a start token written twice, settings that
+  make answers unrepeatable (including vLLM's prefix cache), and declared
+  engine options that contradict what the engine reports about how it was
+  started, which stop the run.
 - **Prompt control.** The rendered prompt is hashed as tokens, or with
   `render = "hermeval"` the model's own chat template is applied by hermeval
   and finished text is sent, so no engine can wrap it differently.
@@ -44,8 +46,8 @@ The quick start in full, the command line, the spec file and what a run writes. 
 - **Pinned environments.** A Nix flake fixes Python, llama.cpp, Ollama and
   uv; vLLM and SGLang install from hash-locked uv files. Every manifest
   records the environment's commit.
-- **Engines.** llama.cpp, Ollama, vLLM, SGLang and OpenAI-compatible hosted
-  services.
+- **Engines.** llama.cpp, Ollama, vLLM, SGLang, hermeval's transformers
+  reference engine and OpenAI-compatible hosted services.
 
 ## Quick start, in full
 

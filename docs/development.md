@@ -42,10 +42,19 @@ direct pushes once per checkout: `git config core.hooksPath .githooks`.
 | Path | Contents |
 |---|---|
 | `pkg/python/` | the `hermeval` Python package and its tests |
-| `engines/` | uv lock files for vLLM and SGLang |
-| `docs/` | the guides |
+| `engines/` | uv lock files for vLLM, SGLang and the reference engine |
+| `docs/` | the guides; `docs/images/` holds the UI screenshots and the logo |
 | `experiments/` | specs, results and notes of experiments made with hermeval |
 | `tools/install-nix.sh` | installs Nix on a container machine (rented GPUs) |
 | `flake.nix` | packages, shells, overlay and checks |
+
+The logo is a sealed glass ampoule with a check mark: hermetic, and
+checked. `docs/images/logo.svg` and `logo-dark.svg` are the mark with the
+name, for light and dark backgrounds; `logo-mark.svg` is the mark alone;
+`social-preview.png` (1280 × 640) is for the repository's social preview
+(Settings, General). The UI draws the same mark in its header, in the
+theme's colours, and uses it as the browser tab's icon
+(`pkg/python/src/hermeval/ui/_app.py`). Its teal is the UI's brand colour,
+`#0e5a6b` (`#5fb8c9` on dark backgrounds).
 
 The project's status is on the [README](../README.md#development).

@@ -13,6 +13,29 @@ that produced it.
 
 ## [Unreleased]
 
+### Added
+
+- A logo: a sealed glass ampoule with a check mark, in the README, the
+  UI's header and its browser tab, and the newcomers' guide
+  (`docs/images/logo*.svg`, and `social-preview.png` for the repository's
+  social preview).
+- The UI shows the *start token* and *chat template* checks on the Prompt
+  tab.
+
+### Changed
+
+- The docs describe both rounds of GPU runs: `docs/background.md`'s
+  findings table and scope, the plain-language guide's findings (batch
+  sizes and request order are no longer described as untested), the
+  checklist's hidden defaults in the usage guide, and the reference
+  engine among the engines.
+
+### Fixed
+
+- The Ctrl-C test with four requests in flight allows one request per slot
+  sent while the signal is handled; on a busy CI machine two were, which
+  failed the 0.5.0 release run once.
+
 ## [0.5.0] - 2026-11-20
 
 ### Added

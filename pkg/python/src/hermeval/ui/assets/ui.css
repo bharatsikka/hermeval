@@ -44,6 +44,10 @@ body, .bslib-page-sidebar, .bslib-sidebar-layout > .main { background: var(--hv-
 /* header */
 .hv-brand { display: flex; align-items: center; gap: .6rem; font-size: 1.05rem; }
 .hv-brand svg { color: var(--hv-brand); }
+.hv-logo .hv-logo-body { fill: var(--hv-brand); }
+.hv-logo .hv-logo-seal { fill: var(--hv-brand-soft); }
+.hv-logo .hv-logo-check { stroke: var(--hv-surface); }
+[data-bs-theme="dark"] .hv-logo .hv-logo-seal { fill: #e3f0f2; }
 .hv-brand .hv-name { font-weight: 700; letter-spacing: -.01em; }
 .hv-brand .hv-sub { color: var(--hv-muted); font-weight: 400; padding-left: .6rem; border-left: 1px solid var(--hv-line); white-space: nowrap; }
 
