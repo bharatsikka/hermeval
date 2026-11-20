@@ -273,7 +273,7 @@ def test_the_checks_on_reported_configuration_show_on_their_tabs(engine, write_s
     )
     checks = {c.name: c for c in preflight.preflight(spec)}
     assert checks["context length"].status == "blocked"
-    assert checks["engine flags"].status == "warning"
+    assert checks["engine flags"].status == "blocked"
     assert checks["speed"].status == "warning"
     assert "engine flags" in TAB_CHECKS["Engine"]
     assert {"context length", "speed"} <= set(TAB_CHECKS["Settings"])

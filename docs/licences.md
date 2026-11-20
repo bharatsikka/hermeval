@@ -157,8 +157,8 @@ was checked on its Hugging Face card.
 | Qwen2.5-0.5B-Instruct (GGUF, Alibaba's Qwen team) | Apache-2.0 | the CPU runs |
 | Qwen2.5-1.5B-Instruct (GGUF and safetensors) | Apache-2.0 | the GPU runs |
 | Qwen2.5-7B-Instruct (GGUF and safetensors) | Apache-2.0 | the GPU runs |
-| Mistral-7B-Instruct-v0.3 (Mistral AI) | Apache-2.0 | planned GPU runs (E3) |
-| DeepSeek-R1-Distill-Qwen-7B (DeepSeek) | MIT | planned GPU runs (E3) |
+| Mistral-7B-Instruct-v0.3 (Mistral AI) | Apache-2.0 | the review's GPU runs (E3) |
+| DeepSeek-R1-Distill-Qwen-7B (DeepSeek) | MIT | the review's GPU runs (E3) |
 
 Models whose download is gated behind a licence agreement (such as Meta's
 Llama models) and data that do not allow commercial use are not used.

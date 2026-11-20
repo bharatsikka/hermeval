@@ -11,9 +11,9 @@ What hermeval checks on each engine, how each is installed, and what has been te
 | Rendered tokens reported | yes | no | yes | no | yes | no |
 | Finished text (`render = "hermeval"`) | `/v1/completions` | native API, raw mode | `/v1/completions` | `/v1/completions` | `/v1/completions` | `/v1/completions` |
 | Multiple choice by probability | no: probabilities of generated tokens only | no: likewise | yes (`echo`), tested live | yes (`/generate`), tested live | yes (`echo`) | no |
-| Repeatable answers | `cache_prompt = false` | `cold_start = true` | `--no-enable-prefix-caching`; `VLLM_BATCH_INVARIANT=1` when batching | `--enable-deterministic-inference` | designed to: one request at a time, greedy, nothing reused, PyTorch's deterministic algorithms; not yet run on a GPU | not from outside |
+| Repeatable answers | `cache_prompt = false` | `cold_start = true` | `--no-enable-prefix-caching`; `VLLM_BATCH_INVARIANT=1` when batching | `--enable-deterministic-inference` | designed to: one request at a time, greedy, nothing reused, PyTorch's deterministic algorithms; identical answers on an RTX 4090 and an A40 | not from outside |
 | Startup options checked against `engine.flags` | context, slots (`/props`) | no | context, KV cache incl. prefix caching (`/v1/models`, `/metrics`) | every option it reports (`/server_info`) | precision and device (`/reference/info`) | no |
-| Tested live | CPU and GPU (build 9190) | CPU and GPU (0.32.3) | GPU (0.33.0) | GPU (0.5.23) | not yet: against a fake model only | not yet: against a fake service only |
+| Tested live | CPU and GPU (build 9190) | CPU and GPU (0.32.3) | GPU (0.33.0) | GPU (0.5.23) | GPU (RTX 4090, A40) | not yet: against a fake service only |
 
 The reference engine is hermeval's own: `hermeval reference-server MODEL`
 serves a model directory with Hugging Face transformers, one request at a
@@ -22,10 +22,11 @@ model and the reference the published studies compare engines with [1, 3].
 Specs use `engine.name = "transformers"`. It is slow, and an fp32 7B model
 needs about 30 GB of GPU memory. It is designed to repeat its answers (one
 request at a time, PyTorch's deterministic algorithms, which stop it with an
-error where an operation has no deterministic version), but it has run only
-against a fake model: its first run on a GPU, and the lock file that pins
-its PyTorch and transformers (`engines/transformers/uv.lock`), are part of
-the [next GPU session](../experiments/review-gpu/README.md).
+error where an operation has no deterministic version). In the [review's
+GPU runs](../experiments/review-gpu/RESULTS.md) it repeated its answers
+exactly and gave the same answers on an RTX 4090 and an A40, from the
+environment `engines/transformers/uv.lock` pins (PyTorch 2.14.0,
+transformers 5.20.2).
 
 "Live" means real runs on the engine: a Mac CPU for the first experiment,
 and an NVIDIA RTX 4090 for the [GPU results](../experiments/feasibility/GPU-RESULTS.md).

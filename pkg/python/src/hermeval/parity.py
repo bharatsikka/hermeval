@@ -77,16 +77,22 @@ def compare(
     same item, with how often their verdicts (and, for multiple choice, their
     picks) agree."""
     run = metrics.load(run_directory)
-    records = {r.get("item_sha256"): r for r in run["passes"][0]["records"]}
+    first = run["passes"][0]["records"]
+    # A dataset can hold the same item twice (MMLU does): each harness
+    # document takes the next unmatched answer to an identical item.
+    records: dict[str | None, list[dict]] = {}
+    for record in first:
+        records.setdefault(record.get("item_sha256"), []).append(record)
     samples = load_samples(samples_path)
     pairs, unmatched, used = [], 0, None
     for sample in samples:
         doc = sample.get("doc")
         key = sha256_text(canonical_json(doc)) if doc is not None else None
-        record = records.get(key)
-        if record is None:
+        waiting = records.get(key)
+        if not waiting:
             unmatched += 1
             continue
+        record = waiting.pop(0)
         used, value = _metric(sample, metric)
         pairs.append((sample, record, value >= 0.5))
     if not pairs:
@@ -112,7 +118,7 @@ def compare(
         "metric": used,
         "matched": len(pairs),
         "unmatched_samples": unmatched,
-        "unmatched_items": len(records) - len(pairs),
+        "unmatched_items": len(first) - len(pairs),
         "score_harness": sum(harness) / len(harness),
         "score_hermeval": sum(ours) / len(ours),
         "difference": difference,

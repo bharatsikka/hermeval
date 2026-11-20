@@ -106,7 +106,9 @@
           runShellWith = package: engines:
             let runPython = python.withPackages (_: [ package ]);
             in pkgs.mkShell {
-              packages = [ runPython pkgs.uv ] ++ engines;
+              # coreutils: the experiments' scripts use GNU options
+              # (realpath -s), which macOS's own tools lack.
+              packages = [ runPython pkgs.uv pkgs.coreutils ] ++ engines;
               shellHook = ''
                 export HERMEVAL_NIX_REVISION="${revision}"
                 # uv uses the Python that Nix pins and never downloads its own.

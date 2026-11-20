@@ -17,6 +17,6 @@ log (also in the `gpu-pod-logs.tar.zst` asset of the
 | [mismatch-prompt.log](mismatch-prompt.log) | the rendered prompts hash to `5251c0c1…` (the `text_sha256` every engine received), the spec declared 64 zeros |
 
 In the run's log both lines are followed by `exit 1 (expected 1)`. Their
-`hermeval check --json` output was not recorded. New tests of this kind are
-part of the [next GPU experiments](../../review-gpu/README.md) (E7), which
-keep their specs and checklists.
+`hermeval check --json` output was not recorded. New tests of this kind
+were part of the [next GPU experiments](../../review-gpu/README.md) (E7),
+which keep their specs and checklists ([results](../../review-gpu/RESULTS.md#e7-misconfigurations-caught)).

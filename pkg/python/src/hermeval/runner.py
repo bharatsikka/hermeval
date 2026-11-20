@@ -430,6 +430,9 @@ def _prompts_summary(spec: dict[str, Any], prompts: list) -> dict[str, Any]:
     counts = [p.get("token_count") if p else None for p in prompts]
     if prompts and all(c is not None for c in counts):
         found["token_count"] = sum(counts)
+    repeated = sum(1 for p in prompts if p and p.get("repeated_start") is not None)
+    if repeated:
+        found["repeated_start_tokens"] = repeated
     return found
 
 

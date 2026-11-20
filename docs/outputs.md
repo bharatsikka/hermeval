@@ -86,7 +86,7 @@ relative to the spec file.
 | `seed` | whole number | fixes the engine's random choices |
 | `max_tokens` | whole number | the longest answer; without it each engine uses its own limit |
 | `top_p`, `top_k`, `min_p` | number | sampling limits; they matter only above temperature 0 |
-| `repeat_penalty`, `presence_penalty`, `frequency_penalty`, `stop` | number, or text for `stop` | passed to the engine as given |
+| `repeat_penalty` (llama.cpp, Ollama), `repetition_penalty` (vLLM, SGLang), `presence_penalty`, `frequency_penalty`, `stop` | number, or text for `stop` | passed to the engine as given |
 | `cache_prompt` | true/false | llama.cpp: `false` stops reuse of work between requests, which changes answers |
 | `logprobs`, `top_logprobs` | true/false, whole number | record token probabilities (and the 5 most likely alternatives) for token-level comparison; much slower on llama.cpp and Ollama (see [Recording token probabilities](#responsesjsonl)) |
 | `stream` | true/false | receive answers token by token, to time them; see [Streaming](#streaming-for-timing) |
@@ -216,6 +216,7 @@ deterministic mode that is only declared keeps a run below *hermetic*:
 | The compute precision | SGLang's `dtype` in `/server_info` | `--dtype` in `engine.flags` (vLLM) |
 | Attention kernels, CUDA graphs | SGLang's `/server_info`; `VLLM_ATTENTION_BACKEND` in vLLM's process environment | not recorded |
 | The engine's build | the executable of the process listening on the endpoint's port (found with `lsof`): a Nix store path, or the `.venv` beside `engines/<engine>/uv.lock` | not pinned |
+| vLLM's sampling defaults | `--generation-config` on the engine process's command line, and the model's `generation_config.json` (`local.model_path`) | `engine.flags` |
 | The hardware | `[hardware]` against `nvidia-smi` and the processor's name | recorded in the manifest only |
 
 Only a short list of environment variables is read from the engine's
@@ -231,12 +232,24 @@ on the machine hermeval runs on. The README's table [What is verified and
 what is only declared](background.md#what-is-verified-and-what-is-only-declared)
 lists each input.
 
+**Other hardware.** A spec pins its hardware, so a run on another GPU is a
+run of another spec, and no level says its answers would repeat there. The
+[review's GPU runs](../experiments/review-gpu/RESULTS.md#e6-a-second-gpu-architecture)
+measured how far they move: the reference engine, vLLM's batch-invariant
+mode and SGLang's deterministic mode gave byte-identical answers on an RTX
+4090 (Ada) and an A40 (Ampere); llama.cpp, Ollama and vLLM in fp16 differed
+on 0.4–1.4% of verdicts, and vLLM in bf16 on 2.2–7.4%, every score
+equivalent within ±5 points. vLLM in bf16 also changed 2.4% of verdicts
+between two A40 machines of the same kind, where the only recorded
+difference was the size of its KV cache (`cache_config` in the manifest's
+`engine_configuration`). The report notes runs on different hardware.
+
 The checklist also compares what the spec declares about the engine with
 what the engine reports, where it reports it (see [Engine
 configuration](#engine-configuration)): a context smaller than
-`settings.context_length` stops the run, and an option in `engine.flags`
-that the engine contradicts is a warning, which keeps the run below
-*hermetic*. Among the repeatability items, vLLM's prefix cache (on unless
+`settings.context_length` stops the run, and so does an option in
+`engine.flags` that the engine contradicts (before 0.5.0 that was a
+warning). Among the repeatability items, vLLM's prefix cache (on unless
 vLLM is started with `--no-enable-prefix-caching`) is a warning like
 llama.cpp's `cache_prompt`; in one 1.5B run on vLLM 0.33, 17% of prompt
 tokens came from that cache, and answers changed between repeats.
@@ -289,7 +302,25 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 between engines in [1] came from settings no one had declared: Ollama's
 default repetition penalty, and a start token it adds to the prompt. hermeval
 records what the engine would apply, and `hermeval check` warns when the
-spec leaves such a setting to the engine.
+spec leaves such a setting to the engine (*hidden defaults*):
+
+- Ollama: the model sets no `repeat_penalty`, so Ollama applies its own.
+- vLLM: unless started with `--generation-config vllm`, vLLM applies the
+  sampling settings in the model's `generation_config.json` to every request
+  that does not give them. With temperature 0 only a repetition penalty
+  changes the answer, but Qwen2.5's file sets one (1.1 for 1.5B, 1.05 for
+  7B), and it cost 0.6 to 4.2 points in the [review's GPU
+  runs](../experiments/review-gpu/RESULTS.md#the-repetition-penalty-vllm-applied).
+  `check` reads the file from `local.model_path` and the option from vLLM's
+  command line (or, when that cannot be read, from `engine.flags`). Setting
+  `repetition_penalty = 1.0` in `[settings]` also overrides it.
+
+With `render = "hermeval"` or `"plain"`, `check` also warns about a doubled
+start token (*start token*): a chat template that writes one, sent to an
+engine that adds its own. On llama.cpp and vLLM it is seen in the tokens
+(the first two are the same); Ollama cannot report its tokens, so it is
+inferred from a template whose text starts with the start token. Both
+items keep a run below *hermetic*.
 
 ## responses.jsonl
 
@@ -358,11 +389,15 @@ The comparison is deliberately narrow: an option is compared only when the
 engine reports it under a known name and the values can be compared plainly
 (numbers as numbers, a flag without a value as true). Paths are skipped,
 since a relative path and the absolute one the engine reports name the same
-directory. A contradiction is a warning: one of the two is wrong, and the
-record should be corrected. The context length is the exception: when the
-engine reports less room per request than `settings.context_length`
-declares, the spec cannot run as declared, and the run stops; more room than
-declared is a warning, with the engine's value offered as the fix.
+directory. A contradiction stops the run: either the record is wrong or
+the engine is not running as the spec says, and a run of it would not be a
+run of the spec. The same holds for a deterministic mode `engine.flags`
+declares and the engine reports off, and for vLLM's `--generation-config`
+when its command line can be read. The context length is compared with
+`settings.context_length` as well: when the engine reports less room per
+request than declared, the spec cannot run as declared, and the run stops;
+more room than declared is a warning, with the engine's value offered as
+the fix.
 
 ## Which file is hashed
 
@@ -502,7 +537,11 @@ and for lm-evaluation-harness tasks, which send a base model plain text
 `--apply_chat_template`; `render = "hermeval"` is the equivalent here).
 
 What hermeval cannot control is a token an engine adds on its own, such as
-a start token: [1] found Ollama adding one even in raw mode. The report's
+a start token: [1] found Ollama adding one even in raw mode, and the
+review's GPU runs found llama.cpp and Ollama doing it with Mistral's and
+DeepSeek's templates. The checklist warns when it sees one (see
+[manifest.json](#manifestjson)); llama.cpp's can be turned off with
+`--override-kv tokenizer.ggml.add_bos_token=bool:false`. The report's
 "Prompt tokens differ" column shows when two engines counted different
 prompt lengths for the same text.
 

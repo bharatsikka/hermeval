@@ -8,7 +8,8 @@
 #   nix develop .#gpu -c experiments/review-gpu/run-e7-e9.sh HARNESS_PYTHON
 #
 # HARNESS_PYTHON is the Python of an environment with lm-evaluation-harness
-# 0.4.13 installed (`uv pip install "lm-eval[api]==0.4.13"`). Needs
+# 0.4.13 and its API and Hugging Face extras (`uv pip install
+# "lm-eval[api,hf]==0.4.13"`). Needs
 # data/mmlu_elementary_mathematics-test.jsonl (see README.md, E9).
 #
 # 1. vLLM with its prefix cache off, as the E9 spec says. `hermeval check`

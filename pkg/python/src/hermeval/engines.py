@@ -239,6 +239,10 @@ def text_prompt(endpoint: str, engine: str, model: str, text: str) -> dict[str, 
     if tokens is not None:
         found["token_count"] = len(tokens)
         found["tokens_sha256"] = sha256_text(canonical_json(tokens))
+        # The same token twice at the start: the chat template wrote a start
+        # token and the engine added its own (llama.cpp with Mistral's).
+        if len(tokens) > 1 and tokens[0] == tokens[1]:
+            found["repeated_start"] = tokens[0]
     return found
 
 

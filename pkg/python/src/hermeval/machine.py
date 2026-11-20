@@ -150,13 +150,31 @@ def engine_process(endpoint: str) -> dict[str, Any] | None:
     # (from the Nix store, in hermeval's shells), so the executable alone
     # does not say which environment, and so which engine build, runs.
     interpreter = arguments[0] if arguments and arguments[0].startswith("/") else None
-    return {
+    found = {
         "executable": path,
         "interpreter": interpreter,
         "nix_store": bool(path and path.startswith("/nix/store/")),
         "python_module": _module(arguments),
         "variables": engine_variables(pid),
     }
+    module = found["python_module"] or ""
+    if module.startswith("vllm"):
+        # Where vLLM takes its default sampling settings from: "auto" (the
+        # default: the model's generation_config.json) or "vllm" (its own).
+        found["generation_config"] = _option(arguments, "--generation-config")
+    return found
+
+
+def _option(arguments: list[str] | None, name: str) -> str | None:
+    """The value of `name` on a command line (`--name value` or
+    `--name=value`), or None when it is not there."""
+    words = arguments or []
+    for index, word in enumerate(words):
+        if word == name and index + 1 < len(words):
+            return words[index + 1]
+        if word.startswith(name + "="):
+            return word.split("=", 1)[1]
+    return None
 
 
 def _module(arguments: list[str] | None) -> str | None:
