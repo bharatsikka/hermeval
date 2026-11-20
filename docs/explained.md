@@ -1,5 +1,10 @@
 # hermeval, explained simply
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/logo-dark.svg">
+  <img alt="hermeval" src="images/logo.svg" height="48">
+</picture>
+
 This page is for anyone who uses AI chat models and has wondered how people
 decide one model is "better" than another. No programming knowledge is
 needed.
@@ -142,9 +147,14 @@ maths questions. Then we rented a proper graphics card (an NVIDIA RTX 4090)
 for two days and ran two real models (Qwen2.5, a small 1.5B one and a
 larger 7B one) on 500 maths questions, with four of the programs people
 use to run models: llama.cpp, Ollama, vLLM and SGLang. That came to thirty
-runs. They are still one card, one model family and one kind of question,
-so treat them as strong examples rather than general laws. The details are
-in the [GPU results](../experiments/feasibility/GPU-RESULTS.md).
+runs. An independent reviewer then asked for more, and a second round of
+57 runs added a second kind of graphics card (an A40), two more models
+(Mistral, and DeepSeek's reasoning model), a plain "reference" way of
+running a model, and a second kind of question (multiple choice). That is
+still two cards, three model families and two kinds of question, so treat
+the results as strong examples rather than general laws. The details are
+in the [GPU results](../experiments/feasibility/GPU-RESULTS.md) and the
+[review's GPU results](../experiments/review-gpu/RESULTS.md).
 
 - **Doing many questions at once makes answers unrepeatable.** Fast
   programs answer many questions at the same time. With 32 at once, vLLM
@@ -153,15 +163,15 @@ in the [GPU results](../experiments/feasibility/GPU-RESULTS.md).
   one question in five. Both have a "deterministic" switch. With it on, ten
   repeats came out identical, letter for letter. (They cost some speed
   with the larger model, 8 to 11% more time per answer, and their makers
-  report that they can cost more. And
-  identical repeats do not show that the answers would be the same with a
-  different number of questions at once; we have not tested that yet.)
+  report that they can cost more. In the second round, they also gave the
+  same answers with 1, 8 or 32 questions at once.)
 - **Reused work is the other cause.** With one question at a time, answers
   only changed when the program reused work from earlier questions
   (llama.cpp's prompt cache, vLLM's prefix cache, or Ollama keeping the
   model loaded). With that turned off, every answer repeated exactly. Even
-  the first run differs depending on what was reused, so the order of the
-  questions may matter too (we have not yet tried a different order).
+  the first run differs depending on what was reused. In the second round,
+  shuffling the questions changed 17% of vLLM's answers with reuse on, and
+  none with it off.
 - **The hidden repetition penalty mattered, as the research said, though
   less.** On the same model file, Ollama's default setting changed a third
   of its answers and one verdict in five compared with llama.cpp. The score
@@ -186,7 +196,23 @@ in the [GPU results](../experiments/feasibility/GPU-RESULTS.md).
   expect the wrong model file or the wrong prompt, it refused to start and
   said what to fix. It also caught a real case: Ollama's copy of the larger
   model looked different from the file we gave it, which led us to improve
-  how hermeval recognises the same model in different packaging.
+  how hermeval recognises the same model in different packaging. In the
+  second round, of five deliberate mistakes in how a program was started,
+  hermeval stopped or warned on every one, while another popular tool
+  (lm-evaluation-harness) gave a score each time without a word.
+- **It also missed two things, now fixed.** vLLM had quietly applied a
+  repetition penalty taken from the model's own settings file, which cost
+  it up to 4 points; and llama.cpp and Ollama added a second "start" marker
+  to some models' questions. Neither program reports these where hermeval
+  looked. hermeval 0.5.0 checks for both.
+- **A different graphics card changes some answers, not the score.** The
+  deterministic setups gave identical answers on both kinds of card; the
+  others changed right-or-wrong on up to 7 questions in 100, with scores
+  that were the same within the uncertainty.
+- **How the question is worded matters more than the program.** Moving
+  the instructions or dropping "step by step" changed right-or-wrong on
+  about one question in five, and cost up to 8 points; changing the
+  program changed about one in eight.
 
 ## Words you will see
 
@@ -233,4 +259,4 @@ in the [GPU results](../experiments/feasibility/GPU-RESULTS.md).
    between engines were roughly 39% of the variation seen with each
    engine's own settings.
 
-Full references are in the [README](background.md#references).
+Full references are in [Background](background.md#references).

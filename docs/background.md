@@ -11,22 +11,33 @@ The studies hermeval builds on, what our own runs found, which inputs hermeval v
 | In bf16 under greedy decoding, batch size and the number and type of GPUs changed DeepSeek-R1-Distill-Qwen-7B's accuracy by up to 9%; fp16 varied less, fp32 least | [2] |
 | In a study of three ~1B models on one GPU, the variance between engines under deterministic decoding was roughly 39% of the variance seen with each engine's own defaults; the authors call this an approximation, not a causal decomposition | [3] §3.6 |
 | Among 2,257 papers that ran models and released no code, 820 (36%) named the inference engine | [1] §7 |
-| With 32 questions in flight, vLLM and SGLang changed 78–91% of answers and 6–20% of verdicts between repeats of the same run; their deterministic modes made ten repeats byte-identical (run-to-run determinism; we did not test whether they give the same answers at other batch sizes) | ours, GPU |
+| With 32 questions in flight, vLLM and SGLang changed 78–91% of answers and 6–20% of verdicts between repeats of the same run; their deterministic modes made ten repeats byte-identical, and gave the same answers at 1, 8 and 32 in flight (0 of 500 differed) | ours, GPU; review E4 |
 | With one question at a time, only reused work (llama.cpp's prompt cache, vLLM's prefix cache at 1.5B, an Ollama model kept loaded) made answers change between repeats; turning it off made every answer repeat | ours, GPU |
 | Ollama's default repetition penalty changed a third of its answers and a fifth of its verdicts against llama.cpp on the same weights (score −3.0 points, not significant on 500 questions; [1] found 11.7 on a reasoning model); set to 1.0 and reloaded per question, Ollama gave llama.cpp's answers byte for byte | ours, GPU |
-| Across engines and precisions, no score difference was distinguishable on 500 questions after correction for several comparisons (paired 95% intervals up to −6.6 to +1.4 points; a difference needed about 4 points to be significant here, and about 6 to be found reliably), while 2–21% of verdicts differed. Before correction, batch-invariant vLLM was 4.8 points below llama.cpp at 1.5B (interval −8.8 to −0.8, p = 0.025; 0.150 adjusted). The vLLM and SGLang runs used bf16 weights and the llama.cpp runs fp16, so engine and precision are not separated | ours, GPU |
+| Across engines and precisions, no score difference was distinguishable on 500 questions after correction for several comparisons (paired 95% intervals up to −6.6 to +1.4 points; a difference needed about 4 points to be significant here, and about 6 to be found reliably), while 2–21% of verdicts differed. Before correction, batch-invariant vLLM was 4.8 points below llama.cpp at 1.5B (interval −8.8 to −0.8, p = 0.025; 0.150 adjusted). The first runs used bf16 on vLLM and SGLang and fp16 on llama.cpp; with precision matched (review E1), llama.cpp in fp16 still differed from every other setup, its own bf16 included, on 12.6–13.0% of verdicts, while among vLLM, SGLang and the reference precision explained the differences (fp16 against fp32 0.4–1.2%, bf16 5.6–5.8%) | ours, GPU; review E1, E2 |
 | The same chat template, applied by hermeval, gave the same 46,328 prompt tokens on all four engines | ours, GPU |
 | Run again on a second RTX 4090 (another data center, driver and CPU) from the 0.3.0 tag, five of six setups gave byte-identical answers (13,500 answers); batching without a deterministic mode reproduced its disagreement rate (91%), not its answers | ours, GPU |
+| On an A40 (Ampere) against an RTX 4090 (Ada), the transformers reference engine and vLLM's and SGLang's deterministic modes gave byte-identical answers; llama.cpp, Ollama and vLLM in fp16 differed on 0.4–1.4% of verdicts, vLLM in bf16 on 2.2–7.4%, every score equivalent within ±5 points. vLLM in bf16 also differed on 2.4% of verdicts between two A40 machines, where only its KV cache size differed | review E6 |
+| vLLM applied the repetition penalty in Qwen2.5's `generation_config.json` (1.1 at 1.5B, 1.05 at 7B) unless started with `--generation-config vllm`, which cost 0.6–4.2 points; nothing but its log said so | review |
+| llama.cpp and Ollama added a second start token to Mistral's and DeepSeek's prompts when given finished text; removing it moved the scores +3.8 and +2.7 points (not significant after correction) | review E3 |
+| With a cache reusing work between requests, the order of the questions changed 17% of vLLM's answers (1.4% of llama.cpp's), but so did running the same order twice (60% for vLLM); with reuse off, order changed nothing | review E5 |
+| On one engine, changing the prompt's format changed 17.4–21.6% of verdicts, and dropping "step by step" cost 5.0 and 8.4 points (significant); changing the engine on one format changed 12.6–13.0% | review E8 |
+| Of five misconfigurations (wrong weights, short context, changed dataset, Ollama's default penalty, vLLM's prefix cache), `hermeval check` stopped or warned on each, and lm-evaluation-harness reported a score for each without a warning, a higher one for the wrong weights | review E7 |
+| On 378 MMLU questions against the same vLLM server, hermeval and lm-evaluation-harness picked the same choice on every one | review E9 |
 
-Our findings come from 30 runs on one RTX 4090 and six repeated on a
-second: Qwen2.5 1.5B and 7B (a model family whose template has no start
-token), 500 GSM8K questions scored zero-shot by the last number, answers
-of about 275 tokens, with llama.cpp, Ollama, vLLM and SGLang. They show the
-tool working on real engines; they are not general findings. A second GPU
-architecture, a second model family, a reasoning model, the same precision
-on every engine and a second benchmark are needed before they generalise.
-See the [GPU results](../experiments/feasibility/GPU-RESULTS.md) and the
-earlier [CPU feasibility runs](../experiments/feasibility/README.md).
+Our findings come from two rounds. The first: 30 runs on one RTX 4090 and
+six repeated on a second, Qwen2.5 1.5B and 7B, 500 GSM8K questions scored
+zero-shot by the last number, with llama.cpp, Ollama, vLLM and SGLang (the
+[GPU results](../experiments/feasibility/GPU-RESULTS.md)). The second,
+which an independent review asked for ("review" above): 57 specs on RTX
+4090s and A40s, adding a reasoning model (DeepSeek-R1-Distill-Qwen-7B) and
+a model whose template writes a start token (Mistral-7B-Instruct-v0.3),
+the transformers reference engine, matched precisions and MMLU (the
+[review's GPU results](../experiments/review-gpu/RESULTS.md), whose plan
+stated each hypothesis before the runs). They show the tool working on
+real engines; with two GPU types, three model families and two benchmarks,
+they are still not general findings. See also the earlier [CPU
+feasibility runs](../experiments/feasibility/README.md).
 
 ### What is verified and what is only declared
 
@@ -42,14 +53,15 @@ to compare with. *Not covered* means neither.
 | Weights, llama.cpp and Ollama | verified | the file (llama.cpp `/props`) or blob (Ollama `/api/show`) the engine reports, hashed on this machine when the path is absolute and the engine is local; an order-independent GGUF hash, so llama.cpp and Ollama match on the same weights; what the engine says of its model (parameters, vocabulary, width, trained context) must agree with the file, or the run is refused |
 | Weights, vLLM and SGLang | verified | the directory the engine reports (`/v1/models`, `/get_model_info`), hashed on this machine when the path is absolute and the engine is local |
 | Weights, hosted services | not covered | the service does not expose them |
-| What the engine does to the weights when loading (dtype conversion, quantisation on load, adapters, context overrides) | declared | `engine.flags`; SGLang's options are compared when it reports them |
+| What the engine does to the weights when loading (dtype conversion, quantisation on load, adapters, context overrides) | declared | `engine.flags`; options the engine reports are compared, and a contradiction stops the run |
 | Engine on another machine | not covered | its files cannot be read from here, so its weights are not verified (a warning) |
 | Chat template | verified | read from the model file and hashed; `prompt.chat_template_sha256` |
 | Rendered prompt | verified | as tokens where the engine reports them (llama.cpp, vLLM); as finished text with `render = "hermeval"` on every engine; prompt token counts compared between runs |
 | Engine version | verified | against the version the engine reports about itself |
 | Engine build | verified when the engine runs on this machine | the executable of the process on the endpoint's port: a Nix store path (llama.cpp, Ollama), or the environment installed from hermeval's uv lock file (vLLM, SGLang) |
 | Sampling settings | sent | sent with every request, so the engine cannot use its own |
-| Engine defaults | recorded | what the engine would apply; Ollama's repetition penalty is checked |
+| Engine defaults | recorded | what the engine would apply; Ollama's repetition penalty is checked, and vLLM's sampling defaults (`--generation-config` on its command line, the model's `generation_config.json`) |
+| Start token | verified on llama.cpp and vLLM, else inferred | a prompt whose first two tokens are the same; on Ollama, a chat template whose text starts with the start token |
 | Context length, slots, prefix cache | verified where reported | llama.cpp `/props`, vLLM `/v1/models` and `/metrics`, SGLang `/server_info` |
 | SGLang's deterministic mode | verified | `enable_deterministic_inference` in its `/server_info` |
 | vLLM's batch-invariant mode | verified on Linux, else declared | `VLLM_BATCH_INVARIANT` in the engine process's environment when hermeval can read it (same machine and user); otherwise `engine.flags` |

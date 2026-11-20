@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote
 
 from htmltools import HTML, Tag, TagList, tags
 from shiny import App, reactive, render, ui
@@ -56,7 +56,7 @@ TAB_CHECKS = {
     "Model": ("weights",),
     "Dataset": ("dataset", "dataset format", "dataset licence"),
     "Task": ("task", "prompt log-probabilities"),
-    "Prompt": ("prompt",),
+    "Prompt": ("prompt", "chat template", "start token"),
     "Settings": (
         "repeatability",
         "context length",
@@ -66,11 +66,27 @@ TAB_CHECKS = {
     ),
 }
 STATUS_WORD = {"ok": "ok", "warning": "to review", "blocked": "to fix"}
+# hermeval's logo, a sealed glass ampoule with a check mark (the same
+# drawing as docs/images/logo-mark.svg). In the page it takes the theme's
+# colours; as the browser tab's icon, the light ones.
+_AMPOULE = (
+    "M28 23C28 27 19 27.5 19 34V49.5A13 13 0 0 0 45 49.5V34C45 27.5 36 27 36 23"
+    "C36 21.8 34.4 21.2 34.4 20C34.4 18.8 37 17.8 37 15C37 11 33.2 9 32 2"
+    "C30.8 9 27 11 27 15C27 17.8 29.6 18.8 29.6 20C29.6 21.2 28 21.8 28 23Z"
+)
 _LOGO = (
-    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-    '<rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'
-    '<path d="M12 14v2"/></svg>'
+    '<svg class="hv-logo" width="26" height="26" viewBox="0 0 64 64" aria-hidden="true">'
+    f'<path class="hv-logo-body" d="{_AMPOULE}"/>'
+    '<rect class="hv-logo-seal" x="26.6" y="18.7" width="10.8" height="2.6" rx="1.3"/>'
+    '<path class="hv-logo-check" fill="none" stroke-width="4.2" stroke-linecap="round" '
+    'stroke-linejoin="round" d="M24 46l5.6 5.6 10.6-11.6"/></svg>'
+)
+_FAVICON = "data:image/svg+xml," + quote(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+    f'<path fill="#0e5a6b" d="{_AMPOULE}"/>'
+    '<rect x="26.6" y="18.7" width="10.8" height="2.6" rx="1.3" fill="#5fb8c9"/>'
+    '<path fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" '
+    'stroke-linejoin="round" d="M24 46l5.6 5.6 10.6-11.6"/></svg>'
 )
 
 
@@ -756,7 +772,10 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
     )
     return ui.page_sidebar(
         sidebar,
-        ui.head_content(ui.include_css(ASSETS / "ui.css", method="inline")),
+        ui.head_content(
+            ui.include_css(ASSETS / "ui.css", method="inline"),
+            tags.link(rel="icon", type="image/svg+xml", href=_FAVICON),
+        ),
         ui.navset_card_tab(
             _start_tab(),
             engine_tab,

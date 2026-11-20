@@ -1,4 +1,9 @@
-# hermeval
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img alt="hermeval" src="docs/images/logo.svg" height="68">
+  </picture>
+</h1>
 
 [![CI](https://github.com/bharatsikka/hermeval/actions/workflows/ci.yml/badge.svg)](https://github.com/bharatsikka/hermeval/actions/workflows/ci.yml)
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
