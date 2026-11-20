@@ -13,4 +13,6 @@ regexTarget = "match"
 regexes = [
   '''tokens?_sha256"?\s*[:=]\s*"?[0-9a-f]{64}''',
   '''"?tokenizer\.model"\s*:\s*"[0-9a-f]{64}"''',
+  # pins.json's keys for the specs with one start token.
+  '''start-token"\s*:\s*"[0-9a-f]{64}"''',
 ]

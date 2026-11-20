@@ -125,8 +125,25 @@ On an RTX 4090 with four engines, two model sizes and 500 GSM8K questions:
 - Run again on a second machine, five of six setups gave byte-identical
   answers.
 
-These are one GPU type and one model family, not general findings. The
-[GPU results](experiments/feasibility/GPU-RESULTS.md) give the details, and
+A second round, which a review asked for, on RTX 4090s and an A40 with
+Qwen2.5, Mistral and DeepSeek-R1-Distill models:
+
+- The deterministic setups (vLLM's and SGLang's modes, and a transformers
+  reference engine) gave byte-identical answers on both GPU architectures;
+  the others differed on 0.4–7.4% of verdicts, with equivalent scores.
+- vLLM had applied the repetition penalty in Qwen2.5's
+  `generation_config.json`, which cost up to 4.2 points; and llama.cpp and
+  Ollama added a second start token to Mistral's and DeepSeek's prompts.
+  hermeval's check missed both; 0.5.0 catches them.
+- Changing the prompt's wording changed 17–22% of verdicts, more than
+  changing the engine (13%).
+- hermeval and lm-evaluation-harness picked the same answer on all 378
+  MMLU questions tried.
+
+These are two GPU types, three model families and two benchmarks, not
+general findings. The [GPU results](experiments/feasibility/GPU-RESULTS.md)
+and the [review's GPU results](experiments/review-gpu/RESULTS.md) give the
+details, and
 [Background](docs/background.md) the published studies, every finding with
 its scope, and how hermeval relates to other tools.
 
@@ -148,7 +165,7 @@ its scope, and how hermeval relates to other tools.
 | [Contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md) | how to report a problem or propose a change |
 | [The GPU results](experiments/feasibility/GPU-RESULTS.md) | 30 runs on an RTX 4090: four engines, two model sizes, batching, caches, hidden defaults, and a reproduction |
 | [The first experiment](experiments/feasibility/README.md) | the CPU runs it began with, and the GPU plan |
-| [The next GPU experiments](experiments/review-gpu/README.md) | the runs a review asked for (precision, a reference engine, other models, batch invariance, order, a second architecture), with hypotheses and costs; not run yet |
+| [The review's GPU results](experiments/review-gpu/RESULTS.md) | 57 specs on RTX 4090s and A40s that a review asked for: precision, a reference engine, other models, batch invariance, order, a second architecture, misconfigurations caught, prompt format, parity with lm-evaluation-harness; the [plan](experiments/review-gpu/README.md) with its hypotheses came first |
 
 ## Development
 
@@ -162,9 +179,10 @@ nix flake check -L     # what CI runs
 [Developing hermeval](docs/development.md) describes the checks and the
 repository's layout.
 
-Status: early (0.5.0). Tested live on llama.cpp and Ollama (CPU and GPU) and
-on vLLM and SGLang (an NVIDIA RTX 4090; see the
-[GPU results](experiments/feasibility/GPU-RESULTS.md)), including multiple
+Status: early (0.5.0). Tested live on llama.cpp and Ollama (CPU and GPU), and
+on vLLM, SGLang and the transformers reference engine (NVIDIA RTX 4090 and
+A40; see the [GPU results](experiments/feasibility/GPU-RESULTS.md) and the
+[review's GPU results](experiments/review-gpu/RESULTS.md)), including multiple
 choice by probability on vLLM and SGLang
 ([experiments/mc-live](experiments/mc-live/README.md)). Hosted services are
 tested only against a fake service so far.
