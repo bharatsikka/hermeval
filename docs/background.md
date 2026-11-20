@@ -72,7 +72,7 @@ to compare with. *Not covered* means neither.
 | Report per-sample scores, for paired tests | [1] §8.1 | Every raw response is stored; the report gives paired comparisons |
 | Report variance within an engine separately from differences between engines | [1] §8.1 | Repeats per spec; answers changed across repeats are reported |
 | Report optimisation settings (caching, batching) | [1] §8.1 | `cache_prompt`, `cold_start` and `batching.concurrency` are spec inputs; vLLM's prefix cache is read from the engine and warned about |
-| Disclose the full generation configuration; align hidden defaults | [1] §6.1, [3] | The engine's own defaults are recorded; unexplained prompt tokens are reported; a check warns about Ollama's repetition penalty |
+| Disclose the full generation configuration; align hidden defaults | [1] §6.1, [3] | The engine's own defaults are recorded; unexplained prompt tokens are reported; a check warns about Ollama's repetition penalty, vLLM's sampling defaults from `generation_config.json`, and a doubled start token |
 | Use deterministic decoding for comparisons between engines | [3] | The checklist warns when temperature is above 0 |
 | Quantify backend sensitivity against a reference engine | [1] §8.1 | `hermeval reference-server`: Hugging Face transformers, one request at a time, fp32 by default, as engine `transformers` (not yet run on a GPU) |
 | Engine developers: provide deterministic modes | [1] §8.1 | hermeval uses vLLM's and SGLang's and checks whether repeats are identical |

@@ -53,6 +53,10 @@ class FakeEngine:
         self.server_info = None
         # Requests to /tokenize, to count how often prompts are rendered.
         self.tokenized = 0
+        # A start token: text that begins with it is tokenized as token 1,
+        # and an engine that adds its own puts token 1 first as well.
+        self.start_token = None
+        self.adds_start = False
         # Prompt log-probabilities (vLLM's completions with echo, SGLang's
         # /generate): the log-probability of the character at `position` of
         # the prompt text, given the text. False: the engine does not
@@ -311,6 +315,12 @@ class FakeEngine:
                         or "".join(m["content"] for m in body["messages"])
                     )
                     bos = [1] if body.get("add_special_tokens") else []
+                    start = engine.start_token
+                    if start and text.startswith(start):
+                        bos += [1]
+                        text = text[len(start) :]
+                    if engine.adds_start:
+                        bos = [1] + bos
                     self._send({"tokens": bos + [ord(c) for c in text]})
                     return
                 if self.path == "/generate" or (

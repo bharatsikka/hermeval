@@ -265,7 +265,11 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
             "",
             "Different hardware from the baseline (GPU, driver or processor): "
             + ", ".join(other)
-            + ". Their differences include the hardware's.",
+            + ". Their differences include the hardware's: in hermeval's GPU "
+            "runs, setups with a deterministic mode (vLLM batch-invariant, "
+            "SGLang deterministic, the transformers reference) gave identical "
+            "answers on an RTX 4090 and an A40, and the others differed on "
+            "0.4-7.4% of verdicts with equivalent scores, most in bf16.",
         ]
     lines += [
         "",

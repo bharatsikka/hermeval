@@ -86,7 +86,7 @@ except two A40 runs that asked once and were replaced by two-pass runs
 |---|---|---|---|
 | E1 | Precision explains most of the engine difference: fp16 engines against llama.cpp fp16 differ on at most half as many verdicts as vLLM bf16; llama.cpp bf16 differs about as much as vLLM bf16 | Greedy: vLLM fp16 13.0%, SGLang fp16 12.8%, llama.cpp bf16 12.6%, vLLM bf16 12.6% (penalised vLLM: 21.2% and 19.4%) | **Not held** at 1.5B: llama.cpp's fp16 differs from every other setup by the same amount. Precision does explain the differences among the other engines (E2). At 7B every difference is 4.8–6.2% |
 | E2 | Every engine in fp16 or bf16 is equivalent in score to the fp32 reference within ±5 points | Equivalent: every engine, both sizes, with vLLM greedy. Not shown: penalised vLLM at 1.5B (−4.6 and −2.0 points, intervals past −5) | **Held** |
-| E3 | Mistral: an engine that adds its own start token shows one unexplained token per question, and hermeval reports it | llama.cpp and Ollama add one (45,344 prompt tokens against 44,844); hermeval recorded the count but reported 0 unexplained tokens and `check` passed | **Not held** for hermeval: a gap, fixed in the next release |
+| E3 | Mistral: an engine that adds its own start token shows one unexplained token per question, and hermeval reports it | llama.cpp and Ollama add one (45,344 prompt tokens against 44,844); hermeval recorded the count but reported 0 unexplained tokens and `check` passed | **Not held** for hermeval: a gap, fixed in hermeval 0.5.0 |
 | E3 | Ollama's default repetition penalty lowers DeepSeek's score by 5 points or more, significant after correction | −3.7 points (95% interval −7.7 to +0.3), p 0.108 | **Not held** (smaller than reference 1's 11.7; 300 questions detect about 9) |
 | E4 | The deterministic modes give byte-identical answers at 1, 8 and 32 in flight | 0 of 500 answers differ, both modes | **Held** |
 | E5 | With reuse on, a shuffled order changes more than 1% of first-pass answers against the file order | vLLM prefix cache: 17.2% and 17.4% of answers, 7.6% and 7.8% of verdicts; llama.cpp prompt cache: 1.4% of answers | **Held**, but see below: the same order changes as much |
@@ -354,8 +354,8 @@ not byte-for-byte the same request.
 
 The plan expected the misdeclared flag to be blocked; `check` warns and
 lowers the level instead, and still exits 0. Both behaviours keep a run
-from claiming *hermetic*; whether a misdeclared flag should block is a
-decision for the next release. The two misses are fixed in it (below).
+from claiming *hermetic*; from hermeval 0.5.0 a misdeclared flag blocks, as
+the plan expected. The two misses are fixed in 0.5.0 too (below).
 
 ## E8: prompt format against engine
 
@@ -400,7 +400,7 @@ vLLM's penalty does not apply here: no tokens are generated.
 
 ## What hermeval missed
 
-Each goes into the next release, with a test:
+Each is fixed in hermeval 0.5.0, with a test:
 
 1. **vLLM's sampling defaults from `generation_config.json`.** `check`
    should read the model directory's file and warn, for vLLM, when it sets

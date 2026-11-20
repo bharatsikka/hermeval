@@ -98,9 +98,11 @@ def test_flags_that_contradict_vllm_prefix_caching(engine, write_spec):
     spec = write_spec(
         engine_name="vllm", engine_extra='flags = "--no-enable-prefix-caching"'
     )
-    flags = named(preflight.preflight(spec), "engine flags")
-    assert [c.status for c in flags] == ["warning"]
+    checks = preflight.preflight(spec)
+    flags = named(checks, "engine flags")
+    assert [c.status for c in flags] == ["blocked"]
     assert "enable_prefix_caching = True" in flags[0].message
+    assert preflight.blocked(checks)
 
 
 # ---- engine.flags and the context length against what the engine reports
@@ -157,7 +159,9 @@ def test_llama_cpp_flags_and_context(engine, write_spec, tmp_path):
         "engine.flags has -c 8192, but llama.cpp reports n_ctx = 4096",
         "engine.flags has -np 4, but llama.cpp reports total_slots = 1",
     ]
-    assert not preflight.blocked(wrong)
+    # A spec that misstates how the engine was started is not run.
+    assert all(c.status == "blocked" for c in named(wrong, "engine flags"))
+    assert preflight.blocked(wrong)
 
     # Eight slots sharing 32768 tokens: 4096 each, as the spec declares.
     engine.props_extra = {"total_slots": 8}

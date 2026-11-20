@@ -71,6 +71,7 @@ HERMETIC_CLEAN = (
     "deterministic mode",
     "engine flags",
     "hidden defaults",
+    "start token",
     "hardware",
     "engine build",
     "environment",
@@ -225,6 +226,7 @@ def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
     )
     _repeatability(spec, add, configuration, task, process)
     if reachable:
+        _vllm_sampling_defaults(spec, spec_path, add, process, task)
         _precision(spec, spec_path, add, configuration)
         _kernels(spec, add, configuration, process)
         _engine_build(spec, spec_path, add, process)
@@ -840,8 +842,9 @@ def _engine_flags(spec, add, configuration) -> None:
 
     Only options the engine reports are compared, and only where the
     comparison is plain; anything else in `engine.flags` is taken as written.
-    A contradiction is a warning: the flags record how the engine was
-    started, so one of the two is wrong, and the record should be corrected.
+    A contradiction blocks the run: the flags record how the engine was
+    started, so either the record is wrong or the engine is not running as
+    the spec says, and a run of it would not be a run of the spec.
     """
     name = spec["engine"]["name"]
     reported = configuration.get("reported")
@@ -858,7 +861,7 @@ def _engine_flags(spec, add, configuration) -> None:
             written += f" {declared}"
         add(
             "engine flags",
-            WARNING,
+            BLOCKED,
             f"engine.flags has {written}, but {label} reports {key} = {value}",
             "Correct engine.flags to how the engine was started, or restart "
             "the engine with the declared flags.",
@@ -906,6 +909,131 @@ def _hidden_defaults(spec, add, task=None) -> None:
                 OK,
                 f"the model sets repeat_penalty {defaults['repeat_penalty']}",
             )
+
+
+# Sampling settings vLLM takes from the model's generation_config.json
+# (unless started with --generation-config vllm), by their name there and
+# in [settings], with the value that changes nothing.
+_VLLM_SAMPLING = {
+    "repetition_penalty": 1.0,
+    "temperature": None,
+    "top_k": 0,
+    "top_p": 1.0,
+    "min_p": 0.0,
+}
+
+
+def _vllm_sampling_defaults(spec, spec_path, add, process, task=None) -> None:
+    """vLLM's sampling defaults from the model's `generation_config.json`.
+
+    vLLM applies that file's sampling settings to every request that does
+    not give them, unless it is started with `--generation-config vllm`.
+    The review's GPU runs found every vLLM run of Qwen2.5 decoding with its
+    repetition penalty (1.1), which cost up to 4.2 points; vLLM says so only
+    in its log.
+    """
+    if spec["engine"]["name"] != "vllm":
+        return
+    if task is not None and task.kind != "generate":
+        return  # nothing is generated, so no sampling setting applies
+    declared = flag_values(spec["engine"].get("flags", "")).get("generation_config")
+    seen = (process or {}).get("generation_config", False)
+    if seen is not False:
+        # The command line could be read: None means vLLM's default, "auto".
+        source = seen or "auto"
+        if declared is not None and declared != source:
+            add(
+                "engine flags",
+                BLOCKED,
+                f"engine.flags has --generation-config {declared}, but vLLM's "
+                f"command line has {'--generation-config ' + seen if seen else 'none (auto)'}",
+                "Correct engine.flags to how vLLM was started, or restart vLLM "
+                "with the declared flags.",
+            )
+            return
+        basis = "verified"
+    else:
+        source = declared or "auto"
+        basis = "declared"
+    if source == "vllm":
+        add(
+            "hidden defaults",
+            OK,
+            "vLLM was started with --generation-config vllm, so the model's "
+            "generation_config.json does not set its sampling"
+            + (
+                " (seen on its command line)"
+                if basis == "verified"
+                else " (declared in engine.flags, not verified)"
+            ),
+            basis=basis,
+        )
+        return
+    model = _model_location(spec, spec_path)
+    config_path = model / "generation_config.json" if model else None
+    if config_path is None or not config_path.is_file():
+        add(
+            "hidden defaults",
+            WARNING,
+            "vLLM takes default sampling settings (a repetition penalty, for "
+            "one) from the model's generation_config.json unless started with "
+            "--generation-config vllm, and hermeval cannot read that file"
+            + ("" if model else " (no local.model_path)"),
+            "Start vLLM with --generation-config vllm and add it to engine.flags.",
+        )
+        return
+    try:
+        config = json.loads(config_path.read_text())
+    except (OSError, ValueError) as error:
+        add(
+            "hidden defaults",
+            WARNING,
+            f"{config_path} cannot be read ({error}); vLLM applies its sampling "
+            "settings unless started with --generation-config vllm",
+            "Start vLLM with --generation-config vllm and add it to engine.flags.",
+        )
+        return
+    settings = spec["settings"]
+    greedy = _number(settings.get("temperature")) == 0
+    applied = {}
+    for key, neutral in _VLLM_SAMPLING.items():
+        value = config.get(key)
+        if value is None or key in settings or value == neutral:
+            continue
+        if key == "top_k" and _number(value) is not None and _number(value) < 1:
+            continue
+        # Without sampling, only the penalty changes which token is chosen.
+        if greedy and key != "repetition_penalty":
+            continue
+        applied[key] = value
+    if not applied:
+        add(
+            "hidden defaults",
+            OK,
+            "the model's generation_config.json sets no sampling default "
+            "that the requests leave to vLLM",
+        )
+        return
+    listed = ", ".join(f"{key} {value}" for key, value in applied.items())
+    neutral = [
+        ("settings", key, _VLLM_SAMPLING[key])
+        for key in applied
+        if _VLLM_SAMPLING[key] is not None
+    ]
+    add(
+        "hidden defaults",
+        WARNING,
+        f"vLLM applies the model's generation_config.json to every request: "
+        f"{listed}, which the spec does not set; this changes answers",
+        "Start vLLM with --generation-config vllm and add it to engine.flags"
+        + (
+            ", or add to [settings]: "
+            + ", ".join(f"{key} = {value}" for _, key, value in neutral)
+            if neutral
+            else "."
+        ),
+        neutral,
+    )
 
 
 # Hashes earlier versions computed, which still verify, and what they are.
@@ -1000,6 +1128,8 @@ def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
     rendered = found["prompts"]
     if task is not None and task.kind == "loglikelihood":
         _probe(spec, add, task, items[0], found["bodies"][0])
+    if mode in ("hermeval", "plain"):
+        _start_token(spec, spec_path, add, rendered, found["bodies"])
     if mode == "hermeval":
         _template_date(spec, spec_path, add)
         template = found["template"]
@@ -1036,6 +1166,52 @@ def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
         f"{_count(len(rendered), 'prompt')} render{'s' if len(rendered) == 1 else ''} to {tokens} tokens",
         "The template, the model's chat template or its tokenizer changed.",
     )
+
+
+def _start_token(spec, spec_path, add, rendered, bodies) -> None:
+    """A start token written twice: by the chat template, and again by an
+    engine that adds its own when it tokenizes finished text. The review's
+    GPU runs found llama.cpp and Ollama doing so with Mistral's and
+    DeepSeek's templates; the pinned token count included the extra token,
+    so nothing else caught it."""
+    name = spec["engine"]["name"]
+    label = _ENGINE_LABELS.get(name, name)
+    repeated = [p for p in rendered if p and p.get("repeated_start") is not None]
+    if repeated:
+        fix = {
+            "llama.cpp": "Start llama-server with --override-kv "
+            "tokenizer.ggml.add_bos_token=bool:false and add it to engine.flags, "
+            'or use render = "engine".',
+        }.get(name, 'Use render = "engine", so the engine applies the template itself.')
+        add(
+            "start token",
+            WARNING,
+            f"{len(repeated)} of {_count(len(rendered), 'prompt')} start with the "
+            f"same token twice (token {repeated[0]['repeated_start']}): the chat "
+            f"template writes a start token and {label} adds its own",
+            fix,
+        )
+        return
+    if name != "ollama" or spec["prompt"].get("render") != "hermeval" or not bodies:
+        return
+    # Ollama cannot report its tokens; it adds a start token to finished
+    # text, so a template that writes one gives two.
+    from hermeval import template
+
+    try:
+        start = template.find(spec, spec_path).get("bos_token") or ""
+    except (OSError, ValueError, KeyError):
+        return
+    text = bodies[0].get("prompt") or ""
+    if start and text.startswith(start):
+        add(
+            "start token",
+            WARNING,
+            f"the chat template writes the start token {start}, and Ollama adds "
+            "its own to finished text, so prompts start with it twice (Ollama "
+            "cannot report its tokens to confirm)",
+            'Use render = "engine", so Ollama applies the template itself.',
+        )
 
 
 def _template_date(spec, spec_path, add) -> None:
@@ -1259,6 +1435,14 @@ def _repeatability(spec, add, configuration=None, task=None, process=None) -> No
                     f"Start {label} with {mode[1]} and record it in engine.flags.",
                 )
             )
+            # SGLang's is among the options compared in _engine_flags.
+            if seen and name == "vllm":
+                add(
+                    "engine flags",
+                    BLOCKED,
+                    f"engine.flags declares {mode[1]}, but {source} says it is off",
+                    f"Restart {label} with {mode[1]}, or remove it from engine.flags.",
+                )
         elif basis == "verified":
             add(
                 "deterministic mode",
@@ -1497,7 +1681,10 @@ def _hardware(spec, add) -> None:
             "hardware",
             BLOCKED,
             "this machine differs from [hardware]: " + "; ".join(problems),
-            "Run on the declared hardware, or change [hardware] (a new spec hash).",
+            "Run on the declared hardware, or change [hardware] (a new spec hash). "
+            "Answers can differ on other hardware: in hermeval's GPU runs only "
+            "setups with a deterministic mode gave identical answers on two GPU "
+            "architectures; the others differed on 0.4-7.4% of verdicts.",
         )
     else:
         add(

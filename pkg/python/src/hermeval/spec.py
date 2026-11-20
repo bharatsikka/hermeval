@@ -98,6 +98,8 @@ SCHEMA: dict[str, dict[str, str]] = {
         "top_logprobs": "whole",
         "stream": "flag",
         "repeat_penalty": "number",
+        # vLLM's and SGLang's name for it.
+        "repetition_penalty": "number",
         "presence_penalty": "number",
         "frequency_penalty": "number",
         "stop": "texts",

@@ -13,7 +13,31 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-20
+
 ### Added
+
+- `check` warns (*hidden defaults*) when vLLM applies sampling defaults
+  from the model's `generation_config.json`: unless vLLM is started with
+  `--generation-config vllm`, it applies them to every request that does
+  not give them, and Qwen2.5's repetition penalty cost up to 4.2 points in
+  the review's GPU runs. The option is read from vLLM's command line
+  (recorded as `engine_process.generation_config`), or from `engine.flags`
+  when that cannot be read; the file from `local.model_path`. At
+  temperature 0 only a repetition penalty is reported.
+- `check` warns (*start token*) when prompts start with the same token
+  twice: a chat template that writes a start token, sent as finished text
+  to an engine that adds its own (llama.cpp and Ollama with Mistral's and
+  DeepSeek's templates in the review's GPU runs). Seen in the tokens on
+  llama.cpp and vLLM; inferred from the template on Ollama. The manifest's
+  `prompts.repeated_start_tokens` counts such prompts. Both items keep a
+  run below *hermetic*.
+- `repetition_penalty`, vLLM's and SGLang's name for the penalty, is a
+  known setting.
+- The report's note on runs from different hardware, `check`'s hardware
+  fix and the guide say how far answers moved between GPUs in the review's
+  runs; `docs/outputs.md` has a section on it, including vLLM in bf16
+  differing between two machines with the same GPU.
 
 - The review's GPU specs pin the prompts' tokens for the engines that
   tokenize, as `hermeval check` reported them on the RTX 4090, and the
@@ -50,6 +74,13 @@ that produced it.
 
 ### Changed
 
+- An option in `engine.flags` that the engine contradicts now stops the
+  run (it was a warning that kept the run below *hermetic*): either the
+  spec is wrong or the engine is not running as it says. The same for a
+  deterministic mode vLLM's environment shows off, and for vLLM's
+  `--generation-config` when its command line says otherwise.
+- The run shells list GNU coreutils, which the experiments' scripts use
+  (`realpath -s`), rather than relying on it being on the path.
 - CI uses fewer of the private repository's minutes: it runs on pull
   requests that are not drafts, not again on the merge to `main`; macOS runs
   by hand (for flake changes and before a release); Dependabot opens one
@@ -68,6 +99,12 @@ that produced it.
 
 ### Fixed
 
+- `hermeval parity` counted unmatched hermeval items wrongly (−1) when
+  the dataset holds the same item twice, as MMLU elementary mathematics
+  does; each harness document now takes the next answer to an identical
+  item.
+- `run-e7-e9.sh`'s install line names lm-evaluation-harness's `hf` extra,
+  which its task files need.
 - *engine build* no longer reports vLLM, SGLang or the reference engine
   as running "from the Nix store" when their uv environment's Python links
   to a Python from the store (as on a GPU machine in hermeval's shell):
@@ -607,7 +644,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/bharatsikka/hermeval/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/bharatsikka/hermeval/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/bharatsikka/hermeval/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/bharatsikka/hermeval/compare/v0.3.2...v0.3.3

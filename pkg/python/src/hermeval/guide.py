@@ -69,7 +69,12 @@ SECTIONS: list[tuple[str, list[str]]] = [
             "a setting is taken at its spec's word, and the checklist says "
             '"declared, not verified".',
             "Even at hermetic, a level does not mean the answers repeat on "
-            "other hardware. An engine can answer the same "
+            "other hardware. In hermeval's GPU runs, setups with a "
+            "deterministic mode (vLLM batch-invariant, SGLang deterministic, "
+            "the transformers reference) gave identical answers on two GPU "
+            "architectures; the others differed on 0.4-7.4% of verdicts, with "
+            "equivalent scores, and vLLM in bf16 even between two machines "
+            "with the same GPU. An engine can answer the same "
             "question differently from one pass to the next (when it batches "
             "questions, or reuses work from earlier ones); the checklist's "
             "repeatability item warns about the settings that allow it, and a "
