@@ -138,7 +138,11 @@ is right ([more](outputs.md#hermetic)).
 | `hermeval guide` | start here: the steps, what *hermetic* means and does not mean, why a run repeats its questions, and how to read a comparison | |
 | `hermeval check SPEC` | checks everything the run depends on, without sending a question | `--json` |
 | `hermeval pin SPEC` | writes what the checklist observed into the spec (the dataset, weights and prompt hashes, the engine version, the context length the engine reports, the hardware), changing only those lines and keeping comments: the UI's **Fill them in** on the command line. Suggested settings (repeats, `cache_prompt`, the scoring method, concurrency, who applies the chat template) change the experiment and are only listed; a pin that no longer matches (a changed prompt, say) is only listed, not overwritten | `--dry-run`, `--settings` (also set the suggested settings), `--accept` (overwrite pins that no longer match, after reading what changed) |
-| `hermeval run SPEC` | runs the spec after the same checks as `check`; resumes if interrupted, on the same setup (hermeval revision, environment, engine configuration, weights, GPUs); prints the score and the results directory | `--out DIR` (default `results`), `--timeout SECONDS` per answer, `--resume-anyway` (continue a run another setup started; each difference recorded in its manifest) |
+| `hermeval run SPEC` | runs the spec after the same checks as `check`; resumes if interrupted, on the same setup (hermeval revision, environment, engine configuration, weights, GPUs); prints the score and the results directory | `--out DIR` (default `results`), `--timeout SECONDS` per answer, `--allow-mismatch` (run on other rows than `content_sha256` pins, marked not comparable), `--resume-anyway` (continue a run another setup started; each difference recorded in its manifest) |
+| `hermeval suite lock LOCK REPO` | adds a Hugging Face dataset at a commit to a lock file: its source files' sizes and hashes, its rows' content hash, its licence ([how](offline.md)) | `--revision`, `--split`, `--config`, `--name`, `--licence`, `--obligations` |
+| `hermeval suite fetch LOCK` | downloads every dataset of a lock file, checked, as JSON Lines | `--out DIR` |
+| `hermeval suite verify LOCK` | checks, with no network, that a folder holds each dataset's pinned content (the folder `suite fetch` wrote, the Hub's layout, or a Hugging Face cache) | `--data DIR`, `--allow-mismatch` |
+| `hermeval convert-dataset FILE` | writes a Parquet, JSON or CSV dataset as JSON Lines, with its content hash | `--out FILE` |
 | `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv`, `--margin POINTS` (equivalence test), `--adjust bh\|none` |
 | `hermeval ui [SPEC]` | edits, checks and runs a spec (default `run.toml`), and compares runs, in the browser | `--port` (default 8765), `--no-browser` |
 | `hermeval weights PATH` | prints a model file's hash, and for GGUF its order-independent weights hash; for a model directory (vLLM, SGLang), the directory's hash | |
@@ -151,6 +155,7 @@ is right ([more](outputs.md#hermetic)).
 | `hermeval export-eee RUN` | writes a run in the Every Eval Ever schema | `--out DIR`, `--developer`, `--model-id` (the Hugging Face repository id) |
 | `hermeval hash SPEC` | prints the spec's hash and what it leaves unpinned | |
 | `hermeval --version` | prints the version | |
+| `hermeval --offline COMMAND` | any network use other than the engine's is an error (also `HERMEVAL_OFFLINE=1`) | |
 
 `hermeval --help` lists the commands with examples (and `hermeval` alone
 shows the same, pointing new users to `hermeval guide`), and `hermeval COMMAND

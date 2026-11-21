@@ -177,6 +177,7 @@ its scope, and how hermeval relates to other tools.
 | [Parity with lm-evaluation-harness](docs/parity.md) | running the same task through both tools and comparing them question by question |
 | [Developing hermeval](docs/development.md) | building, the checks CI runs, the repository's layout |
 | [Licences](docs/licences.md) | the licences of all dependencies, tools, data and models |
+| [Datasets, offline and air-gapped use](docs/offline.md) | pinning a dataset by its content, lock files, fetching on one machine and verifying on another, `--offline` |
 | [Roadmap](docs/roadmap.md) | what comes next: a pinned core suite with parity against lm-evaluation-harness, datasets that stay the user's, offline use, and 1.0 |
 | [Changelog](CHANGELOG.md) and [releasing](docs/releasing.md) | what changed in each version, and how a release is made |
 | [Contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md) | how to report a problem or propose a change |
@@ -196,7 +197,7 @@ nix flake check -L     # what CI runs
 [Developing hermeval](docs/development.md) describes the checks and the
 repository's layout.
 
-Status: early (0.6.4). Tested live on llama.cpp and Ollama (CPU and GPU), and
+Status: early (0.6.5). Tested live on llama.cpp and Ollama (CPU and GPU), and
 on vLLM, SGLang and the transformers reference engine (NVIDIA RTX 4090 and
 A40; see the [GPU results](experiments/feasibility/GPU-RESULTS.md) and the
 [review's GPU results](experiments/review-gpu/RESULTS.md)), including multiple
@@ -215,7 +216,7 @@ repository" button reads [CITATION.cff](CITATION.cff); in BibTeX:
   author  = {Sikka, Bharat},
   title   = {hermeval: hermetic {LLM} evaluation},
   year    = {2026},
-  version = {0.6.4},
+  version = {0.6.5},
   url     = {https://github.com/bharatsikka/hermeval},
   license = {Apache-2.0}
 }

@@ -34,22 +34,14 @@ from hermeval.spec import (
 )
 
 
-def load_items(path: Path, limit: int | None) -> list[dict[str, Any]]:
-    """Dataset items from a JSON Lines file: the first `limit`, in file order."""
-    items = []
-    with open(path, encoding="utf-8") as file:
-        for number, line in enumerate(file, start=1):
-            if not line.strip():
-                continue
-            try:
-                item = json.loads(line)
-            except ValueError as error:
-                raise ValueError(
-                    f"{path}, line {number}: not JSON ({error})"
-                ) from error
-            if not isinstance(item, dict):
-                raise ValueError(f"{path}, line {number}: not a JSON object")
-            items.append(item)
+def load_items(
+    path: Path, limit: int | None, declared_format: str | None = None
+) -> list[dict[str, Any]]:
+    """Dataset items from a JSON Lines, JSON, Parquet or CSV file
+    (`hermeval.datasets`): the first `limit`, in file order."""
+    from hermeval import datasets
+
+    items = datasets.read_rows(Path(path), declared_format)
     return items[:limit] if limit else items
 
 
@@ -285,7 +277,9 @@ def request_order(spec: dict[str, Any], count: int) -> list[int]:
     return order
 
 
-def prepare(spec_path: str | Path, checked: dict | None = None) -> dict[str, Any]:
+def prepare(
+    spec_path: str | Path, checked: dict | None = None, allow_mismatch: bool = False
+) -> dict[str, Any]:
     """Load the spec, check the declared hashes and build the manifest.
 
     `checked` holds what `preflight` rendered (see its `keep`). Its prompts
@@ -302,13 +296,28 @@ def prepare(spec_path: str | Path, checked: dict | None = None) -> dict[str, Any
     endpoint = local["endpoint"].rstrip("/")
     engines.use_key(endpoint, local.get("api_key_env"))
 
+    from hermeval import datasets
+
     dataset_path = (spec_path.parent / local["dataset_path"]).resolve()
     dataset_sha256 = sha256_file(dataset_path)
+    content_sha256 = datasets.content_sha256(
+        datasets.read_rows(dataset_path, spec["dataset"].get("format"))
+    )
     declared = spec["dataset"].get("sha256")
-    if declared and declared != dataset_sha256:
-        raise ValueError(
+    declared_content = spec["dataset"].get("content_sha256")
+    # The rows decide: the same rows in another file are the pinned data.
+    mismatch = None
+    if declared_content and declared_content != content_sha256:
+        mismatch = (
+            f"the dataset's rows hash to {content_sha256}, the spec pins "
+            f"content_sha256 {declared_content}"
+        )
+    elif not declared_content and declared and declared != dataset_sha256:
+        mismatch = (
             f"{dataset_path} has sha256 {dataset_sha256}, the spec declares {declared}"
         )
+    if mismatch and not allow_mismatch:
+        raise ValueError(mismatch)
 
     model_sha256 = None
     if local.get("model_path"):
@@ -328,10 +337,18 @@ def prepare(spec_path: str | Path, checked: dict | None = None) -> dict[str, Any
     ):
         items, rendered = checked["items"], checked["rendered"]
     else:
-        items = load_items(dataset_path, spec["dataset"].get("items"))
+        items = load_items(
+            dataset_path, spec["dataset"].get("items"), spec["dataset"].get("format")
+        )
         rendered = render_all(spec, spec_path, endpoint, items)
 
     record = manifest.build(spec, spec_path, endpoint, dataset_sha256, model_sha256)
+    record.setdefault("dataset", {})["content_sha256_observed"] = content_sha256
+    if mismatch:
+        # Run with --allow-mismatch: other data than the pin, so the results
+        # are not comparable with runs on the pinned data.
+        record["comparable"] = False
+        record["not_comparable_because"] = [mismatch]
     record["prompts"] = _prompts_summary(
         spec,
         rendered["prompts"],
@@ -494,7 +511,7 @@ def whole_file_pin(
     cached = (_pin_cache() or {}).get(key)
     if cached:
         return cached
-    every = load_items(path, None)
+    every = load_items(path, None, spec["dataset"].get("format"))
     prompts = list(used)
     if len(every) > len(used):
         prompts += render_all(
@@ -744,6 +761,7 @@ def run(
     cancel: threading.Event | None = None,
     on_start: Callable[[Path, int, int], None] | None = None,
     resume_anyway: bool = False,
+    allow_mismatch: bool = False,
 ) -> Path:
     """Run the spec and return the directory the results are in.
 
@@ -764,7 +782,7 @@ def run(
 
     # The prompts the checklist rendered are reused, so each is rendered once.
     checked: dict[str, Any] = {}
-    checks = preflight.preflight(spec_path, keep=checked)
+    checks = preflight.preflight(spec_path, keep=checked, allow_mismatch=allow_mismatch)
     if preflight.blocked(checks):
         refused = [c for c in checks if c.status == preflight.BLOCKED]
         lines = [f"the checklist has {len(refused)} item(s) to fix before a run:"]
@@ -774,7 +792,7 @@ def run(
                 lines.append(f"    -> {check.fix}")
         lines.append(f"(hermeval check {spec_path} shows the whole checklist)")
         raise ValueError("\n".join(lines))
-    prepared = prepare(spec_path, checked)
+    prepared = prepare(spec_path, checked, allow_mismatch)
     # The level the checks reach before any answer; the summary gives the
     # level the finished run keeps (hermetic only if its repeats agree).
     prepared["manifest"]["level"] = preflight.level(checks)

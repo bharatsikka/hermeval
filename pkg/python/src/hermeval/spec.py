@@ -70,6 +70,11 @@ SCHEMA: dict[str, dict[str, str]] = {
         "split": "text",
         "items": "whole",
         "sha256": "text",
+        # The rows' content hash (hermeval.datasets): the same rows in
+        # another file or format still match.
+        "content_sha256": "text",
+        # jsonl, json, parquet or csv; by default from the file's extension.
+        "format": "text",
         "licence": "text",
         # Where the file came from, e.g. hf://openai/gsm8k@<commit>
         # (`hermeval fetch-dataset` prints it); recorded with the run.

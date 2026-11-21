@@ -37,7 +37,11 @@ first draft of this page.
 - **Refuse what cannot be reproduced.** Harness features hermeval does not
   implement stay refused, with the reason, as today.
 
-## Phase A1: the foundations, and a first wave (0.7)
+## Phase A1: the foundations, and a first wave
+
+Items 1, 2, 3, 5 and 7 are in hermeval 0.6.5 (content hashes, lock files,
+local formats, `suite fetch` and `suite verify`, `--offline`, the offline
+guide). Items 4 and 6 come next.
 
 1. **Content hashes and a suite lock file.** The lock file records, for
    each file: the repository, commit, files with their size and source

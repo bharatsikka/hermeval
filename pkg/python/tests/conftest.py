@@ -550,3 +550,13 @@ def write_gguf(path, metadata, tensors):
     header += b"\0" * (-len(header) % 32)
     path.write_bytes(header + data)
     return path
+
+
+@pytest.fixture(autouse=True)
+def _online_again():
+    """`hermeval --offline` sets HERMEVAL_OFFLINE for the process; a test
+    that runs it must not leave later tests offline."""
+    import os
+
+    yield
+    os.environ.pop("HERMEVAL_OFFLINE", None)

@@ -13,6 +13,50 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-11-22
+
+### Added
+
+Datasets that stay the user's, and offline use (the roadmap's first
+foundations, after the expert review's comments on it):
+
+- `[dataset] content_sha256`: the rows' content hash (canonical JSON per
+  row, in order), beside the file's `sha256`. The same rows in another file,
+  format or escaping are accepted, with a note: the GSM8K test set from
+  OpenAI's GitHub and from the Hub hash differently as files and identically
+  as content. `check` offers both pins.
+- Other rows than the pin stop a run; `hermeval run --allow-mismatch` runs
+  it anyway, marked `comparable = false` in the manifest, at the *declared*
+  level, and *not comparable* in the report. Never only a warning.
+- Datasets in JSON, Parquet (with pyarrow) and CSV, read from a local path,
+  besides JSON Lines (`[dataset] format`, else the extension), and
+  `hermeval convert-dataset`.
+- Lock files: `hermeval suite lock` pins a Hugging Face dataset (repository,
+  commit, source files with size and sha256, rows, content hash, licence and
+  obligations); `suite fetch` downloads and checks them, converting Parquet
+  to JSON Lines at once; `suite verify` checks a folder with no network, in
+  the layout `suite fetch` writes, the Hub's, or a Hugging Face cache, and
+  names the command that fetches what is missing.
+- `hermeval --offline` (or `HERMEVAL_OFFLINE=1`): any network use other
+  than the engine's is an error.
+- `docs/offline.md`: pinning by content, lock files, and carrying an
+  evaluation to an air-gapped machine.
+- `fetch-dataset` prints the content hash too.
+- The UI's Dataset tab takes any of the formats, shows the file's format
+  and both hashes (**Hash the file** fills both), and its preview reads
+  every format; the Run tab has **Allow other data than the pinned
+  content**, which runs with `--allow-mismatch`. The spec reference lists
+  the formats and what each holds.
+- The Dataset tab asks **Where is your dataset?** and shows only that
+  choice's fields: **A file I already have** (the path, relative or
+  absolute, with where it points and whether the file is there, and the
+  format), or **Download it from the Hugging Face Hub** (repository, commit,
+  configuration, split; **Download it** fetches one split once and fills in
+  the path, both hashes and `dataset.source`). A spec downloaded from the Hub
+  opens in that mode with its fields filled in.
+- `nix run` (the command line and the UI) has uv, at the flake's Python, so
+  Parquet datasets can be fetched without pyarrow there too.
+
 ### Added
 
 - `docs/roadmap.md`: the plan towards a pinned core suite with parity
@@ -920,7 +964,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.4...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.5...HEAD
+[0.6.5]: https://github.com/bharatsikka/hermeval/compare/v0.6.4...v0.6.5
 [0.6.4]: https://github.com/bharatsikka/hermeval/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/bharatsikka/hermeval/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/bharatsikka/hermeval/compare/v0.6.1...v0.6.2

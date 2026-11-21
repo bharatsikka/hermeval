@@ -76,6 +76,10 @@ def test_another_dataset_file_is_pointed_out(engine, write_spec, tmp_path):
     manifest = json.loads(path.read_text())
     manifest["dataset"]["sha256_observed"] = "0" * 64
     path.write_text(json.dumps(manifest))
+    # Another file with the same rows is the same data.
+    assert any("the same rows" in w for w in analyse([first, second])["warnings"])
+    manifest["dataset"]["content_sha256_observed"] = "1" * 64
+    path.write_text(json.dumps(manifest))
     assert any(
         "another dataset file" in w for w in analyse([first, second])["warnings"]
     )

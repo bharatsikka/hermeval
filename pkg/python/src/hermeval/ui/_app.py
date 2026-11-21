@@ -403,18 +403,104 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
         ),
         ui.output_ui("checks_model"),
     )
+    # A spec downloaded from the Hub records where from: fill the Hub fields.
+    hub_source = L.hub_parts(str(start.get("dataset__source") or ""))
     dataset_tab = ui.nav_panel(
         "Dataset",
         _lede(
-            "The questions, as a JSON Lines file: one question per line, with "
-            "its reference answer (and, for multiple choice, its choices). "
-            "How an answer is scored is set on the Task tab."
+            "The questions: a file with one object per question, holding the "
+            "question and its reference answer (and, for multiple choice, its "
+            "choices). JSON Lines (one object per line), JSON (a list of "
+            "objects), Parquet or CSV. hermeval never downloads it during a run: "
+            "the file is yours, pinned by its hashes. How an answer is scored is "
+            "set on the Task tab."
+        ),
+        ui.input_select(
+            "dataset_kind",
+            _label("dataset_kind", "Where is your dataset?"),
+            {
+                "file": "A file I already have",
+                "hub": "Download it from the Hugging Face Hub",
+            },
+            selected="hub"
+            if str(start.get("dataset__source") or "").startswith("hf://")
+            else "file",
+            width="26rem",
+        ),
+        ui.panel_conditional(
+            "input.dataset_kind === 'file'",
+            tags.div(
+                tags.div(
+                    text(
+                        "local",
+                        "dataset_path",
+                        "Dataset file (path)",
+                        "questions.jsonl, or /data/gsm8k/test.jsonl",
+                    ),
+                    ui.output_ui("dataset_where"),
+                ),
+                text(
+                    "dataset",
+                    "format",
+                    "Format",
+                    "jsonl, json, parquet or csv (default: from the extension)",
+                ),
+                class_="hv-grid",
+            ),
+        ),
+        ui.panel_conditional(
+            "input.dataset_kind === 'hub'",
+            _hint(
+                "Downloads one split of a dataset once, at a fixed commit, as a "
+                "JSON Lines file next to the spec, and fills in its path, both "
+                "hashes and where it came from. Nothing is downloaded during a "
+                "run. On a machine with no network, choose A file I already have "
+                "and copy the file in."
+            ),
+            tags.div(
+                ui.input_text(
+                    "hub_repository",
+                    _label("hub_repository", "Repository"),
+                    value=hub_source[0],
+                    placeholder="for example openai/gsm8k",
+                ),
+                ui.input_text(
+                    "hub_revision",
+                    _label("hub_revision", "Commit"),
+                    value=hub_source[1],
+                    placeholder="40 hexadecimal characters, from the dataset's history",
+                ),
+                ui.input_text(
+                    "hub_config",
+                    _label("hub_config", "Configuration (if it has several)"),
+                    value=hub_source[2],
+                    placeholder="for example main",
+                ),
+                ui.input_text(
+                    "hub_split",
+                    _label("hub_split", "Split"),
+                    value=hub_source[3],
+                    placeholder="for example test",
+                ),
+                class_="hv-grid",
+            ),
+            _button_tip(
+                "hub_fetch",
+                ui.input_action_button(
+                    "hub_fetch", "Download it", class_="btn-outline-secondary"
+                ),
+            ),
+            ui.output_ui("hub_saved"),
+            text(
+                "dataset",
+                "source",
+                "Where the file came from",
+                "filled in by Download it",
+            ),
         ),
         tags.div(
             text("dataset", "name", "Name", "my-questions"),
-            text("local", "dataset_path", "File", "questions.jsonl"),
             number("dataset", "items", "Use the first (0 for all)", min=0),
-            tags.div(),
             text("scoring", "question_field", "Question field", "question"),
             text("scoring", "answer_field", "Answer field", "answer"),
             text("dataset", "licence", "Licence", "for example MIT or CC-BY-SA-4.0"),
@@ -423,6 +509,11 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
         tags.div(
             tags.div(
                 text("dataset", "sha256", "File hash"), class_="hv-mono", style="flex:1"
+            ),
+            tags.div(
+                text("dataset", "content_sha256", "Content hash"),
+                class_="hv-mono",
+                style="flex:1",
             ),
             _button_tip(
                 "hash_dataset",
@@ -683,6 +774,14 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
             ui.input_checkbox(
                 "resume_anyway",
                 _label("resume_anyway", "Continue a run started on another setup"),
+                value=False,
+            ),
+            ui.input_checkbox(
+                "allow_mismatch",
+                _label(
+                    "allow_mismatch",
+                    "Allow other data than the pinned content (not comparable)",
+                ),
                 value=False,
             ),
             class_="hv-boxes",
@@ -1088,7 +1187,17 @@ def make_app(path: str | Path) -> App:
             if not target.is_file():
                 ui.notification_show(f"{target} does not exist.", type="error")
                 return
+            from hermeval import datasets
+
             ui.update_text("dataset__sha256", value=sha256_file(target))
+            try:
+                rows = datasets.read_rows(target, input.dataset__format() or None)
+            except (OSError, ValueError) as error:
+                ui.notification_show(str(error), type="error")
+                return
+            ui.update_text(
+                "dataset__content_sha256", value=datasets.content_sha256(rows)
+            )
 
         @reactive.effect
         @reactive.event(input.hash_model)
@@ -1263,7 +1372,8 @@ def make_app(path: str | Path) -> App:
                 parts += [
                     tags.p(
                         f"It also suggests {settings} setting"
-                        f"{'s' if settings != 1 else ''} that change the "
+                        f"{'s' if settings != 1 else ''} that "
+                        f"{'change' if settings != 1 else 'changes'} the "
                         "experiment (scoring, repeats, caches, concurrency), so "
                         "they are applied only on purpose.",
                         class_="hv-hint",
@@ -1332,6 +1442,99 @@ def make_app(path: str | Path) -> App:
             return _level_view(L.level_groups(checks()))
 
         # ---- previews
+
+        @render.ui
+        def dataset_where() -> Tag | None:
+            """Where the path points, and whether a file is there."""
+            from hermeval import datasets
+
+            typed = input.local__dataset_path().strip()
+            if not typed:
+                return None
+            target = resolve(typed)
+            if not target.is_file():
+                return tags.div(
+                    f"Not found: {target}",
+                    class_="hv-hint",
+                    style="color:var(--hv-bad)",
+                )
+            try:
+                kind = datasets.format_of(target, input.dataset__format() or None)
+            except ValueError:
+                kind = "?"
+            names = {
+                "jsonl": "JSON Lines",
+                "json": "JSON",
+                "parquet": "Parquet",
+                "csv": "CSV",
+            }
+            return tags.div(
+                f"Found: {target} ({names.get(kind, kind)})", class_="hv-hint"
+            )
+
+        @render.ui
+        def hub_saved() -> Tag | None:
+            """In Hub mode: the file Download it saved, once it is there."""
+            typed = input.local__dataset_path().strip()
+            source = input.dataset__source().strip()
+            if not (typed and source.startswith("hf://")):
+                return None
+            target = resolve(typed)
+            if not target.is_file():
+                return None
+            return tags.div(f"Saved as {target}", class_="hv-hint")
+
+        @reactive.effect
+        @reactive.event(input.hub_fetch)
+        def _hub_fetch() -> None:
+            from hermeval import harness, suite
+
+            repository = input.hub_repository().strip()
+            revision = input.hub_revision().strip()
+            split = input.hub_split().strip()
+            config = input.hub_config().strip() or None
+            if suite.offline():
+                ui.notification_show(
+                    "hermeval is offline (--offline): copy the file in instead.",
+                    type="warning",
+                )
+                return
+            if not (repository and revision and split):
+                ui.notification_show(
+                    "Give the repository, the commit and the split.", type="warning"
+                )
+                return
+            name = suite.flat_name(repository, config, split)
+            target = path.parent / name
+            try:
+                with ui.Progress() as progress:
+                    progress.set(message="Downloading", detail=f"{repository} {split}")
+                    found = harness.fetch_dataset(
+                        repository, revision, split, target, config
+                    )
+            except (OSError, ValueError) as error:
+                message = str(error).replace(
+                    "choose one with --config", "write one in Configuration"
+                )
+                ui.notification_show(message, type="error", duration=12)
+                return
+            where = f"{config}/" if config else ""
+            ui.update_text("local__dataset_path", value=name)
+            ui.update_text("dataset__sha256", value=found["sha256"])
+            ui.update_text("dataset__content_sha256", value=found["content_sha256"])
+            ui.update_text(
+                "dataset__source", value=f"hf://{repository}@{revision}/{where}{split}"
+            )
+            # A new spec's placeholder name gives way to the dataset's.
+            if input.dataset__name().strip() in ("", "my-questions"):
+                ui.update_text("dataset__name", value=repository)
+            ui.notification_show(
+                f"Downloaded {found['rows']} rows to {name}. Save to keep it in the "
+                f"spec. Check the dataset's licence on its card: "
+                f"https://huggingface.co/datasets/{repository}",
+                type="message",
+                duration=8,
+            )
 
         @render.ui
         def dataset_preview() -> Tag:
@@ -1485,7 +1688,7 @@ def server_with_runs(
                 state["right"] = state.get("right", 0) + bool(record["correct"])
                 state["last"] = record["text"]
 
-        def work(folder_now: Path, anyway: bool) -> None:
+        def work(folder_now: Path, anyway: bool, mismatch: bool = False) -> None:
             try:
                 directory = runner.run(
                     path,
@@ -1494,6 +1697,7 @@ def server_with_runs(
                     cancel=cancel,
                     on_start=on_start,
                     resume_anyway=anyway,
+                    allow_mismatch=mismatch,
                 )
                 outcome = {"status": "finished", "directory": str(directory)}
             except runner.Stopped as stopped:
@@ -1515,7 +1719,7 @@ def server_with_runs(
             if not path.exists():
                 ui.notification_show("Save the spec first.", type="warning")
                 return
-            found = preflight.preflight(path)
+            found = preflight.preflight(path, allow_mismatch=input.allow_mismatch())
             if preflight.blocked(found):
                 ui.notification_show(
                     "The checklist has items to fix before the run can start.",
@@ -1525,7 +1729,9 @@ def server_with_runs(
                 return
             cancel.clear()
             thread = threading.Thread(
-                target=work, args=(folder(), input.resume_anyway()), daemon=True
+                target=work,
+                args=(folder(), input.resume_anyway(), input.allow_mismatch()),
+                daemon=True,
             )
             with lock:
                 state.clear()

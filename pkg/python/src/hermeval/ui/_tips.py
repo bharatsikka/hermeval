@@ -40,8 +40,24 @@ FIELDS = {
     "other formats.",
     # Dataset
     "dataset__name": "A name for the question set, recorded with the run.",
-    "local__dataset_path": "The questions file: JSON Lines, one JSON object per line. "
-    "Not part of the spec's hash.",
+    "local__dataset_path": "Where your questions file is: a path relative to the "
+    "spec file's folder (questions.jsonl), or absolute (/data/gsm8k/test.jsonl). "
+    "JSON Lines, JSON, Parquet or CSV. The path is not pinned, the file's hashes "
+    "are, so the file can move.",
+    "dataset_kind": "A file you already have (downloaded, made yourself, or copied "
+    "to a machine with no network), or a split hermeval downloads once from the "
+    "Hugging Face Hub. Either way a run reads the file; nothing is downloaded "
+    "during a run.",
+    "dataset__source": "Where the file came from, recorded with the run, e.g. "
+    "hf://openai/gsm8k@<commit>/main/test. Download it fills it in.",
+    "hub_repository": "The dataset's name on the Hugging Face Hub, as in its "
+    "address: openai/gsm8k for huggingface.co/datasets/openai/gsm8k.",
+    "hub_revision": "The commit to download, so that everyone gets the same data: "
+    "the full id from the dataset's Files and versions history (a branch name "
+    "such as main can move, so it is refused).",
+    "hub_config": "Some datasets have several configurations (GSM8K: main and "
+    "socratic). Leave empty if there is only one; hermeval says when one is needed.",
+    "hub_split": "Which part to download: usually test (or validation, train).",
     "dataset__items": "Use only the first N questions, in file order. 0 uses them all.",
     "scoring__question_field": "The field in each line that holds the question.",
     "scoring__answer_field": "The field that holds the reference answer: for the "
@@ -83,8 +99,15 @@ FIELDS = {
     "task__num_fewshot": "Examples shown before each question, drawn from "
     "local.fewshot_path as lm-evaluation-harness draws them (its seed 1234). "
     "0 runs the task zero-shot, as lm_eval --num_fewshot 0 does.",
-    "dataset__sha256": "A fingerprint of the questions file. A run stops if the file "
-    "has changed since.",
+    "dataset__sha256": "A fingerprint of the file's bytes. Another file stops the "
+    "run, unless the content hash below matches: the same rows in another file "
+    "or format are the same data.",
+    "dataset__content_sha256": "A fingerprint of the rows themselves (each row as "
+    "canonical JSON, in order), whatever the file's format or escaping. It "
+    "decides whether runs used the same data; other rows stop the run.",
+    "dataset__format": "jsonl (one JSON object per line), json (a list of objects, "
+    "or an object with a data list), parquet (needs pyarrow) or csv (every value "
+    "as text). Left empty, it comes from the file's extension.",
     # Prompt
     "prompt__system": "Instructions sent before every question, as the system "
     "message. Leave empty for none.",
@@ -136,6 +159,9 @@ FIELDS = {
     "same hermeval revision and environment, engine configuration, weights and "
     "GPUs. Tick this to continue it on this one; the run's manifest then records "
     "each difference (--resume-anyway).",
+    "allow_mismatch": "Run on a dataset whose rows differ from the pinned content "
+    "hash. The run is marked not comparable: its level is declared and the "
+    "report says its results say nothing about the pinned data (--allow-mismatch).",
     "compare_baseline": "The run every other run is compared with.",
     "compare_others": "One or more runs to compare with the baseline, on the same "
     "questions.",
@@ -156,7 +182,10 @@ BUTTONS = {
     "what is measured, so they are never applied by Fill them in.",
     "hash_model": "Compute the model's fingerprint from the path above. Large files "
     "take a while.",
-    "hash_dataset": "Compute the questions file's fingerprint.",
+    "hub_fetch": "Download that split once, as a JSON Lines file next to the spec, "
+    "and fill in the path, both hashes and where it came from. Disabled offline.",
+    "hash_dataset": "Compute the questions file's fingerprints: its bytes and its "
+    "rows.",
     "render": "Ask the engine, or apply the template here, and show the exact text the "
     "model receives for the first question.",
     "run_start": "Run the saved spec. It will not start while the checklist has an item "

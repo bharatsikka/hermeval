@@ -41,6 +41,9 @@ FIELDS = [
     ("dataset", "name", "text"),
     ("dataset", "items", "int"),
     ("dataset", "sha256", "text"),
+    ("dataset", "content_sha256", "text"),
+    ("dataset", "source", "text"),
+    ("dataset", "format", "text"),
     ("dataset", "licence", "text"),
     ("prompt", "system", "area"),
     ("prompt", "template", "area"),
@@ -308,10 +311,18 @@ def apply_fixes(
     return spec, count
 
 
-def preview_items(path: Path, count: int = 3) -> list[dict[str, Any]]:
-    """The first items of a JSON Lines file; empty when it cannot be read."""
-    items = []
+def preview_items(
+    path: Path, count: int = 3, declared_format: str | None = None
+) -> list[dict[str, Any]]:
+    """The first items of a dataset file (JSON Lines, JSON, Parquet or CSV);
+    empty when it cannot be read. A JSON Lines file is read only as far as
+    needed."""
+    from hermeval import datasets
+
     try:
+        if datasets.format_of(Path(path), declared_format) != "jsonl":
+            return datasets.read_rows(Path(path), declared_format)[:count]
+        items = []
         with open(path, encoding="utf-8") as file:
             for line in file:
                 if line.strip():
@@ -551,3 +562,15 @@ def side_by_side(
             }
         )
     return rows
+
+
+def hub_parts(source: str) -> tuple[str, str, str, str]:
+    """hf://<repository>@<commit>/[<config>/]<split> as its four parts."""
+    if not source.startswith("hf://") or "@" not in source:
+        return "", "", "", ""
+    repository, _, rest = source[len("hf://") :].partition("@")
+    revision, _, where = rest.partition("/")
+    parts = where.split("/")
+    split = parts[-1] if parts and parts[-1] else ""
+    config = "/".join(parts[:-1])
+    return repository, revision, config, split
