@@ -47,11 +47,13 @@ foundations, after the expert review's comments on it):
   every format; the Run tab has **Allow other data than the pinned
   content**, which runs with `--allow-mismatch`. The spec reference lists
   the formats and what each holds.
-- The Dataset tab's path field says what it takes (a relative or absolute
-  path, with an example) and shows where the path points and whether the
-  file is there; **Get it from the Hugging Face Hub**, folded away, downloads
-  one split at a commit on request and fills in the path, both hashes and
-  `dataset.source`.
+- The Dataset tab asks **Where is your dataset?** and shows only that
+  choice's fields: **A file I already have** (the path, relative or
+  absolute, with where it points and whether the file is there, and the
+  format), or **Download it from the Hugging Face Hub** (repository, commit,
+  configuration, split; **Download it** fetches one split once and fills in
+  the path, both hashes and `dataset.source`). A spec downloaded from the Hub
+  opens in that mode with its fields filled in.
 - `nix run` (the command line and the UI) has uv, at the flake's Python, so
   Parquet datasets can be fetched without pyarrow there too.
 

@@ -403,6 +403,8 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
         ),
         ui.output_ui("checks_model"),
     )
+    # A spec downloaded from the Hub records where from: fill the Hub fields.
+    hub_source = _hub_parts(str(start.get("dataset__source") or ""))
     dataset_tab = ui.nav_panel(
         "Dataset",
         _lede(
@@ -413,28 +415,95 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
             "the file is yours, pinned by its hashes. How an answer is scored is "
             "set on the Task tab."
         ),
+        ui.input_select(
+            "dataset_kind",
+            _label("dataset_kind", "Where is your dataset?"),
+            {
+                "file": "A file I already have",
+                "hub": "Download it from the Hugging Face Hub",
+            },
+            selected="hub"
+            if str(start.get("dataset__source") or "").startswith("hf://")
+            else "file",
+            width="26rem",
+        ),
+        ui.panel_conditional(
+            "input.dataset_kind === 'file'",
+            tags.div(
+                tags.div(
+                    text(
+                        "local",
+                        "dataset_path",
+                        "Dataset file (path)",
+                        "questions.jsonl, or /data/gsm8k/test.jsonl",
+                    ),
+                    ui.output_ui("dataset_where"),
+                ),
+                text(
+                    "dataset",
+                    "format",
+                    "Format",
+                    "jsonl, json, parquet or csv (default: from the extension)",
+                ),
+                class_="hv-grid",
+            ),
+        ),
+        ui.panel_conditional(
+            "input.dataset_kind === 'hub'",
+            _hint(
+                "Downloads one split of a dataset once, at a fixed commit, as a "
+                "JSON Lines file next to the spec, and fills in its path, both "
+                "hashes and where it came from. Nothing is downloaded during a "
+                "run. On a machine with no network, choose A file I already have "
+                "and copy the file in."
+            ),
+            tags.div(
+                ui.input_text(
+                    "hub_repository",
+                    _label("hub_repository", "Repository"),
+                    value=hub_source[0],
+                    placeholder="for example openai/gsm8k",
+                ),
+                ui.input_text(
+                    "hub_revision",
+                    _label("hub_revision", "Commit"),
+                    value=hub_source[1],
+                    placeholder="40 hexadecimal characters, from the dataset's history",
+                ),
+                ui.input_text(
+                    "hub_config",
+                    _label("hub_config", "Configuration (if it has several)"),
+                    value=hub_source[2],
+                    placeholder="for example main",
+                ),
+                ui.input_text(
+                    "hub_split",
+                    _label("hub_split", "Split"),
+                    value=hub_source[3],
+                    placeholder="for example test",
+                ),
+                class_="hv-grid",
+            ),
+            _button_tip(
+                "hub_fetch",
+                ui.input_action_button(
+                    "hub_fetch", "Download it", class_="btn-outline-secondary"
+                ),
+            ),
+            ui.output_ui("hub_saved"),
+            text(
+                "dataset",
+                "source",
+                "Where the file came from",
+                "filled in by Download it",
+            ),
+        ),
         tags.div(
             text("dataset", "name", "Name", "my-questions"),
-            tags.div(
-                text(
-                    "local",
-                    "dataset_path",
-                    "Dataset file (path)",
-                    "questions.jsonl, or /data/gsm8k/test.jsonl",
-                ),
-                ui.output_ui("dataset_where"),
-            ),
             number("dataset", "items", "Use the first (0 for all)", min=0),
-            tags.div(),
             text("scoring", "question_field", "Question field", "question"),
             text("scoring", "answer_field", "Answer field", "answer"),
             text("dataset", "licence", "Licence", "for example MIT or CC-BY-SA-4.0"),
-            text(
-                "dataset",
-                "format",
-                "Format",
-                "jsonl, json, parquet or csv (default: from the extension)",
-            ),
             class_="hv-grid",
         ),
         tags.div(
@@ -453,51 +522,6 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
                 ),
             ),
             class_="hv-row",
-        ),
-        tags.details(
-            tags.summary("Don't have the file? Get it from the Hugging Face Hub"),
-            _hint(
-                "Downloads one split of a dataset once, at a fixed commit, as a "
-                "JSON Lines file next to the spec, and fills in the path, both "
-                "hashes and where it came from. Nothing is downloaded during a "
-                "run. On a machine with no network, copy the file in instead."
-            ),
-            tags.div(
-                ui.input_text(
-                    "hub_repository",
-                    _label("hub_repository", "Repository"),
-                    placeholder="for example openai/gsm8k",
-                ),
-                ui.input_text(
-                    "hub_revision",
-                    _label("hub_revision", "Commit"),
-                    placeholder="40 hexadecimal characters, from the dataset's history",
-                ),
-                ui.input_text(
-                    "hub_config",
-                    _label("hub_config", "Configuration (if it has several)"),
-                    placeholder="for example main",
-                ),
-                ui.input_text(
-                    "hub_split",
-                    _label("hub_split", "Split"),
-                    placeholder="for example test",
-                ),
-                class_="hv-grid",
-            ),
-            _button_tip(
-                "hub_fetch",
-                ui.input_action_button(
-                    "hub_fetch", "Download it", class_="btn-outline-secondary"
-                ),
-            ),
-            text(
-                "dataset",
-                "source",
-                "Where the file came from",
-                "filled in by Download it",
-            ),
-            class_="hv-details",
         ),
         ui.output_ui("dataset_preview"),
         ui.output_ui("checks_dataset"),
@@ -974,6 +998,18 @@ def _report_table(markdown: str) -> Tag:
     return tags.div(*blocks, class_="hv-scroll")
 
 
+def _hub_parts(source: str) -> tuple[str, str, str, str]:
+    """hf://<repository>@<commit>/[<config>/]<split> as its four parts."""
+    if not source.startswith("hf://") or "@" not in source:
+        return "", "", "", ""
+    repository, _, rest = source[len("hf://") :].partition("@")
+    revision, _, where = rest.partition("/")
+    parts = where.split("/")
+    split = parts[-1] if parts and parts[-1] else ""
+    config = "/".join(parts[:-1])
+    return repository, revision, config, split
+
+
 def _caption(line: str) -> Tag:
     """A report caption: a short title in capitals, and its explanation, if
     any, in ordinary text beneath, rather than a long sentence in capitals.
@@ -1447,6 +1483,18 @@ def make_app(path: str | Path) -> App:
             return tags.div(
                 f"Found: {target} ({names.get(kind, kind)})", class_="hv-hint"
             )
+
+        @render.ui
+        def hub_saved() -> Tag | None:
+            """In Hub mode: the file Download it saved, once it is there."""
+            typed = input.local__dataset_path().strip()
+            source = input.dataset__source().strip()
+            if not (typed and source.startswith("hf://")):
+                return None
+            target = resolve(typed)
+            if not target.is_file():
+                return None
+            return tags.div(f"Saved as {target}", class_="hv-hint")
 
         @reactive.effect
         @reactive.event(input.hub_fetch)

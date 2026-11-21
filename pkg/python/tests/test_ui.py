@@ -394,3 +394,16 @@ def test_checklist_by_level():
     groups = {g["level"]: g for g in L.level_groups(declared_mode)}
     assert groups["hermetic"]["todo"] == 1
     assert groups["hermetic"]["state"] == "next"
+
+
+def test_hub_source_is_split_into_its_parts():
+    from hermeval.ui._app import _hub_parts
+
+    assert _hub_parts("hf://openai/gsm8k@abc/main/test") == (
+        "openai/gsm8k",
+        "abc",
+        "main",
+        "test",
+    )
+    assert _hub_parts("hf://cais/mmlu@abc/test") == ("cais/mmlu", "abc", "", "test")
+    assert _hub_parts("my own file") == ("", "", "", "")

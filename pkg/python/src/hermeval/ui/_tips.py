@@ -43,11 +43,13 @@ FIELDS = {
     "local__dataset_path": "Where your questions file is: a path relative to the "
     "spec file's folder (questions.jsonl), or absolute (/data/gsm8k/test.jsonl). "
     "JSON Lines, JSON, Parquet or CSV. The path is not pinned, the file's hashes "
-    "are, so the file can move. Don't have it? Get it from the Hugging Face Hub, "
-    "below.",
+    "are, so the file can move.",
+    "dataset_kind": "A file you already have (downloaded, made yourself, or copied "
+    "to a machine with no network), or a split hermeval downloads once from the "
+    "Hugging Face Hub. Either way a run reads the file; nothing is downloaded "
+    "during a run.",
     "dataset__source": "Where the file came from, recorded with the run, e.g. "
-    "hf://openai/gsm8k@<commit>/main/test. Download it fills it in; for a file "
-    "you got another way, write its origin here.",
+    "hf://openai/gsm8k@<commit>/main/test. Download it fills it in.",
     "hub_repository": "The dataset's name on the Hugging Face Hub, as in its "
     "address: openai/gsm8k for huggingface.co/datasets/openai/gsm8k.",
     "hub_revision": "The commit to download, so that everyone gets the same data: "

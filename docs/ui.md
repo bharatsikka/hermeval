@@ -145,20 +145,24 @@ hash of what the engine has loaded (see "Fill them in" below).
   <img alt="The Dataset tab" src="images/ui-4-dataset.png">
 </picture>
 
-Point to your questions file in **Dataset file (path)**: a path relative
-to the spec file's folder (`questions.jsonl`) or absolute
-(`/data/gsm8k/test.jsonl`), in JSON Lines, JSON, Parquet or CSV ([the
-formats](outputs.md#the-dataset)); **Format** overrides the file's
-extension. The line under the field shows where the path points and
-whether the file is there.
+**Where is your dataset?** chooses how the questions get there, and shows
+only that choice's fields:
 
-Don't have the file? **Get it from the Hugging Face Hub**, folded below
-the hashes, downloads one split once: give the repository (`openai/gsm8k`),
-the commit (from the dataset's history; a branch name is refused, since it
-can move), the configuration if it has several, and the split. **Download
-it** saves a JSON Lines file next to the spec and fills in the path, both
-hashes and **Where the file came from**; check the dataset's licence on its
-card. Offline, copy the file in instead. The preview shows the first items, so you can see at once
+- **A file I already have** (downloaded, made yourself, or copied to a
+  machine with no network): give its path in **Dataset file (path)**,
+  relative to the spec file's folder (`questions.jsonl`) or absolute
+  (`/data/gsm8k/test.jsonl`), in JSON Lines, JSON, Parquet or CSV ([the
+  formats](outputs.md#the-dataset)). The line under the field shows where
+  the path points and whether the file is there; **Format** overrides the
+  file's extension.
+- **Download it from the Hugging Face Hub:** give the repository
+  (`openai/gsm8k`), the commit (from the dataset's history; a branch name is
+  refused, since it can move), the configuration if it has several, and the
+  split. **Download it** saves one JSON Lines file next to the spec and
+  fills in its path, both hashes and **Where the file came from**; check the
+  dataset's licence on its card.
+
+The preview (**First items**, under the hashes) shows the first questions, so you can see at once
 whether the question and answer fields are the right ones (for multiple
 choice, the choices too). **Hash the file** pins the dataset twice: the
 **File hash** (its bytes) and the **Content hash** (its rows, whatever the
