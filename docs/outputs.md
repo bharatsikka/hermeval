@@ -63,6 +63,7 @@ relative to the spec file.
 | `items` | whole number, at least 1 | use only the first N questions, in file order; leave it out to use them all |
 | `sha256` | text | pins the questions file; a different file stops the run |
 | `licence` | text | the dataset's licence, from its card (for example `MIT`, `CC-BY-SA-4.0`); recorded with the run, and the checklist warns when it is missing or does not allow commercial use (a Creative Commons NC licence, "research only") |
+| `source` | text | where the file came from, recorded with the run; `hermeval fetch-dataset` prints it for a Hugging Face dataset at a commit (`hf://openai/gsm8k@<commit>`) |
 
 **`[prompt]`** (required)
 
