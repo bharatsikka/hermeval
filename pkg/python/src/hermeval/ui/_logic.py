@@ -260,20 +260,49 @@ def from_form(base: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
     return ordered
 
 
-def offered(checks: list, accept: bool = False) -> list:
-    """The checks whose suggested values are filled in: not those that
-    block, whose value would overwrite a pin that no longer matches (a
-    changed prompt, say), unless `accept` says the change is intended."""
-    return [c for c in checks if c.apply and (accept or c.status != "blocked")]
+def offered(checks: list, accept: bool = False, settings: bool = False) -> list:
+    """The suggested values to fill in, as (check, [(table, key, value)]):
+    what hermeval observed (hashes, versions, hardware), not choices about
+    the experiment (settings, unless `settings`), and not values of checks
+    that block, which would overwrite a pin that no longer matches (unless
+    `accept`)."""
+    from hermeval.preflight import is_setting
+
+    found = []
+    for check in checks:
+        if not check.apply or (check.status == "blocked" and not accept):
+            continue
+        values = [v for v in check.apply if settings or not is_setting(v[0], v[1])]
+        if values:
+            found.append((check, values))
+    return found
 
 
-def apply_fixes(spec: dict[str, Any], checks: list) -> tuple[dict[str, Any], int]:
-    """The spec with every suggested value set, except those of checks that
-    block (see `offered`); and how many."""
+def offered_settings(checks: list) -> list:
+    """The suggested settings alone (repeats, cache_prompt, ...), which the
+    UI applies with a button of their own."""
+    from hermeval.preflight import is_setting
+
+    found = []
+    for check in checks:
+        if not check.apply or check.status == "blocked":
+            continue
+        values = [v for v in check.apply if is_setting(v[0], v[1])]
+        if values:
+            found.append((check, values))
+    return found
+
+
+def apply_fixes(
+    spec: dict[str, Any], checks: list, settings: bool = False
+) -> tuple[dict[str, Any], int]:
+    """The spec with the suggested values set (see `offered`; with
+    `settings`, the suggested settings alone); and how many."""
     spec = {table: dict(content) for table, content in spec.items()}
     count = 0
-    for check in offered(checks):
-        for table, key, value in check.apply:
+    chosen = offered_settings(checks) if settings else offered(checks)
+    for _, values in chosen:
+        for table, key, value in values:
             spec.setdefault(table, {})[key] = value
             count += 1
     return spec, count

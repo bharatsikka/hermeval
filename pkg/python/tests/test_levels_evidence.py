@@ -150,4 +150,5 @@ def test_no_temperature_is_a_hidden_default(engine, write_spec):
     path.write_text(path.read_text().replace("temperature = 0.0\n", ""))
     found = [c for c in preflight.preflight(path) if "temperature" in c.message]
     assert found and found[0].status == "warning"
-    assert ("settings", "temperature", 0.0) in found[0].apply
+    # Advice only: a temperature is a choice, never filled in.
+    assert found[0].apply == []
