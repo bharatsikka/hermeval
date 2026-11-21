@@ -135,6 +135,7 @@ is right ([more](outputs.md#hermetic)).
 |---|---|---|
 | `hermeval guide` | start here: the steps, what *hermetic* means and does not mean, why a run repeats its questions, and how to read a comparison | |
 | `hermeval check SPEC` | checks everything the run depends on, without sending a question | `--json` |
+| `hermeval pin SPEC` | writes every value the checklist offers into the spec (the dataset, weights and prompt hashes, the engine version, context length, repeats, hardware), changing only those lines and keeping comments: the UI's **Fill them in** on the command line | `--dry-run` |
 | `hermeval run SPEC` | runs the spec after the same checks as `check`; resumes if interrupted, on the same setup (hermeval revision, environment, engine configuration, weights, GPUs); prints the score and the results directory | `--out DIR` (default `results`), `--timeout SECONDS` per answer, `--resume-anyway` (continue a run another setup started; each difference recorded in its manifest) |
 | `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv` |
 | `hermeval ui [SPEC]` | edits, checks and runs a spec (default `run.toml`), and compares runs, in the browser | `--port` (default 8765), `--no-browser` |

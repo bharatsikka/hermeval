@@ -72,8 +72,8 @@ relative to the spec file.
 | `template` | text | what each question is put into; `{question}` is replaced by it, and `{choices}` by a multiple-choice question's choices, one per line after their label (`A. ...`); without a template the question is sent as it is |
 | `render` | `engine`, `hermeval` or `plain` | who applies the model's chat template: the engine, hermeval, or nobody (`plain`: the text is sent as it is, as lm-evaluation-harness does for a base model; `system` is then not allowed); see [below](#who-applies-the-chat-template) |
 | `chat_template_path`, `chat_template_sha256` | text | with `render = "hermeval"`: a template file to use instead of the model's own, and the template's hash |
-| `tokens_sha256` | text | pins the rendered prompts as tokens, where the engine reports them (llama.cpp, vLLM) |
-| `text_sha256` | text | pins the finished prompt text, with `render = "hermeval"` |
+| `tokens_sha256` | text | pins the rendered prompts as tokens, where the engine reports them (llama.cpp, vLLM). The value the checklist offers covers every question in the dataset file, so the same pin verifies a run on its first part (`dataset.items`), such as a smoke test before the full run; a pin over only the questions used is accepted too |
+| `text_sha256` | text | pins the finished prompt text, with `render = "hermeval"`; like `tokens_sha256`, the offered value covers the whole dataset file |
 | `date` | text, YYYY-MM-DD | the date a chat template sees when it prints one (Llama 3's and others' do); without it, today's, so the prompt changes from day to day, and the checklist says so. The manifest records the date used (`prompts.template.date`) |
 | `fewshot` | whole number, 0 or more | how many worked examples come before each question: the first N of `local.fewshot_path` |
 | `fewshot_sha256` | text | pins the examples file; a different file stops the run |

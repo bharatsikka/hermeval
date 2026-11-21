@@ -302,7 +302,13 @@ def prepare(spec_path: str | Path, checked: dict | None = None) -> dict[str, Any
         rendered = render_all(spec, spec_path, endpoint, items)
 
     record = manifest.build(spec, spec_path, endpoint, dataset_sha256, model_sha256)
-    record["prompts"] = _prompts_summary(spec, rendered["prompts"])
+    record["prompts"] = _prompts_summary(
+        spec,
+        rendered["prompts"],
+        lambda field: whole_file_pin(
+            spec, spec_path, endpoint, rendered["prompts"], field
+        ),
+    )
     record["prompts"]["render"] = spec["prompt"].get("render", "engine")
     record["prompts"]["template"] = rendered["template"]
     record["task"] = tasks.from_spec(spec, spec_path).describe()
@@ -408,13 +414,39 @@ def _text_requests(spec, task, endpoint, engine, model, texts, used) -> dict:
     }
 
 
-def _prompts_summary(spec: dict[str, Any], prompts: list) -> dict[str, Any]:
+def whole_file_pin(
+    spec: dict[str, Any],
+    spec_path: Path,
+    endpoint: str,
+    used: list,
+    field: str,
+) -> str | None:
+    """The prompt hash (`field`) over every question in the dataset file,
+    not only the first `dataset.items` used: a pin made over the whole file
+    then verifies a run on any first part of it. The prompts already
+    rendered (`used`, the first ones) are reused; only the rest are
+    rendered. None when a prompt has no such hash."""
+    path = (spec_path.parent / spec["local"]["dataset_path"]).resolve()
+    every = load_items(path, None)
+    prompts = list(used)
+    if len(every) > len(used):
+        prompts += render_all(spec, spec_path, endpoint, every[len(used) :])["prompts"]
+    hashes = [p.get(field) if p else None for p in prompts]
+    if not hashes or not all(hashes):
+        return None
+    return sha256_text("\n".join(hashes))
+
+
+def _prompts_summary(spec: dict[str, Any], prompts: list, whole=None) -> dict[str, Any]:
     """One hash for all rendered prompts, checked against the spec's.
 
     `[prompt] tokens_sha256` pins the tokens the model receives (the
     template, the model's chat template and its tokenizer together), where
     the engine can report them. With `render = "hermeval"`,
-    `[prompt] text_sha256` pins the finished text, on any engine.
+    `[prompt] text_sha256` pins the finished text, on any engine. A pin
+    matches the prompts used, or the prompts of every question in the file
+    (`whole(field)`, asked only when the first does not match), so that a
+    pin over the whole file verifies a run on its first part.
     """
     found: dict[str, Any] = {"items": len(prompts), "tokens_sha256": None}
     for field in ("tokens_sha256", "text_sha256"):
@@ -423,6 +455,11 @@ def _prompts_summary(spec: dict[str, Any], prompts: list) -> dict[str, Any]:
         if prompts and all(hashes):
             combined = sha256_text("\n".join(hashes))
             found[field] = combined
+            if declared and declared != combined and whole is not None:
+                over_file = whole(field)
+                if over_file == declared:
+                    found[f"{field}_whole_file"] = over_file
+                    continue
             if declared and declared != combined:
                 raise ValueError(
                     f"the rendered prompts have {field} {combined}, "

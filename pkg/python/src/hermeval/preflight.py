@@ -1192,6 +1192,9 @@ def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
             sha256_text("\n".join(p["text_sha256"] for p in rendered)),
             f"{_count(len(rendered), 'prompt')} rendered",
             "The prompt template or the model's chat template changed.",
+            lambda: runner.whole_file_pin(
+                spec, spec_path, endpoint, rendered, "text_sha256"
+            ),
         )
     if not rendered or rendered[0] is None or rendered[0].get("tokens_sha256") is None:
         declared = spec["prompt"].get("tokens_sha256")
@@ -1211,6 +1214,9 @@ def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
         sha256_text("\n".join(prompt["tokens_sha256"] for prompt in rendered)),
         f"{_count(len(rendered), 'prompt')} render{'s' if len(rendered) == 1 else ''} to {tokens} tokens",
         "The template, the model's chat template or its tokenizer changed.",
+        lambda: runner.whole_file_pin(
+            spec, spec_path, endpoint, rendered, "tokens_sha256"
+        ),
     )
 
 
@@ -1320,27 +1326,60 @@ def _count(number: int, noun: str) -> str:
     return f"{number} {noun}{'' if number == 1 else 's'}"
 
 
-def _pin(spec, add, field, observed, what, why) -> None:
-    """A prompt hash against the declared one."""
+def _pin(spec, add, field, observed, what, why, whole=None) -> None:
+    """A prompt hash against the declared one. The pin hermeval offers
+    covers every question in the dataset file (`whole()`), so that it also
+    verifies a run on the first part of the file (`dataset.items`); a pin
+    over only the questions used (as before 0.6.0) is accepted too."""
     declared = spec["prompt"].get(field)
+    used_all = "items" not in spec["dataset"]
     if not declared:
+        offered = observed
+        if whole is not None and not used_all:
+            try:
+                offered = whole() or observed
+            except (OSError, ValueError, KeyError):
+                offered = observed
         add(
             "prompt",
             WARNING,
             f"{what}; not pinned",
-            f'Add to [prompt]: {field} = "{observed}"',
-            [("prompt", field, observed)],
+            f'Add to [prompt]: {field} = "{offered}"'
+            + (
+                " (over every question in the file, so it also verifies a run on fewer)"
+                if offered != observed
+                else ""
+            ),
+            [("prompt", field, offered)],
         )
-    elif declared != observed:
+        return
+    if declared == observed:
+        add("prompt", OK, f"{what}, as declared ({field})")
+        return
+    over_file = None
+    if whole is not None and not used_all:
+        try:
+            over_file = whole()
+        except (OSError, ValueError, KeyError):
+            over_file = None
+    if over_file == declared:
         add(
             "prompt",
-            BLOCKED,
-            f"the rendered prompts hash to {observed}, the spec declares {declared}",
-            f"{why} Restore it, or if the change is intended, set in [prompt]: "
-            f'{field} = "{observed}"',
+            OK,
+            f"{what}; they are the first {spec['dataset']['items']} of the "
+            f"dataset file's prompts, which match the declared {field}",
         )
-    else:
-        add("prompt", OK, f"{what}, as declared ({field})")
+        return
+    add(
+        "prompt",
+        BLOCKED,
+        f"the rendered prompts hash to {observed}, the spec declares {declared}",
+        f"{why} Or the questions changed: the dataset file, or "
+        "`dataset.items` (a pin covers the questions it was made over; one "
+        "made over the whole file verifies any first part of it). Restore "
+        f'it, or if the change is intended, set in [prompt]: {field} = "'
+        f'{over_file or observed}"',
+    )
 
 
 def deterministic_mode(spec, configuration=None, process=None) -> tuple[bool, str]:

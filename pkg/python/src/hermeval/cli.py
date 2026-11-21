@@ -121,6 +121,21 @@ def _main(arguments: list[str] | None = None) -> None:
     check.add_argument("spec", help="the spec file (TOML)")
     check.add_argument("--json", action="store_true", help="the checklist as JSON")
 
+    pin = commands.add_parser(
+        "pin",
+        help="fill in the values the checklist offers (hashes, version, ...)",
+        description="Check the spec and write every value the checklist offers "
+        "into it: the dataset, weights and prompt hashes, the engine version, "
+        "the context length, repeats, hardware. The same as the UI's Fill them "
+        "in. Only the lines for those keys change; comments are kept. Run it "
+        "again after a change: a value can depend on another (the prompt on "
+        "the template).",
+    )
+    pin.add_argument("spec", help="the spec file (TOML)")
+    pin.add_argument(
+        "--dry-run", action="store_true", help="print what would change, write nothing"
+    )
+
     browser = commands.add_parser(
         "ui",
         help="build and check a spec in the browser",
@@ -264,6 +279,28 @@ def _main(arguments: list[str] | None = None) -> None:
             print(json.dumps(preflight.as_json(checks), indent=2))
         else:
             print(preflight.as_text(checks))
+        if preflight.blocked(checks):
+            sys.exit(1)
+    elif options.command == "pin":
+        from hermeval.spec import set_in_text
+
+        path = Path(options.spec)
+        checks = preflight.preflight(path)
+        text = path.read_text()
+        changed = []
+        for item in checks:
+            for table, key, value in item.apply:
+                text = set_in_text(text, table, key, value)
+                changed.append(f"[{table}] {key} = {value!r}")
+        if not changed:
+            print("nothing to fill in: the checklist offers no values")
+        else:
+            for line in changed:
+                print(("would set " if options.dry_run else "set ") + line)
+            if not options.dry_run:
+                path.write_text(text)
+                checks = preflight.preflight(path)
+                print("\n" + preflight.as_text(checks))
         if preflight.blocked(checks):
             sys.exit(1)
     elif options.command == "ui":
