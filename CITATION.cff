@@ -15,8 +15,8 @@ abstract: >-
 authors:
   - given-names: Bharat
     family-names: Sikka
-version: 0.6.3
-date-released: "2026-11-21"
+version: 0.6.4
+date-released: "2026-11-22"
 license: Apache-2.0
 repository-code: "https://github.com/bharatsikka/hermeval"
 url: "https://github.com/bharatsikka/hermeval"
