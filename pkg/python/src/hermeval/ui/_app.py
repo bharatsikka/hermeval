@@ -907,7 +907,7 @@ def _caption(line: str) -> Tag:
     )
     title, rest = line[:cut].strip(), line[cut:].strip().lstrip(":").strip()
     if len(line) <= 60 or not rest:
-        return tags.div(line, class_="hv-out-label")
+        return tags.div(line.rstrip(":"), class_="hv-out-label")
     if rest.startswith("(") and rest.endswith("):"):
         rest = rest[1:-2]
     elif rest.startswith("(") and rest.endswith(")"):

@@ -13,6 +13,8 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-21
+
 ### Added
 
 - A logo: a sealed glass ampoule with a check mark, in the README, the
@@ -761,7 +763,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/bharatsikka/hermeval/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/bharatsikka/hermeval/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/bharatsikka/hermeval/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/bharatsikka/hermeval/compare/v0.3.3...v0.4.0
