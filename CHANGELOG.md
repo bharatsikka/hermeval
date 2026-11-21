@@ -21,6 +21,60 @@ that produced it.
   social preview).
 - The UI shows the *start token* and *chat template* checks on the Prompt
   tab.
+- Every request sends the neutral value of every sampling setting the
+  engine takes (top-k, top-p, min-p, penalties, and on llama.cpp Mirostat,
+  DRY, XTC and top-n-sigma) unless the spec declares it, so an engine has
+  no default left to apply: a model's `generation_config.json` in vLLM, a
+  sampler turned on by default. The manifest records what was sent
+  (`settings_sent`). A setting declared under another engine's name
+  (`repetition_penalty` on llama.cpp) blocks, since the engine would
+  ignore it. Hosted services get only what the spec declares.
+- `[scoring] metric` (and `[task] metric`): what the score, its interval
+  and the paired tests are computed on: `accuracy`, `acc_norm`, `mean`
+  (token F1, ROUGE-L) or `corpus_bleu`. Graded methods now report their
+  mean (BLEU: corpus BLEU, as sacrebleu and the harness do) by default,
+  with the share at the threshold beside it; continuous metrics are
+  compared with Wilcoxon's signed-rank test and a paired bootstrap, corpus
+  BLEU with a paired bootstrap. Runs scored by different metrics are not
+  compared.
+- The report's *Its p*: the paired test over every pass, on each
+  question's mean over its passes; the equivalence test uses every pass
+  when either run has several. `--adjust none` reports p unadjusted.
+- *Hermetic* asks for evidence: on a CPU, the processor must be named
+  (`[hardware] cpu`, and `cpu_features`, its instruction sets, compared
+  exactly; every manifest records them and the number of logical
+  processors); GPU names match by their last words (`A40` is no longer an
+  `RTX A400`); the engine's build is verified as a container image by
+  digest (`engine.image`, seen with docker or podman), an environment
+  whose installed packages match hermeval's lock file, or, in hermeval's
+  shell, that shell's own Nix build of llama.cpp or Ollama; and
+  hermeval's environment counts as pinned only when hermeval runs from
+  the Nix store, not from the environment variable alone.
+- *Reproduced* spans hardware: two runs of the same spec apart from its
+  `[hardware]` reproduce each other, and identical answers on different
+  GPU models are reported as *reproduced on other hardware*, the strongest
+  kind.
+- Prompt pins over the whole dataset file: the value the checklist offers
+  covers every question in the file, so the same pin verifies a run on
+  its first part (`dataset.items`), such as a smoke test. A pin over only
+  the questions used is accepted too, and a mismatch now names the
+  questions as a possible cause.
+- `hermeval pin SPEC`: writes every value the checklist offers into the
+  spec, changing only those lines and keeping comments (the UI's **Fill
+  them in** on the command line).
+- Few-shot examples for lm-evaluation-harness task files, drawn as the
+  harness draws them (its default sampler with seed 1234, or `first_n`)
+  from `local.fewshot_path`.
+- Around lm-evaluation-harness ([docs/harness.md](docs/harness.md)):
+  `hermeval harness ENGINE -- lm_eval ...` checks the engine first and
+  writes `hermeval-manifest.json` beside the harness's output;
+  `hermeval import-harness` turns its samples into a run the report reads;
+  `hermeval group` scores a group of tasks weighted by size;
+  `hermeval fetch-dataset` downloads a Hugging Face split at a commit;
+  `hermeval export-eee` writes a run in the Every Eval Ever schema.
+- The UI offers the transformers reference engine and shows only the Task
+  fields the chosen method uses; a new spec scores GSM8K as its study
+  does (`gsm8k`).
 
 ### Changed
 
@@ -33,9 +87,45 @@ that produced it.
   retaken from 0.5.0, so they show the logo in the header.
 - The first experiment's laptop manifests give file paths under the home
   folder as `~/`.
+- A share right gets Wilson's interval instead of a percentile bootstrap,
+  which collapsed to a point at 0% and 100% and under-covered with few
+  questions.
+- The variance split between runs subtracts the part that within-run
+  variation alone produces (and uses sample variances); earlier versions
+  overstated the share between runs when runs had few passes. The
+  uncorrected value is kept (`variance_between_runs_uncorrected`).
+- The detectable difference is labelled as computed from the comparison's
+  own discordance, after the runs.
+- Corrected claims, after an expert review: the first GPU write-up and the
+  README mark the vLLM results that had the hidden repetition penalty (the
+  "batch-invariant vLLM 4.8 points lower" result is very probably the
+  penalty); every "equivalent" says it means within ±5 points and why that
+  margin was chosen; the docs no longer say the engine "cannot use its own"
+  sampling settings; reference [3]'s 39% is cited from §4.2; reference [1]
+  is cited at its version 4; the lm-evaluation-harness comparison in E7
+  names the harness's server mode; `docs/parity.md` records E9's result;
+  multiple choice by probability is documented on the reference engine
+  (which runs on a CPU); the README's quick start points to a shell with
+  the UI.
+- The guide's opening says which inputs are checked and which declared,
+  instead of claiming every input is checked.
+- The UI's Compare tab reads the results again on **Refresh the list** (a
+  run that finished is no longer shown as unfinished), opens on the newest
+  finished run, and shows no answers side by side for a comparison it
+  refuses; tooltips close when a tab changes or after a click; report
+  captions are a short title with the explanation beneath; the model
+  format menu no longer offers MLX, which no engine supports.
 
 ### Fixed
 
+- ROUGE-L gave a perfect score to any answer in a script outside a-z
+  (Chinese, Hindi, Arabic, Cyrillic), because neither side had words; it
+  now reads words in any script (each character in scripts written
+  without spaces, with Indic vowel signs kept in their words) and scores a
+  side with no words 0, as rouge-score does. BLEU tokenizes the same way.
+- Multiple choice by letter with ten labels (A-J) read "I believe it is B"
+  as two labels; "I" and "A" followed by a lower-case word are now read as
+  words.
 - The Ctrl-C test with four requests in flight allows one request per slot
   sent while the signal is handled; on a busy CI machine two were, which
   failed the 0.5.0 release run once.

@@ -88,8 +88,10 @@ nearly every question; a difference beyond a question or two is a finding
 about one of the tools. Common causes:
 
 - **The prompt.** The harness's text, target delimiter and few-shot
-  examples must be the same as hermeval's. hermeval runs a harness task
-  zero-shot; run the harness with `--num_fewshot 0` too.
+  examples must be the same as hermeval's. With few-shot examples, give
+  hermeval the harness's few-shot split as `local.fewshot_path`, in its
+  order, and the same `num_fewshot` and seed (the harness's
+  `--fewshot_random_seed`, 1234 by default).
 - **The chat template.** Without `--apply_chat_template` the harness sends
   plain text, which is hermeval's `render = "plain"`.
 - **Tokenization at the boundary.** Both tools tokenize the context and

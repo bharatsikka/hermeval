@@ -140,7 +140,9 @@ task instead of `[scoring]`; see [Tasks](#tasks). Needs `local.task_path`.
 | `version` | text | the task's version (`metadata.version` in its file); checked against the file |
 | `sha256` | text | pins the task file (and any file it includes); a different file stops the run |
 | `harness_version` | text | the lm-evaluation-harness release the file was taken from; recorded |
-| `num_fewshot` | whole number, 0 | `0` runs a task whose file asks for examples before each question zero-shot, as `lm_eval --num_fewshot 0` does |
+| `num_fewshot` | whole number | the examples before each question, overriding the task file's (as `lm_eval --num_fewshot` does); `0` runs it zero-shot. Examples come from `local.fewshot_path`, drawn as the harness draws them ([hermeval with lm-evaluation-harness](harness.md#harness-task-files-in-hermeval-with-few-shot-examples)) |
+| `fewshot_seed` | whole number | the harness's `fewshot_random_seed`; 1234 unless set |
+| `metric` | `accuracy`, `acc_norm` or `mean` | what the score is computed on; `accuracy` unless set |
 
 **`[determinism]`** (optional)
 
@@ -868,9 +870,9 @@ Refused, with the reason:
 
 - anything that runs the harness's Python (`!function`: `process_docs`,
   custom `process_results`, utility functions), and `unsafe_code`;
-- few-shot examples: a file that asks for them runs only with
-  `task.num_fewshot = 0` (zero-shot); `prompt.fewshot` is for tasks
-  defined in `[scoring]` (see [Few-shot examples](#few-shot-examples));
+- few-shot samplers other than the harness's default and `first_n`, and
+  few-shot samples written into the task file (put them in
+  `local.fewshot_path`);
 - other output types (`loglikelihood`, `loglikelihood_rolling`), other
   metrics (`f1`, `mcc`, `bleu`, `brier_score`, ...), other filters, and
   any key hermeval does not know.
@@ -907,10 +909,9 @@ by blank lines. The checklist pins the file like the dataset (the
 example is also among the questions asked.
 
 This is for tasks where the model writes its answer, defined in
-`[scoring]`; multiple choice and lm-evaluation-harness task files run
-zero-shot. lm-evaluation-harness's own few-shot prompts sample examples
-and format them per task, so for parity with it, write the same examples
-in the same format (see [parity](parity.md)).
+`[scoring]`. An lm-evaluation-harness task file with `num_fewshot` draws
+its examples as the harness does, from `local.fewshot_path` (see
+[hermeval with lm-evaluation-harness](harness.md#harness-task-files-in-hermeval-with-few-shot-examples)).
 
 ## Hosted services and routers
 

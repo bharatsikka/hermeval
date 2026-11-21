@@ -54,7 +54,11 @@ reports, rather than relying on what the user declares.
   *reproduced* (below).
 - **Many kinds of task**: numbers, exact match, regular expressions, token
   F1, ROUGE-L, BLEU, multiple choice by letter or by probability, and
-  lm-evaluation-harness task files.
+  lm-evaluation-harness task files with their few-shot examples.
+- **Around lm-evaluation-harness, not instead of it**: hermeval checks the
+  engine before a harness run and records what it found, reads the
+  harness's samples into its report, scores groups of tasks, and exports
+  to the Every Eval Ever schema ([how](docs/harness.md)).
 - **Analysis**: confidence intervals over every pass, paired tests,
   equivalence tests, agreement, and answer-by-answer and token-level
   comparison.
@@ -169,6 +173,7 @@ its scope, and how hermeval relates to other tools.
 | [Supported engines](docs/engines.md) | what is checked on each engine, the reference engine, GPUs, hosted services |
 | [The spec and what a run records](docs/outputs.md) | every spec key, output field and report measure, with its source |
 | [Background](docs/background.md) | the studies, our findings, what is verified and what is only declared, the recommendations, related tools, references |
+| [hermeval with lm-evaluation-harness](docs/harness.md) | checking the engine before a harness run, comparing harness runs, few-shot harness tasks, groups, Hugging Face datasets, Every Eval Ever |
 | [Parity with lm-evaluation-harness](docs/parity.md) | running the same task through both tools and comparing them question by question |
 | [Developing hermeval](docs/development.md) | building, the checks CI runs, the repository's layout |
 | [Licences](docs/licences.md) | the licences of all dependencies, tools, data and models |

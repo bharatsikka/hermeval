@@ -78,7 +78,7 @@ to compare with. *Not covered* means neither.
 | Chat template | verified | read from the model file and hashed; `prompt.chat_template_sha256` |
 | Rendered prompt | verified | as tokens where the engine reports them (llama.cpp, vLLM); as finished text with `render = "hermeval"` on every engine; prompt token counts compared between runs |
 | Engine version | verified | against the version the engine reports about itself |
-| Engine build | verified when the engine runs on this machine | the executable of the process on the endpoint's port: a Nix store path (llama.cpp, Ollama), or the environment installed from hermeval's uv lock file (vLLM, SGLang) |
+| Engine build | verified when the engine runs on this machine | the executable of the process on the endpoint's port: in hermeval's shell, that shell's own Nix build of llama.cpp or Ollama (any Nix store path outside it); the environment installed from hermeval's uv lock file (vLLM, SGLang, the reference engine), with its installed packages compared with the lock; or the image of the container publishing the port, by digest (`engine.image`, read with docker or podman) |
 | Sampling settings | sent | every request sends the declared settings and the neutral value of every other sampling setting the engine takes, so it has no default left to apply; a hosted service gets only the declared ones (see [the settings](outputs.md)) |
 | Engine defaults | recorded | what the engine would apply; Ollama's repetition penalty is checked, and vLLM's sampling defaults (`--generation-config` on its command line, the model's `generation_config.json`) |
 | Start token | verified on llama.cpp and vLLM, else inferred | a prompt whose first two tokens are the same; on Ollama, a chat template whose text starts with the start token |
@@ -88,10 +88,10 @@ to compare with. *Not covered* means neither.
 | Weights' precision | verified | read from the model file (`local.model_path`): GGUF tensor types, safetensors dtypes |
 | Compute precision | verified for SGLang, else declared | SGLang's `dtype`; vLLM's `--dtype` in `engine.flags`; llama.cpp and Ollama compute in the weights' types |
 | Attention kernels, CUDA graphs | verified where reported, else not covered | SGLang's `/server_info`; `VLLM_ATTENTION_BACKEND` in vLLM's process environment |
-| Hardware: GPU, driver, processor | verified with `[hardware]`, else recorded | `[hardware]` against `nvidia-smi` and the processor's name; a different machine stops the run |
+| Hardware: GPU, driver, processor, instruction sets | verified with `[hardware]`, else recorded | `[hardware]` against `nvidia-smi` (GPU names matched by their last words) and the processor's name and instruction sets (`cpu_features`, from `/proc/cpuinfo` or `sysctl`); a different machine stops the run. Without a GPU, *hermetic* needs the processor named |
 | Memory, the model's storage | recorded | they change timing (with Ollama reloaded before each question, an answer took 20.9 s on one machine and 4.4 s on another), not answers |
 | Order of the questions, questions in flight | declared and recorded | `determinism.order` (file order, or shuffled with a seed) and `batching.concurrency`; the manifest records the order's hash |
-| hermeval and its environment | recorded | version, commit, Nix environment, repository state |
+| hermeval and its environment | verified for *hermetic* | version and commit recorded; pinned only when hermeval runs from the Nix store in its flake's shell at a clean commit, not from the environment variable alone |
 
 ### How hermeval maps to the recommendations
 
@@ -153,11 +153,14 @@ ROUGE-L or BLEU, and multiple choice by letter or by answer probability
 task, for the common subset of its features (multiple choice by
 probability; generate-until with exact match and regex filters), and
 refuses the rest with the reason: tasks that run the harness's Python,
-few-shot prompts, and other metrics. Few-shot examples from a pinned file
-work for tasks defined in `[scoring]`, and `hermeval parity` compares a
-run with the harness's own, question by question. For the full catalogue, the harness
-itself remains the tool; hermeval brings its checks to the tasks you care
-most about. It does not run generated code, use a model as judge, or run
+and other metrics. Few-shot examples work for both, drawn for harness
+tasks as the harness draws them, and `hermeval parity` compares a run with
+the harness's own, question by question. For the full catalogue, the
+harness itself remains the tool, and hermeval works around it: it checks
+the engine before a harness run and records what it found (`hermeval
+harness`), reads the harness's samples so that its report compares harness
+runs (`hermeval import-harness`), and exports results in the Every Eval
+Ever schema [11] ([hermeval with lm-evaluation-harness](harness.md)). It does not run generated code, use a model as judge, or run
 agentic tasks. The studies it builds on [1, 2, 3] describe their own
 experiments rather than a general tool.
 
