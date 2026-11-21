@@ -482,6 +482,11 @@ def whole_file_pin(
                 "model": spec.get("model"),
                 "engine": {k: spec["engine"].get(k) for k in ("name", "version")},
                 "endpoint": endpoint,
+                # What the engine reports (the model file it loaded, its
+                # defaults) and the build it runs: a model swapped under the
+                # same name, or an engine rebuilt under the same version,
+                # gives another key.
+                "observed": _engine_identity(spec, endpoint),
                 "used": [p.get(field) if p else None for p in used],
             }
         )
@@ -501,6 +506,36 @@ def whole_file_pin(
     found = sha256_text("\n".join(hashes))
     _pin_cache_store(key, found)
     return found
+
+
+def _engine_identity(spec: dict[str, Any], endpoint: str) -> Any:
+    from hermeval import machine
+
+    served = spec["model"].get("served_name", spec["model"]["name"])
+    try:
+        observed = engines.observed(endpoint, spec["engine"]["name"], served)
+    except (OSError, ValueError, KeyError):
+        observed = None
+    try:
+        process = (
+            machine.engine_process(endpoint) if machine.is_local(endpoint) else None
+        )
+    except (OSError, ValueError):
+        process = None
+    from hermeval import harness, manifest
+
+    try:
+        reported = harness._stable(manifest.engine_reported(endpoint))
+    except (OSError, ValueError):
+        reported = None
+    return {
+        "observed": observed,
+        # The model list without its clocks: the model's id and, on
+        # llama.cpp, its size and parameter count.
+        "reported": reported,
+        "build": (process or {}).get("executable"),
+        "interpreter": (process or {}).get("interpreter"),
+    }
 
 
 def _pin_file() -> Path | None:
@@ -638,6 +673,18 @@ def _same_build(path: Path, now: dict[str, Any], anyway: bool) -> None:
     before = (record.get("hermeval_revision"), record.get("environment"))
     after = (now.get("hermeval_revision"), now.get("environment"))
     differences = setup_differences(record, now)
+    if before[0] != after[0]:
+        differences = [
+            f"hermeval revision: {before[0]} then, {after[0]} now",
+            *differences,
+        ]
+    if before[1] != after[1]:
+        differences = [
+            "environment: "
+            f"{(before[1] or {}).get('nix_revision')} then, "
+            f"{(after[1] or {}).get('nix_revision')} now",
+            *differences,
+        ]
     if before == after and not differences:
         return
     if before == after and not anyway:
@@ -825,10 +872,15 @@ def run(
             try:
                 raw, timing = complete(endpoint, body, timeout, prepared["route"])
                 break
-            except IncompleteAnswer:
+            except IncompleteAnswer as error:
                 retries += 1
                 if retries > 2:
-                    raise
+                    raise IncompleteAnswer(
+                        f"question {index + 1} (pass {repeat + 1}"
+                        + (f", seed {seed}" if seed is not None else "")
+                        + f"): {error}, three times; it was not stored, and running "
+                        "the spec again asks it again"
+                    ) from error
         seconds = time.monotonic() - started
         choice = raw["choices"][0]
         text = choice["message"].get("content") or ""

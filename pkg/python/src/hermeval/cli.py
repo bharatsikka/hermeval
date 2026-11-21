@@ -183,6 +183,11 @@ def _main(arguments: list[str] | None = None) -> None:
     )
     grouped.add_argument("runs", nargs="+", help="result directories, one per task")
     grouped.add_argument("--json", action="store_true", help="print JSON")
+    grouped.add_argument(
+        "--allow-overlap",
+        action="store_true",
+        help="pool runs that share questions (refused by default)",
+    )
 
     fetch = commands.add_parser(
         "fetch-dataset",
@@ -383,7 +388,7 @@ def _main(arguments: list[str] | None = None) -> None:
         from hermeval import harness
 
         try:
-            found = harness.group(options.runs)
+            found = harness.group(options.runs, options.allow_overlap)
         except ValueError as error:
             raise SystemExit(f"hermeval group: {error}") from None
         if options.json:

@@ -359,7 +359,7 @@ def elapsed_seconds(started: float | None, ended: float | None, clock: float) ->
 LEVEL_TEXT = {
     "declared": (
         "Declared",
-        "The spec is complete and nothing blocks the run.",
+        "Needs the spec complete, and nothing in the checklist that blocks the run.",
     ),
     "verified": (
         "Verified",
