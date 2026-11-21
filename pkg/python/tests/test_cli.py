@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+import tomllib
 
 import pytest
 
@@ -137,3 +138,51 @@ def test_no_command_prints_the_help_with_the_guide(capsys):
         main([])
     assert stopped.value.code == 0
     assert "hermeval guide" in capsys.readouterr().out
+
+
+def test_set_in_text_keeps_comments_and_layout():
+    from hermeval.spec import set_in_text
+
+    text = '# my spec\n[dataset]\nname = "x"  # the name\nsha256 = ""   # pin\n\n[prompt]\n'
+    text = set_in_text(text, "dataset", "sha256", "abc")
+    assert 'sha256 = "abc"   # pin' in text and "# my spec" in text
+    text = set_in_text(text, "dataset", "items", 10)
+    assert text.index("items = 10") < text.index("[prompt]")
+    text = set_in_text(text, "hardware", "gpu_count", 0)
+    assert text.rstrip().endswith("[hardware]\ngpu_count = 0")
+    assert tomllib.loads(text)["dataset"] == {"name": "x", "sha256": "abc", "items": 10}
+
+
+def test_pin_fills_in_what_the_checklist_offers(write_spec, engine, capsys):
+    spec = write_spec(dataset_sha256="")
+    main(["pin", str(spec), "--dry-run"])
+    assert "would set [dataset] sha256" in capsys.readouterr().out
+    assert 'sha256 = ""' in spec.read_text()
+    main(["pin", str(spec)])
+    out = capsys.readouterr().out
+    assert "set [dataset] sha256" in out
+    assert tomllib.loads(spec.read_text())["dataset"]["sha256"]
+
+
+def test_a_pin_over_the_whole_file_verifies_a_smaller_run(write_spec, engine, tmp_path):
+    from hermeval import preflight, run
+
+    engine.answer = lambda question, count: "5"
+    spec = write_spec(engine_name="llama.cpp", model_sha256="")
+    text = spec.read_text().replace('tokens_sha256 = ""\n', "")
+    spec.write_text(text)
+    whole = [c for c in preflight.preflight(spec) if c.name == "prompt"][0]
+    pinned = whole.apply[0][2]
+    spec.write_text(
+        text.replace("[prompt]\n", f'[prompt]\ntokens_sha256 = "{pinned}"\n', 1)
+    )
+    assert [c.status for c in preflight.preflight(spec) if c.name == "prompt"] == ["ok"]
+    # The first two questions only: the pin over all four still verifies.
+    spec.write_text(
+        spec.read_text().replace("[dataset]\n", "[dataset]\nitems = 2\n", 1)
+    )
+    (found,) = [c for c in preflight.preflight(spec) if c.name == "prompt"]
+    assert found.status == "ok" and "first 2 of the dataset file" in found.message
+    directory = run(spec, tmp_path / "small")
+    manifest = json.loads((directory / "manifest.json").read_text())
+    assert manifest["prompts"]["tokens_sha256_whole_file"] == pinned

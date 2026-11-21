@@ -16,6 +16,7 @@ ENGINES = {
     "ollama": ("Ollama", "http://127.0.0.1:11434/v1"),
     "vllm": ("vLLM", "http://127.0.0.1:8000/v1"),
     "sglang": ("SGLang", "http://127.0.0.1:30000/v1"),
+    "transformers": ("transformers (reference)", "http://127.0.0.1:8100/v1"),
     "hosted": ("Hosted service", "https://"),
 }
 
@@ -107,7 +108,7 @@ METHODS = {
     "rouge_l": "ROUGE-L (graded)",
     "bleu": "BLEU (graded)",
     "multiple_choice": "Multiple choice: the model writes a letter",
-    "choice_logprob": "Multiple choice by probability (vLLM, SGLang)",
+    "choice_logprob": "Multiple choice by probability (vLLM, SGLang, transformers)",
 }
 
 # The order of tables in a saved file.
@@ -134,6 +135,10 @@ NEW_SPEC: dict[str, dict[str, Any]] = {
         "max_tokens": 512,
         "cache_prompt": False,
     },
+    # The quick start's questions are GSM8K's: read the number as its study
+    # does (after ####, in \boxed{}, after "The answer is"), not merely the
+    # last number, which the first review showed to be fragile.
+    "scoring": {"method": "gsm8k"},
 }
 
 
@@ -473,6 +478,17 @@ def side_by_side(
 
     first = metrics.load(baseline)["passes"][0]["records"]
     second = metrics.load(other)["passes"][0]["records"]
+    # The same refusal as the report's: answers to different questions are
+    # not shown side by side.
+    if len(first) != len(second) or any(
+        x.get("item_sha256")
+        and y.get("item_sha256")
+        and x["item_sha256"] != y["item_sha256"]
+        for x, y in zip(first, second, strict=False)
+    ):
+        raise ValueError(
+            f"{Path(other).name} and {Path(baseline).name} are on different items"
+        )
     rows = []
     for a, b in zip(first, second, strict=False):
         same = a["text"] == b["text"]

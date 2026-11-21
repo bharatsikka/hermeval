@@ -230,8 +230,13 @@ def test_variance_splits_between_and_within_runs():
     found = metrics.variance_components(
         [_run([[1, 1], [0, 0]]), _run([[0, 0], [1, 1]])]
     )
-    assert found["share_between_runs"] == 0.0 and found["variance_within_runs"] == 0.25
+    # Sample variance of (1, 0) is 0.5.
+    assert found["share_between_runs"] == 0.0 and found["variance_within_runs"] == 0.5
     assert found["runs_with_repeats"] == 2
+    # Runs with few passes vary by themselves: the between-run estimate
+    # subtracts that part, which earlier versions counted as between runs.
+    noisy = metrics.variance_components([_run([[1], [0]]), _run([[1], [1]])])
+    assert noisy["variance_between_runs"] < noisy["variance_between_runs_uncorrected"]
     assert metrics.variance_components([_run([[1]])]) is None
     same = metrics.variance_components([_run([[1, 0]]), _run([[1, 0]])])
     assert same["share_between_runs"] is None

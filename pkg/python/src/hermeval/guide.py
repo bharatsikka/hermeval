@@ -19,12 +19,15 @@ SECTIONS: list[tuple[str, list[str]]] = [
         "What hermeval does",
         [
             "It asks an LLM a set of questions through an inference engine "
-            "(llama.cpp, Ollama, vLLM, SGLang or a hosted service), scores the "
+            "(llama.cpp, Ollama, vLLM, SGLang, a transformers reference engine or "
+            "a hosted service), scores the "
             "answers, and records everything that can change the score: the "
             "weights, the engine and how it was started, the dataset, the "
             "prompt as the model receives it, the settings and the machine. "
-            "Each of them is checked against the files and what the engine "
-            "reports, not taken from what the spec says.",
+            "Where the engine, its process or a file can report one of them "
+            "(the weights it loaded, the rendered prompt, how it was started), "
+            "hermeval checks the spec against that; the rest are recorded as "
+            "declared, and the checklist says which is which.",
         ],
     ),
     (
@@ -73,7 +76,8 @@ SECTIONS: list[tuple[str, list[str]]] = [
             "deterministic mode (vLLM batch-invariant, SGLang deterministic, "
             "the transformers reference) gave identical answers on two GPU "
             "architectures; the others differed on 0.4-7.4% of verdicts, with "
-            "equivalent scores, and vLLM in bf16 even between two machines "
+            "no score difference detected within ±5 points, and vLLM in bf16 even "
+            "between two machines "
             "with the same GPU. An engine can answer the same "
             "question differently from one pass to the next (when it batches "
             "questions, or reuses work from earlier ones); the checklist's "

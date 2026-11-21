@@ -51,7 +51,7 @@ def test_report_compares_two_runs(engine, write_spec, tmp_path):
 
     report = table([first, second])
     assert f"Against {first.name}" in report
-    assert f"| {first.name} | 4 | 2 | 25.0% |" in report
+    assert f"| {first.name} | 4 | 2 | accuracy | 25.0% |" in report
 
 
 def test_clustered_interval_keeps_a_questions_passes_together():
@@ -158,3 +158,27 @@ def test_reports_still_read_answers_without_arrival_times(engine, write_spec, tm
     found = analyse([directory])
     assert found["runs"][0]["throughput"] is None
     assert "Throughput (tokens/s)" in table([directory])
+
+
+def test_wilson_matches_the_formula():
+    low, high = stats.wilson(3, 10)
+    assert round(low, 4) == 0.1078 and round(high, 4) == 0.6032
+
+
+def test_paired_mean_test_uses_wilcoxon():
+    same = stats.paired_mean_test([0.5, 0.2, 0.9], [0.5, 0.2, 0.9])
+    assert same[0] == 0.0 and same[3] == 1.0
+    better = stats.paired_mean_test([0.1] * 20, [0.1 + 0.02 * i for i in range(1, 21)])
+    assert better[0] > 0 and better[1] > 0 and better[3] < 0.001
+
+
+def test_statistic_interval_and_paired_test_for_a_non_mean():
+    values = [0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0]
+
+    def share(indices):
+        return sum(values[i] for i in indices) / len(indices)
+
+    value, low, high = stats.statistic_interval(share, len(values))
+    assert value == 0.625 and low < value < high
+    difference, low, high, p = stats.paired_statistic_test(share, share, len(values))
+    assert difference == 0.0 and p == 1.0

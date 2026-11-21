@@ -57,6 +57,9 @@ class Task:
     # reference) before it is compared: "strip", "lower", "lstrip".
     response_steps: list[str] = field(default_factory=list)
     threshold: float = 1.0
+    # What the score and the tests are computed on (scoring.METRICS); None
+    # for the method's default.
+    metric: str | None = None
     # A harness task: its file, what it asks of generation, and what the
     # manifest records about it.
     harness: dict[str, Any] | None = None
@@ -88,6 +91,14 @@ class Task:
         if self.harness:
             return self.harness["text"](item)
         return str(item[self.question_field])
+
+    def question_at(self, item: dict[str, Any], position: int) -> str:
+        """The question as sent, for the item at `position` (from 0) in the
+        dataset file: a harness task with few-shot examples puts them
+        before it, drawn as the harness draws them for that position."""
+        if self.harness and self.harness.get("context"):
+            return self.harness["prompt"](item, position)
+        return self.question(item)
 
     def choices(self, item: dict[str, Any]) -> list[str] | None:
         if not self.multiple_choice:
@@ -156,13 +167,14 @@ class Task:
             "source": self.source,
             "method": self.method,
             "kind": self.kind,
+            "metric": self.metric or scoring.default_metric(self.method),
         }
         if self.harness:
             found.update(
                 {
                     k: v
                     for k, v in self.harness.items()
-                    if k not in ("text", "choice", "target")
+                    if k not in ("text", "choice", "target", "context", "prompt")
                 }
             )
         if self.notes:
@@ -209,6 +221,7 @@ def from_spec(spec: dict[str, Any], spec_path: Path | None = None) -> Task:
         pattern=table.get("pattern"),
         match=table.get("match", "last"),
         threshold=float(table.get("threshold", 1.0)),
+        metric=table.get("metric"),
     )
     if task.multiple_choice and not (task.choices_field or task.choice_fields):
         raise TaskError(
@@ -384,16 +397,25 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
         )
     shots = config.get("num_fewshot", 0) or 0
     wanted = declared.get("num_fewshot")
-    if wanted is not None and wanted != 0:
+    num_fewshot = int(wanted if wanted is not None else shots)
+    sampler_name = (config.get("fewshot_config") or {}).get("sampler", "default")
+    if num_fewshot and sampler_name not in ("default", "first_n"):
         raise TaskError(
-            "task.num_fewshot must be 0: hermeval runs tasks zero-shot "
-            "(few-shot examples are not supported yet)"
+            f"{path.name}: fewshot_config sampler {sampler_name!r} is not supported; "
+            'hermeval draws examples as the harness\'s "default" and "first_n" do'
         )
-    if shots and wanted != 0:
+    if num_fewshot and (config.get("fewshot_config") or {}).get("samples"):
         raise TaskError(
-            f"{path.name} asks for {shots} examples before each question "
-            "(few-shot), which hermeval does not do yet. Set [task] "
-            "num_fewshot = 0 to run it zero-shot, as `lm_eval --num_fewshot 0` does"
+            f"{path.name}: few-shot samples written in the task file are not "
+            "supported; put them in local.fewshot_path"
+        )
+    if num_fewshot and not spec.get("local", {}).get("fewshot_path"):
+        raise TaskError(
+            f"{num_fewshot} examples before each question (num_fewshot) need "
+            "local.fewshot_path: the harness's few-shot split "
+            f"({config.get('fewshot_split') or config.get('training_split') or config.get('validation_split') or 'its training or validation split'}) "
+            "as a JSONL file, in its order; or set [task] num_fewshot = 0 to run "
+            "it zero-shot, as `lm_eval --num_fewshot 0` does"
         )
     if (config.get("repeats") or 1) != 1:
         raise TaskError(
@@ -512,7 +534,33 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
         "validation_split": config.get("validation_split"),
         "generation": generation or None,
     }
+    if num_fewshot:
+        _fewshot_context(
+            task,
+            spec,
+            spec_path,
+            config,
+            num_fewshot,
+            sampler_name,
+            int(declared.get("fewshot_seed", 1234)),
+            text_of,
+            describe,
+        )
     task.notes = notes
+    metric = declared.get("metric")
+    if metric is not None:
+        if (
+            metric not in scoring.METRIC_APPLIES
+            or method not in scoring.METRIC_APPLIES[metric]
+        ):
+            raise TaskError(
+                f'task.metric "{metric}" does not apply to this task ({method}); '
+                "choose from "
+                + ", ".join(
+                    m for m, ms in scoring.METRIC_APPLIES.items() if method in ms
+                )
+            )
+        task.metric = metric
     name, version = declared.get("name"), declared.get("version")
     if name and config.get("task") and name != config["task"]:
         raise TaskError(
@@ -524,6 +572,83 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
             f"{task.harness['version']}"
         )
     return task
+
+
+def _fewshot_context(
+    task: Task,
+    spec: dict[str, Any],
+    spec_path: Path,
+    config: dict[str, Any],
+    count: int,
+    sampler: str,
+    seed: int,
+    text_of,
+    describe,
+) -> None:
+    """Few-shot examples as lm-evaluation-harness writes them: before each
+    question, its description, then each example's text, the target
+    delimiter, its target and the few-shot delimiter. The "default" sampler
+    draws with `random.Random(seed)` (the harness's `fewshot_random_seed`,
+    1234), `count` examples per question in the order of the questions (one
+    more when the examples come from the split being evaluated, dropping the
+    question itself), so question i gets the draw the harness makes for
+    document i; "first_n" takes the first `count`. `hermeval parity`
+    checks a run against the harness's own question by question."""
+    import json
+    import random
+
+    path = (spec_path.parent / spec["local"]["fewshot_path"]).resolve()
+    try:
+        docs = [
+            json.loads(line)
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+    except (OSError, ValueError) as error:
+        raise TaskError(f"local.fewshot_path cannot be read: {error}") from error
+    if len(docs) < count:
+        raise TaskError(
+            f"local.fewshot_path has {len(docs)} examples; num_fewshot is {count}"
+        )
+    split = config.get("fewshot_split")
+    same_split = split is not None and split == config.get("test_split")
+    delimiter = config.get("fewshot_delimiter", "\n\n")
+    target_delimiter = config.get("target_delimiter", " ")
+    harness = task.harness or {}
+    choice, target = harness.get("choice"), harness.get("target")
+    draws: list[list[int]] = []
+    rnd = random.Random(seed)
+
+    def drawn(position: int) -> list[int]:
+        if sampler == "first_n":
+            return list(range(count + (1 if same_split else 0)))
+        while len(draws) <= position:
+            draws.append(rnd.sample(range(len(docs)), count + (1 if same_split else 0)))
+        return draws[position]
+
+    def example(doc: dict[str, Any]) -> str:
+        content = str(text_of(doc))
+        value = target(doc) if target else ""
+        if isinstance(value, list):
+            answer = str(value[0])
+        elif choice is not None and isinstance(value, int):
+            answer = str(choice(doc)[value])
+        else:
+            answer = str(value)
+        if answer != "":
+            content += target_delimiter + answer
+        return content + delimiter
+
+    def prompt(item: dict[str, Any], position: int) -> str:
+        chosen = [docs[i] for i in drawn(position) if docs[i] != item][:count]
+        return describe(item) + "".join(example(d) for d in chosen) + str(text_of(item))
+
+    harness["context"] = True
+    harness["prompt"] = prompt
+    harness["num_fewshot"] = count
+    harness["fewshot_sampler"] = sampler
+    harness["fewshot_seed"] = seed
+    harness["fewshot_sha256"] = sha256_file(path)
 
 
 def _choices(environment, value: Any):

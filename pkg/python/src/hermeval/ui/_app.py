@@ -58,6 +58,7 @@ TAB_CHECKS = {
     "Task": ("task", "prompt log-probabilities"),
     "Prompt": ("prompt", "chat template", "start token"),
     "Settings": (
+        "settings",
         "repeatability",
         "context length",
         "hidden defaults",
@@ -275,7 +276,13 @@ def _label(ident: str, text: str) -> TagList | str:
 def _button_tip(ident: str, button: Tag) -> Tag:
     """A button with a tooltip that says what it does."""
     tip = TIPS.BUTTONS.get(ident)
-    return ui.tooltip(button, tip, placement="bottom") if tip else button
+    # On hover only: a tooltip that also opens on focus stays after a click,
+    # over whatever the click changed.
+    return (
+        ui.tooltip(button, tip, placement="bottom", options={"trigger": "hover"})
+        if tip
+        else button
+    )
 
 
 def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
@@ -364,7 +371,7 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
             ui.input_select(
                 "model__format",
                 _label("model__format", "Format"),
-                {"gguf": "GGUF", "safetensors": "safetensors", "mlx": "MLX"},
+                {"gguf": "GGUF", "safetensors": "safetensors"},
                 selected=start["model__format"] or "gguf",
             ),
             text("model", "quantisation", "Quantisation", "for example Q4_K_M"),
@@ -444,45 +451,64 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
                 L.METHODS,
                 selected=start["scoring__method"] or "last_number",
             ),
-            text(
-                "scoring", "choices_field", "Choices field (multiple choice)", "choices"
-            ),
-            ui.input_select(
-                "scoring__choice_continuation",
-                _label(
-                    "scoring__choice_continuation", "What is scored (by probability)"
+            ui.panel_conditional(
+                "['multiple_choice','choice_logprob'].includes(input.scoring__method)",
+                text(
+                    "scoring",
+                    "choices_field",
+                    "Choices field (multiple choice)",
+                    "choices",
                 ),
-                {"text": "Each choice's text", "label": "Each choice's letter"},
-                selected=start["scoring__choice_continuation"] or "text",
             ),
-            text(
-                "scoring",
-                "pattern",
-                "Pattern that reads the answer (text methods)",
-                "Answer: (.*)",
+            ui.panel_conditional(
+                "input.scoring__method === 'choice_logprob'",
+                ui.input_select(
+                    "scoring__choice_continuation",
+                    _label(
+                        "scoring__choice_continuation",
+                        "What is scored (by probability)",
+                    ),
+                    {"text": "Each choice's text", "label": "Each choice's letter"},
+                    selected=start["scoring__choice_continuation"] or "text",
+                ),
             ),
-            text(
-                "scoring",
-                "normalise",
-                "Normalise before comparing (text methods)",
-                "strip, case, punctuation, articles, whitespace",
+            ui.panel_conditional(
+                "['exact_match','regex','token_f1','rouge_l','bleu']"
+                ".includes(input.scoring__method)",
+                text(
+                    "scoring",
+                    "pattern",
+                    "Pattern that reads the answer (text methods)",
+                    "Answer: (.*)",
+                ),
+                text(
+                    "scoring",
+                    "normalise",
+                    "Normalise before comparing (text methods)",
+                    "strip, case, punctuation, articles, whitespace",
+                ),
             ),
-            number(
-                "scoring",
-                "threshold",
-                "Right from (graded methods, 0 to 1)",
-                min=0,
-                max=1,
-                step=0.05,
+            ui.panel_conditional(
+                "['token_f1','rouge_l','bleu'].includes(input.scoring__method)",
+                number(
+                    "scoring",
+                    "threshold",
+                    "Right from (graded methods, 0 to 1)",
+                    min=0,
+                    max=1,
+                    step=0.05,
+                ),
             ),
             class_="hv-grid",
         ),
         _hint(
-            "Multiple choice by probability needs vLLM or SGLang, which report "
+            "Multiple choice by probability needs vLLM, SGLang or the "
+            "transformers reference engine, which report "
             "the probability of every prompt token, and the prompt sent as "
-            "text (Prompt tab: plain, or hermeval). Choices in several fields, "
-            "labels other than A, B, C, and the other keys in the spec "
-            "reference are set in the spec file."
+            "text (Prompt tab: plain, or hermeval). Only the fields the chosen "
+            "method uses are shown. Choices in several fields, labels other than "
+            "A, B, C, the metric the score is computed on, and the other keys in "
+            "the spec reference are set in the spec file."
         ),
         tags.h6("Or a task file of lm-evaluation-harness", class_="mt-3"),
         tags.div(
@@ -495,7 +521,7 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
             text("task", "name", "Task name", "mmlu_elementary_mathematics"),
             text("task", "version", "Task version", "1.0"),
             number(
-                "task", "num_fewshot", "Examples before each question", min=0, max=0
+                "task", "num_fewshot", "Examples before each question", min=0, max=25
             ),
             class_="hv-grid",
         ),
@@ -775,6 +801,24 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
         ui.head_content(
             ui.include_css(ASSETS / "ui.css", method="inline"),
             tags.link(rel="icon", type="image/svg+xml", href=_FAVICON),
+            # A tooltip opened by hovering a button stays when the button is
+            # clicked and the page changes under it: close every open one on
+            # a click elsewhere and whenever another tab is shown.
+            tags.script(
+                """
+                (function () {
+                  function hide() {
+                    document.querySelectorAll('.tooltip').forEach(function (t) {
+                      t.remove();
+                    });
+                  }
+                  document.addEventListener('shown.bs.tab', hide);
+                  document.addEventListener('click', function (event) {
+                    if (!event.target.closest('.hv-tip')) { hide(); }
+                  }, true);
+                })();
+                """
+            ),
         ),
         ui.navset_card_tab(
             _start_tab(),
@@ -850,9 +894,46 @@ def _report_table(markdown: str) -> Tag:
         else:
             flush()
             if line.strip():
-                blocks.append(tags.div(line.strip(), class_="hv-out-label"))
+                blocks.append(_caption(line.strip()))
     flush()
     return tags.div(*blocks, class_="hv-scroll")
+
+
+def _caption(line: str) -> Tag:
+    """A report caption: a short title in capitals, and its explanation, if
+    any, in ordinary text beneath, rather than a long sentence in capitals.
+    "Repeatability (repeats of ...) and answers:" becomes the title
+    "Repeatability and answers" over "repeats of ..."."""
+    line = line.rstrip(":").strip()
+    cut = min(
+        (i for i in (line.find(" ("), line.find(":")) if i > 0), default=len(line)
+    )
+    title, rest = line[:cut].strip(), line[cut:].strip().lstrip(":").strip()
+    if len(line) <= 60 or not rest:
+        return tags.div(line, class_="hv-out-label")
+    explanation = rest
+    if rest.startswith("("):
+        depth, close = 0, None
+        for index, char in enumerate(rest):
+            depth += {"(": 1, ")": -1}.get(char, 0)
+            if depth == 0:
+                close = index
+                break
+        if close is not None:
+            explanation = rest[1:close].strip()
+            after = rest[close + 1 :].strip()
+            if after[:1].isalpha():
+                title = f"{title} {after}"
+            elif after:
+                explanation = f"{explanation}. {after.lstrip('. ').strip()}"
+    if explanation:
+        explanation = explanation[0].upper() + explanation[1:]
+        if not explanation.endswith("."):
+            explanation += "."
+    return tags.div(
+        tags.div(title, class_="hv-out-label"),
+        tags.div(explanation, class_="hv-hint hv-caption"),
+    )
 
 
 def _pair(text: str, shared: int) -> Tag:
@@ -1331,6 +1412,8 @@ def server_with_runs(
     def full(input: Any, output: Any, session: Any) -> None:
         server(input, output, session)
         runs = reactive.value([])
+        # Bumped by every refresh, so the analyses read the results again.
+        version = reactive.value(0)
         # Changed when a run is started or stopped, so the status redraws.
         nudged = reactive.value(0)
 
@@ -1564,12 +1647,21 @@ def server_with_runs(
         def refresh(prefer: str | None = None) -> None:
             found = L.list_runs(folder())
             runs.set(found)
+            # The analyses read the results files again: a run that finished
+            # since they were drawn is shown as it is now.
+            with reactive.isolate():
+                version.set(version() + 1)
             choices = {run["path"]: label(run) for run in found}
             with reactive.isolate():
                 baseline = input.compare_baseline()
                 others = list(input.compare_others() or [])
             if baseline not in choices:
-                baseline = next(iter(choices), None)
+                # The newest finished run (the list is newest first), else the
+                # newest.
+                baseline = next(
+                    (run["path"] for run in found if run["finished"]),
+                    next(iter(choices), None),
+                )
             if prefer in choices and baseline in (prefer, None):
                 # A run to compare is compared against another run.
                 baseline = next((p for p in choices if p != prefer), prefer)
@@ -1594,6 +1686,7 @@ def server_with_runs(
 
         @render.ui
         def compare_report() -> Tag:
+            version()
             directories = chosen()
             if not directories:
                 return tags.div(
@@ -1633,6 +1726,7 @@ def server_with_runs(
 
         @render.ui
         def side_by_side() -> Tag:
+            version()
             baseline, other = input.compare_baseline(), input.side_run()
             if not baseline or not other:
                 return tags.div(

@@ -26,7 +26,8 @@ The quick start in full, the command line, the spec file and what a run writes. 
   normalisation), a regular expression, token F1, ROUGE-L or BLEU; multiple
   choice where the model writes a letter; and multiple choice by answer
   probability (acc and acc_norm, as lm-evaluation-harness scores MMLU, ARC
-  and HellaSwag) on vLLM and SGLang, refused with the reason on engines
+  and HellaSwag) on vLLM, SGLang and the transformers reference engine
+  (which runs on a CPU too), refused with the reason on engines
   that cannot report prompt probabilities. lm-evaluation-harness task files
   can define the task, pinned by hash, for the subset of their features
   hermeval supports. Each dataset's licence is recorded, with a warning
@@ -134,12 +135,18 @@ is right ([more](outputs.md#hermetic)).
 |---|---|---|
 | `hermeval guide` | start here: the steps, what *hermetic* means and does not mean, why a run repeats its questions, and how to read a comparison | |
 | `hermeval check SPEC` | checks everything the run depends on, without sending a question | `--json` |
+| `hermeval pin SPEC` | writes every value the checklist offers into the spec (the dataset, weights and prompt hashes, the engine version, context length, repeats, hardware), changing only those lines and keeping comments: the UI's **Fill them in** on the command line | `--dry-run` |
 | `hermeval run SPEC` | runs the spec after the same checks as `check`; resumes if interrupted, on the same setup (hermeval revision, environment, engine configuration, weights, GPUs); prints the score and the results directory | `--out DIR` (default `results`), `--timeout SECONDS` per answer, `--resume-anyway` (continue a run another setup started; each difference recorded in its manifest) |
-| `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv` |
+| `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv`, `--margin POINTS` (equivalence test), `--adjust bh\|none` |
 | `hermeval ui [SPEC]` | edits, checks and runs a spec (default `run.toml`), and compares runs, in the browser | `--port` (default 8765), `--no-browser` |
 | `hermeval weights PATH` | prints a model file's hash, and for GGUF its order-independent weights hash; for a model directory (vLLM, SGLang), the directory's hash | |
 | `hermeval reference-server MODEL` | serves a model directory with Hugging Face transformers, one request at a time, as the reference engine (`engine.name = "transformers"`) | `--dtype` (default `float32`), `--device`, `--port` (default 8100), `--served-name` |
 | `hermeval parity RUN SAMPLES` | compares a run with lm-evaluation-harness's `--log_samples` output for the same task, question by question ([how](parity.md)) | `--metric`, `--json` |
+| `hermeval harness ENGINE -- lm_eval ...` | checks the engine an lm-evaluation-harness run will use, runs the harness if nothing blocks, and writes `hermeval-manifest.json` in its output folder ([how](harness.md)) | `--anyway` |
+| `hermeval import-harness SAMPLES` | turns the harness's `--log_samples` file into a run `hermeval report` reads | `--out DIR`, `--metric`, `--filter`, `--results FILE` |
+| `hermeval group RUN...` | one score for runs of a group's tasks, weighted by their size, with an interval | `--json` |
+| `hermeval fetch-dataset REPO` | downloads a Hugging Face dataset split at a commit into a JSONL file and prints the lines that pin it | `--revision COMMIT`, `--split`, `--config`, `--out FILE` |
+| `hermeval export-eee RUN` | writes a run in the Every Eval Ever schema | `--out DIR`, `--developer` |
 | `hermeval hash SPEC` | prints the spec's hash and what it leaves unpinned | |
 | `hermeval --version` | prints the version | |
 
@@ -230,7 +237,8 @@ method = "multiple_choice"
 choices_field = "choices"      # the field holding the list of choices
 ```
 
-Multiple choice by probability (vLLM and SGLang), or an
+Multiple choice by probability (vLLM, SGLang, or on a CPU the
+transformers reference engine), or an
 lm-evaluation-harness task file as the task:
 
 ```toml

@@ -6,6 +6,7 @@ the checks that decide them: hardware, the engine's build, deterministic
 modes, precision."""
 
 import json
+import tomllib
 import re
 import struct
 from pathlib import Path
@@ -320,6 +321,36 @@ def test_report_awards_reproduced_to_identical_answers_on_another_machine(
     _as_hermetic(second, "aaaa")
     one, two = report.analyse([first, second])["runs"]
     assert one["level"] == two["level"] == "hermetic"
+
+
+def test_reproduced_on_other_hardware_with_its_own_hardware_table(
+    engine, write_spec, tmp_path
+):
+    # The same evaluation on an A40 and an RTX 4090: each spec pins its own
+    # GPU, so their hashes differ only in [hardware], which a reproduction
+    # leaves out. It is the strongest kind.
+    engine.answer = lambda question, count: "5"
+    spec = write_spec(repeats=2)
+    a40 = tmp_path / "a40.toml"
+    a40.write_text(spec.read_text() + '\n[hardware]\ngpu = "A40"\ngpu_count = 1\n')
+    ada = tmp_path / "ada.toml"
+    ada.write_text(spec.read_text() + '\n[hardware]\ngpu = "RTX 4090"\ngpu_count = 1\n')
+    first = run(spec, tmp_path / "one")
+    second = run(spec, tmp_path / "two")
+    for directory, path, machine_id, gpu in (
+        (first, a40, "aaaa", "NVIDIA A40, 595.91.07, 46068 MiB"),
+        (second, ada, "bbbb", "NVIDIA GeForce RTX 4090, 595.91.07, 24564 MiB"),
+    ):
+        _as_hermetic(directory, machine_id, [gpu])
+        manifest = json.loads((directory / "manifest.json").read_text())
+        manifest["spec"]["hardware"] = tomllib.loads(path.read_text())["hardware"]
+        manifest["spec_hash"] = machine_id  # the hashes differ
+        (directory / "manifest.json").write_text(json.dumps(manifest))
+    one, two = report.analyse([first, second])["runs"]
+    assert one["level"] == two["level"] == "reproduced"
+    assert one["reproduced_on"] == (
+        "other hardware (NVIDIA A40 and NVIDIA GeForce RTX 4090)"
+    )
 
 
 def test_answers_that_differ_are_not_reproduced(engine, write_spec, tmp_path):

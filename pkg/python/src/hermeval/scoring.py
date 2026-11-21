@@ -14,6 +14,7 @@ after the question, as lm-evaluation-harness scores MMLU, ARC or HellaSwag.
 import math
 import re
 import string
+import unicodedata
 from collections import Counter
 from typing import Any
 
@@ -150,17 +151,61 @@ def token_f1(predicted: str, reference: str) -> float:
     return 2 * precision * recall / (precision + recall)
 
 
-_WORD = re.compile(r"[a-z0-9]+")
+# Scripts written without spaces between words: each character is a token,
+# as ROUGE and BLEU tokenizers for Chinese, Japanese and Thai usually do.
+_UNSPACED = (
+    "\u0e00-\u0e7f"  # Thai
+    "\u3040-\u30ff"  # Hiragana, Katakana
+    "\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"  # CJK ideographs
+    "\uac00-\ud7af"  # Hangul syllables
+)
+_UNSPACED_CHAR = re.compile(rf"[{_UNSPACED}]")
+
+
+def _split(text: str, punctuation: bool) -> list[str]:
+    """Runs of letters, digits and combining marks (the vowel signs of
+    Devanagari and other Indic scripts are marks, not letters), each
+    character of a script written without spaces on its own, and, when
+    `punctuation`, each other non-space character on its own."""
+    found: list[str] = []
+    word = ""
+    for ch in text:
+        if _UNSPACED_CHAR.match(ch):
+            if word:
+                found.append(word)
+                word = ""
+            found.append(ch)
+        elif ch.isalnum() or (word and unicodedata.category(ch).startswith("M")):
+            word += ch
+        elif punctuation and ch == "_":
+            word += ch
+        else:
+            if word:
+                found.append(word)
+                word = ""
+            if punctuation and not ch.isspace():
+                found.append(ch)
+    if word:
+        found.append(word)
+    return found
+
+
+def words(text: str) -> list[str]:
+    """Words for ROUGE-L: runs of letters and digits in lower case, in any
+    script, and each character on its own in scripts written without spaces
+    (Chinese, Japanese, Thai, Korean syllables). For English text these are
+    the words Google's rouge-score package uses (without its optional
+    stemming); unlike it, letters outside a-z are kept rather than dropped."""
+    return _split(text.lower(), punctuation=False)
 
 
 def rouge_l(predicted: str, reference: str) -> float:
     """ROUGE-L F-measure: the longest common subsequence of words, as the
-    harmonic mean of its share of each text. Words are runs of letters and
-    digits in lower case, as Google's rouge-score package tokenizes
-    (without its optional stemming)."""
-    a, b = _WORD.findall(predicted.lower()), _WORD.findall(reference.lower())
+    harmonic mean of its share of each text. A text with no words scores 0,
+    as in rouge-score."""
+    a, b = words(predicted), words(reference)
     if not a or not b:
-        return float(a == b)
+        return 0.0
     previous = [0] * (len(b) + 1)
     for x in a:
         current = [0]
@@ -176,7 +221,54 @@ def rouge_l(predicted: str, reference: str) -> float:
     return 2 * precision * recall / (precision + recall)
 
 
-_BLEU_TOKEN = re.compile(r"\w+|[^\w\s]")
+def bleu_counts(
+    predicted: str, references: list[str], order: int = 4
+) -> dict[str, Any]:
+    """What BLEU is computed from, for one answer: the clipped n-gram
+    matches and the n-gram totals for n = 1 to `order`, the answer's length
+    and the closest reference length. Summed over answers, these give
+    corpus BLEU (`corpus_bleu`), as sacrebleu and lm-evaluation-harness
+    report it."""
+    hypothesis = _split(predicted, punctuation=True)
+    refs = [_split(r, punctuation=True) for r in references] or [[]]
+    matches, totals = [], []
+    for n in range(1, order + 1):
+        grams = Counter(
+            tuple(hypothesis[i : i + n]) for i in range(len(hypothesis) - n + 1)
+        )
+        most: Counter = Counter()
+        for ref in refs:
+            most |= Counter(tuple(ref[i : i + n]) for i in range(len(ref) - n + 1))
+        matches.append(sum(min(count, most[gram]) for gram, count in grams.items()))
+        totals.append(sum(grams.values()))
+    length = len(hypothesis)
+    closest = min((abs(len(r) - length), len(r)) for r in refs)[1]
+    return {
+        "matches": matches,
+        "totals": totals,
+        "length": length,
+        "reference_length": closest,
+    }
+
+
+def _bleu_from(matches, totals, length, reference_length, smooth_exp: bool) -> float:
+    if length == 0:
+        return 0.0
+    logs = []
+    smooth = 1.0
+    for matched, total in zip(matches, totals, strict=True):
+        if total == 0 or matched == 0:
+            if not smooth_exp:
+                return 0.0
+            # sacrebleu's "exp" smoothing, its default for sentence BLEU.
+            smooth *= 2
+            logs.append(math.log(1 / (smooth * max(total, 1))))
+        else:
+            logs.append(math.log(matched / total))
+    penalty = (
+        1.0 if length > reference_length else math.exp(1 - reference_length / length)
+    )
+    return penalty * math.exp(sum(logs) / len(logs))
 
 
 def bleu(predicted: str, references: list[str], order: int = 4) -> float:
@@ -184,36 +276,26 @@ def bleu(predicted: str, references: list[str], order: int = 4) -> float:
     n-gram precisions for n = 1 to 4, times the brevity penalty, with
     sacrebleu's "exp" smoothing for an n with no match (its default for
     sentence BLEU). Words and punctuation marks are separate tokens."""
-    hypothesis = _BLEU_TOKEN.findall(predicted)
-    refs = [_BLEU_TOKEN.findall(r) for r in references]
-    if not hypothesis:
-        return 0.0
-    logs = []
-    smooth = 1.0
-    for n in range(1, order + 1):
-        grams = Counter(
-            tuple(hypothesis[i : i + n]) for i in range(len(hypothesis) - n + 1)
-        )
-        total = sum(grams.values())
-        if total == 0:
-            # A hypothesis shorter than n: sacrebleu leaves its precision at 0
-            # and the whole score at 0 unless smoothed; "exp" smooths it too.
-            smooth *= 2
-            logs.append(math.log(1 / smooth))
-            continue
-        most: Counter = Counter()
-        for ref in refs:
-            most |= Counter(tuple(ref[i : i + n]) for i in range(len(ref) - n + 1))
-        matched = sum(min(count, most[gram]) for gram, count in grams.items())
-        if matched == 0:
-            smooth *= 2
-            logs.append(math.log(1 / (smooth * total)))
-        else:
-            logs.append(math.log(matched / total))
-    length = len(hypothesis)
-    closest = min((abs(len(r) - length), len(r)) for r in refs)[1]
-    penalty = 1.0 if length > closest else math.exp(1 - closest / length)
-    return penalty * math.exp(sum(logs) / order)
+    c = bleu_counts(predicted, references, order)
+    return _bleu_from(
+        c["matches"], c["totals"], c["length"], c["reference_length"], True
+    )
+
+
+def corpus_bleu(counts: list[dict[str, Any]]) -> float | None:
+    """Corpus BLEU between 0 and 1 over many answers: their n-gram counts
+    and lengths summed before the precisions and brevity penalty are taken,
+    without smoothing (sacrebleu's corpus default). None for no answers."""
+    if not counts:
+        return None
+    order = len(counts[0]["matches"])
+    return _bleu_from(
+        [sum(c["matches"][n] for c in counts) for n in range(order)],
+        [sum(c["totals"][n] for c in counts) for n in range(order)],
+        sum(c["length"] for c in counts),
+        sum(c["reference_length"] for c in counts),
+        False,
+    )
 
 
 def judge_text(
@@ -248,6 +330,7 @@ def judge_text(
             "correct": False,
             "predicted": None,
             **({"graded": graded} if graded is not None else {}),
+            **({"bleu_counts": bleu_counts("", expected)} if method == "bleu" else {}),
         }
     for step in response_steps or []:
         predicted = getattr(predicted, step)()
@@ -261,6 +344,7 @@ def judge_text(
         graded = max(rouge_l(predicted, e) for e in expected)
     else:
         graded = bleu(predicted, expected)
+        found["bleu_counts"] = bleu_counts(predicted, expected)
     return {**found, "correct": graded >= threshold, "graded": round(graded, 6)}
 
 
@@ -293,13 +377,27 @@ def reference_index(answer: Any, choices: list[str], labels: list[str]) -> int |
     return None
 
 
+def _word_not_label(label: str, after: str) -> bool:
+    """True when a label that is also an English word ("I", "A") is used as
+    the word: followed by a lower-case word ("I believe", "A good choice"),
+    other than a conjunction ("A or B" still names two labels)."""
+    if label not in ("I", "A"):
+        return False
+    following = re.match(r"\s+([a-z]+)", after)
+    return following is not None and following.group(1) not in _CONJUNCTIONS
+
+
+_CONJUNCTIONS = {"or", "and", "nor", "vs", "versus", "then"}
+
+
 def chosen_letter(response: str, labels: list[str], choices: list[str]) -> str | None:
     """The label the response picks, or None when it does not pick one.
 
     In order: the last "answer is X" or "Answer: X"; a response that is only
     a label (`B`, `(B)`, `B.`); a first line that starts with one (`B. ...`,
     `B) ...`); the last label in parentheses or bold; then the one label
-    standing alone as a word, if exactly one label does; and last, the one
+    standing alone as a word, if exactly one label does ("I" and "A" followed
+    by a lower-case word are read as words, not labels); and last, the one
     choice whose text the response contains, if exactly one is.
     """
     labels = labels[: len(choices)]
@@ -325,7 +423,11 @@ def chosen_letter(response: str, labels: list[str], choices: list[str]) -> str |
     marked = [a or b for a, b in marked]
     if marked:
         return marked[-1]
-    alone = set(re.findall(rf"(?<![\w'])({alternatives})(?![\w'])", response))
+    alone = {
+        hit.group(1)
+        for hit in re.finditer(rf"(?<![\w'])({alternatives})(?![\w'])", response)
+        if not _word_not_label(hit.group(1), response[hit.end() :])
+    }
     if len(alone) == 1:
         return alone.pop()
     lowered = response.lower()
@@ -387,3 +489,27 @@ ALL_METHODS = (
 TEXT_METHODS = ("exact_match", "regex", "token_f1", "rouge_l", "bleu")
 GRADED_METHODS = ("token_f1", "rouge_l", "bleu")
 CHOICE_METHODS = ("multiple_choice", "choice_logprob")
+
+# What the headline score, its interval and the paired tests are computed
+# on: `accuracy` the share right; `acc_norm` the share right by probability
+# per character (choice_logprob); `mean` the mean of each answer's number
+# from 0 to 1 (token F1, ROUGE-L); `corpus_bleu` BLEU over all answers at
+# once (bleu). `share_at_threshold` keeps the share with a number at or
+# above `[scoring] threshold` for the graded methods.
+METRICS = ("accuracy", "acc_norm", "mean", "corpus_bleu")
+METRIC_APPLIES = {
+    "accuracy": ALL_METHODS,
+    "acc_norm": ("choice_logprob",),
+    "mean": GRADED_METHODS,
+    "corpus_bleu": ("bleu",),
+}
+
+
+def default_metric(method: str) -> str:
+    """The metric reported for a method when the spec names none: what
+    lm-evaluation-harness and the papers report for it."""
+    if method == "bleu":
+        return "corpus_bleu"
+    if method in GRADED_METHODS:
+        return "mean"
+    return "accuracy"

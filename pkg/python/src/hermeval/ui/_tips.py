@@ -26,7 +26,7 @@ FIELDS = {
     "model__name": "The name the engine serves the model under (llama.cpp's --alias, "
     "Ollama's model name, vLLM's served name).",
     "model__format": "How the weights are stored: GGUF for llama.cpp and Ollama, "
-    "safetensors for vLLM and SGLang, MLX for Apple's MLX.",
+    "safetensors for vLLM, SGLang and the transformers reference engine.",
     "model__quantisation": "How far the weights are compressed, for example Q4_K_M, "
     "Q8_0 or fp16. Recorded with the run; it changes answers.",
     "local__model_path": "The model file or directory on this machine. Lets hermeval "
@@ -80,9 +80,9 @@ FIELDS = {
     "against the file, and recorded with the run.",
     "task__sha256": "A fingerprint of the task file (and any file it includes). "
     "A run stops if the file has changed since.",
-    "task__num_fewshot": "Examples shown before each question. hermeval runs "
-    "tasks zero-shot: set 0 for a task file that asks for examples, as "
-    "lm_eval --num_fewshot 0 does.",
+    "task__num_fewshot": "Examples shown before each question, drawn from "
+    "local.fewshot_path as lm-evaluation-harness draws them (its seed 1234). "
+    "0 runs the task zero-shot, as lm_eval --num_fewshot 0 does.",
     "dataset__sha256": "A fingerprint of the questions file. A run stops if the file "
     "has changed since.",
     # Prompt
@@ -167,7 +167,11 @@ BUTTONS = {
 COLUMNS = {
     "Items": "Questions in the run.",
     "Passes": "Trips through the questions: seeds times repeats.",
-    "Score": "Share of right answers in the first pass, in percent.",
+    "Score": "The run's score in the first pass, under its metric: a share right "
+    "in percent (accuracy, acc_norm), or a mean or corpus BLEU times 100.",
+    "Metric": "What the score is: accuracy (share right), acc_norm (share right "
+    "by probability per character), mean (mean of each answer's 0-1 number, "
+    "token F1 or ROUGE-L) or corpus_bleu (BLEU over all answers).",
     "95% interval": "Bootstrap interval: where the score would probably fall with "
     "other questions of the same kind.",
     "Width": "Width of the interval, in points.",
@@ -221,7 +225,10 @@ COLUMNS = {
     "Models reported": "The model names the engine reported.",
     "Providers reported": "For a router: the providers it chose.",
     "Difference": "Score minus the baseline's, in points, on the same questions.",
-    "McNemar p": "Chance of a difference this large if the two runs were really the same.",
+    "p": "Chance of a difference this large if the two runs were really the same: "
+    "McNemar's exact test for a share right, Wilcoxon's signed-rank test for a "
+    "mean, a paired bootstrap for corpus BLEU.",
+    "Its p": "The same test over every pass, on each question's mean over its passes.",
     "Adjusted p": "The p-value corrected for comparing several runs at once.",
     "Interval excludes 0": "Whether the paired 95% interval of the difference leaves "
     "out 0: a difference these questions can tell from chance.",

@@ -100,6 +100,100 @@ def rendered_prompt(endpoint: str, engine: str, body: dict) -> dict[str, Any] | 
 _OLLAMA_OPTIONS = {"max_tokens": "num_predict"}
 
 
+# The neutral value of every sampling setting each engine accepts in a
+# request, sent with every request unless the spec declares the setting.
+# An engine then has no default left to apply (a model's
+# generation_config.json in vLLM, a sampler an engine turns on by default),
+# whatever the spec leaves out. The values switch each sampler off: top-k
+# over every token (0 on llama.cpp, Ollama and vLLM; -1 on SGLang), top-p
+# 1, min-p 0, no penalties, no Mirostat, DRY or XTC. Temperature, seed and
+# the token limit have no neutral value and are the spec's to declare. The
+# transformers reference engine decodes greedily with no sampler, so it
+# needs none. A hosted service gets only what the spec declares: its
+# defaults are its own, and some reject sampling keys (reasoning models).
+# Ollama through its OpenAI-compatible chat route takes only
+# the OpenAI keys (its repetition penalty is checked from the Modelfile).
+NEUTRAL_SAMPLING: dict[str, dict[str, Any]] = {
+    "llama.cpp": {
+        "top_k": 0,
+        "top_p": 1.0,
+        "min_p": 0.0,
+        "typical_p": 1.0,
+        "repeat_penalty": 1.0,
+        "presence_penalty": 0.0,
+        "frequency_penalty": 0.0,
+        "mirostat": 0,
+        "dry_multiplier": 0.0,
+        "xtc_probability": 0.0,
+        "top_n_sigma": -1.0,
+    },
+    "ollama": {
+        "top_k": 0,
+        "top_p": 1.0,
+        "min_p": 0.0,
+        "typical_p": 1.0,
+        "repeat_penalty": 1.0,
+        "presence_penalty": 0.0,
+        "frequency_penalty": 0.0,
+    },
+    "ollama-chat": {"top_p": 1.0, "presence_penalty": 0.0, "frequency_penalty": 0.0},
+    "vllm": {
+        "top_k": 0,
+        "top_p": 1.0,
+        "min_p": 0.0,
+        "repetition_penalty": 1.0,
+        "presence_penalty": 0.0,
+        "frequency_penalty": 0.0,
+    },
+    "sglang": {
+        "top_k": -1,
+        "top_p": 1.0,
+        "min_p": 0.0,
+        "repetition_penalty": 1.0,
+        "presence_penalty": 0.0,
+        "frequency_penalty": 0.0,
+    },
+    "hosted": {},
+    "transformers": {},
+}
+
+# The same setting under another engine's name: a spec that declares one
+# overrides the neutral value of the other.
+_SAME_SETTING = {
+    "repeat_penalty": "repetition_penalty",
+    "repetition_penalty": "repeat_penalty",
+}
+
+
+def sampling(spec: dict[str, Any], route: str = "chat") -> dict[str, Any]:
+    """Every setting sent with a request: the engine's neutral sampling
+    block (`NEUTRAL_SAMPLING`), overridden by what the spec declares.
+    `context_length` is set when the engine starts, so it is not sent."""
+    engine = spec["engine"]["name"]
+    key = "ollama-chat" if engine == "ollama" and route == "chat" else engine
+    declared = {k: v for k, v in spec["settings"].items() if k != "context_length"}
+    if spec.get("_declared_only"):
+        # Requests another tool makes: only what they set themselves.
+        return declared
+    neutral = dict(NEUTRAL_SAMPLING.get(key, {}))
+    for name in declared:
+        neutral.pop(_SAME_SETTING.get(name, ""), None)
+    return {**neutral, **declared}
+
+
+def ignored_settings(spec: dict[str, Any]) -> list[str]:
+    """Declared sampling settings this engine does not take under that name
+    (vLLM's `repetition_penalty` on llama.cpp, say), which it would ignore."""
+    engine = spec["engine"]["name"]
+    accepted = NEUTRAL_SAMPLING.get(engine)
+    if not accepted:
+        return []
+    sampler_names = {k for block in NEUTRAL_SAMPLING.values() for k in block}
+    return sorted(
+        k for k in spec["settings"] if k in sampler_names and k not in accepted
+    )
+
+
 def raw_route(engine: str) -> str:
     """Where finished text goes. Ollama's OpenAI-style completions endpoint
     wraps the text in the model's template again, so Ollama gets it through
@@ -110,7 +204,7 @@ def raw_route(engine: str) -> str:
 
 def raw_body(spec: dict[str, Any], text: str) -> dict[str, Any]:
     """The request for finished prompt text, with every setting."""
-    settings = {k: v for k, v in spec["settings"].items() if k != "context_length"}
+    settings = sampling(spec, raw_route(spec["engine"]["name"]))
     model = spec["model"].get("served_name", spec["model"]["name"])
     logprobs = settings.pop("logprobs", False)
     top = settings.pop("top_logprobs", 0)

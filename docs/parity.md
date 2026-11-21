@@ -6,9 +6,12 @@ claim on a task you care about: run the same task, model and engine
 through both tools, then compare them question by question with
 `hermeval parity`.
 
-It needs a GPU for the engine (vLLM or SGLang, which report the
-probabilities of prompt tokens); the comparison itself runs anywhere. No
-result is recorded here yet: the first run is part of the GPU plan.
+It needs an engine that reports the probabilities of prompt tokens: vLLM
+or SGLang on a GPU, or the transformers reference engine (on a CPU for
+small models); the comparison itself runs anywhere. One result is
+recorded: on 378 MMLU elementary mathematics questions against the same
+vLLM server, the two tools picked the same choice on every one
+([the review's GPU results, E9](../experiments/review-gpu/RESULTS.md)).
 
 ## What is compared
 
@@ -85,8 +88,10 @@ nearly every question; a difference beyond a question or two is a finding
 about one of the tools. Common causes:
 
 - **The prompt.** The harness's text, target delimiter and few-shot
-  examples must be the same as hermeval's. hermeval runs a harness task
-  zero-shot; run the harness with `--num_fewshot 0` too.
+  examples must be the same as hermeval's. With few-shot examples, give
+  hermeval the harness's few-shot split as `local.fewshot_path`, in its
+  order, and the same `num_fewshot` and seed (the harness's
+  `--fewshot_random_seed`, 1234 by default).
 - **The chat template.** Without `--apply_chat_template` the harness sends
   plain text, which is hermeval's `render = "plain"`.
 - **Tokenization at the boundary.** Both tools tokenize the context and

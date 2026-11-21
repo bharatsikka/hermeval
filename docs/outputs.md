@@ -43,6 +43,7 @@ relative to the spec file.
 | `flags` | text | how the engine was started, recorded so others can start it the same way; the options the engine reports are compared with what it reports (see [Engine configuration](#engine-configuration)) |
 | `chat_template` | text | a note on the engine's templating, recorded only |
 | `provider`, `router`, `fallbacks` | text, text, true/false | hosted services; see [below](#hosted-services-and-routers) |
+| `image` | text | the container image the engine runs from, by digest (`vllm/vllm-openai@sha256:...`); verified with docker or podman as the image of the container publishing the endpoint's port, which identifies the engine's build for *hermetic*. A tag can move, so a tag alone is not enough |
 
 **`[model]`** (required)
 
@@ -62,6 +63,7 @@ relative to the spec file.
 | `items` | whole number, at least 1 | use only the first N questions, in file order; leave it out to use them all |
 | `sha256` | text | pins the questions file; a different file stops the run |
 | `licence` | text | the dataset's licence, from its card (for example `MIT`, `CC-BY-SA-4.0`); recorded with the run, and the checklist warns when it is missing or does not allow commercial use (a Creative Commons NC licence, "research only") |
+| `source` | text | where the file came from, recorded with the run; `hermeval fetch-dataset` prints it for a Hugging Face dataset at a commit (`hf://openai/gsm8k@<commit>`) |
 
 **`[prompt]`** (required)
 
@@ -71,14 +73,32 @@ relative to the spec file.
 | `template` | text | what each question is put into; `{question}` is replaced by it, and `{choices}` by a multiple-choice question's choices, one per line after their label (`A. ...`); without a template the question is sent as it is |
 | `render` | `engine`, `hermeval` or `plain` | who applies the model's chat template: the engine, hermeval, or nobody (`plain`: the text is sent as it is, as lm-evaluation-harness does for a base model; `system` is then not allowed); see [below](#who-applies-the-chat-template) |
 | `chat_template_path`, `chat_template_sha256` | text | with `render = "hermeval"`: a template file to use instead of the model's own, and the template's hash |
-| `tokens_sha256` | text | pins the rendered prompts as tokens, where the engine reports them (llama.cpp, vLLM) |
-| `text_sha256` | text | pins the finished prompt text, with `render = "hermeval"` |
+| `tokens_sha256` | text | pins the rendered prompts as tokens, where the engine reports them (llama.cpp, vLLM). The value the checklist offers covers every question in the dataset file, so the same pin verifies a run on its first part (`dataset.items`), such as a smoke test before the full run; a pin over only the questions used is accepted too |
+| `text_sha256` | text | pins the finished prompt text, with `render = "hermeval"`; like `tokens_sha256`, the offered value covers the whole dataset file |
 | `date` | text, YYYY-MM-DD | the date a chat template sees when it prints one (Llama 3's and others' do); without it, today's, so the prompt changes from day to day, and the checklist says so. The manifest records the date used (`prompts.template.date`) |
 | `fewshot` | whole number, 0 or more | how many worked examples come before each question: the first N of `local.fewshot_path` |
 | `fewshot_sha256` | text | pins the examples file; a different file stops the run |
 
 **`[settings]`** (required): sent with every request, except
-`context_length`.
+`context_length`. With them, every request sends the neutral value of each
+other sampling setting the engine takes, so the engine has no default of
+its own left to apply (a model's `generation_config.json` in vLLM, a
+sampler an engine turns on by default):
+
+| Engine | Sent unless the spec sets it |
+|---|---|
+| llama.cpp | `top_k` 0, `top_p` 1, `min_p` 0, `typical_p` 1, `repeat_penalty` 1, `presence_penalty` 0, `frequency_penalty` 0, `mirostat` 0, `dry_multiplier` 0, `xtc_probability` 0, `top_n_sigma` −1 |
+| Ollama, finished text (`render = "hermeval"` or `"plain"`) | `top_k` 0, `top_p` 1, `min_p` 0, `typical_p` 1, `repeat_penalty` 1, `presence_penalty` 0, `frequency_penalty` 0 |
+| Ollama, its own template (`render = "engine"`) | `top_p` 1, `presence_penalty` 0, `frequency_penalty` 0: its OpenAI-compatible route takes no repetition penalty, so the checklist checks the Modelfile's |
+| vLLM | `top_k` 0, `top_p` 1, `min_p` 0, `repetition_penalty` 1, `presence_penalty` 0, `frequency_penalty` 0 |
+| SGLang | `top_k` −1, `top_p` 1, `min_p` 0, `repetition_penalty` 1, `presence_penalty` 0, `frequency_penalty` 0 |
+| transformers reference | nothing: it decodes greedily with no sampler |
+| hosted | nothing: a service's defaults are its own, and some reject sampling keys |
+
+`temperature`, `seed` and `max_tokens` have no neutral value and are the
+spec's to declare. The manifest records what was sent (`settings_sent`).
+A setting declared under another engine's name (`repetition_penalty` on
+llama.cpp) stops the run, since the engine would ignore it.
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -86,7 +106,7 @@ relative to the spec file.
 | `seed` | whole number | fixes the engine's random choices |
 | `max_tokens` | whole number | the longest answer; without it each engine uses its own limit |
 | `top_p`, `top_k`, `min_p` | number | sampling limits; they matter only above temperature 0 |
-| `repeat_penalty` (llama.cpp, Ollama), `repetition_penalty` (vLLM, SGLang), `presence_penalty`, `frequency_penalty`, `stop` | number, or text for `stop` | passed to the engine as given |
+| `repeat_penalty` (llama.cpp, Ollama), `repetition_penalty` (vLLM, SGLang), `presence_penalty`, `frequency_penalty`, `stop` | number, or text for `stop` | passed to the engine as given; the name must be the engine's |
 | `cache_prompt` | true/false | llama.cpp: `false` stops reuse of work between requests, which changes answers |
 | `logprobs`, `top_logprobs` | true/false, whole number | record token probabilities (and the 5 most likely alternatives) for token-level comparison; much slower on llama.cpp and Ollama (see [Recording token probabilities](#responsesjsonl)) |
 | `stream` | true/false | receive answers token by token, to time them; see [Streaming](#streaming-for-timing) |
@@ -109,6 +129,7 @@ A key that does not apply to the method is refused.
 | `pattern` | text | text methods: a regular expression that reads the answer out of the reply (its first group that matched, else the whole match); required by `regex` |
 | `match` | `last` or `first` | which match of `pattern` is read; `last` by default |
 | `threshold` | number from 0 to 1 | `token_f1`, `rouge_l`, `bleu`: an answer counts as right from this value; 1 by default |
+| `metric` | `accuracy`, `acc_norm`, `mean` or `corpus_bleu` | what the score, its interval and the paired tests are computed on; by default `mean` for `token_f1` and `rouge_l`, `corpus_bleu` for `bleu`, `accuracy` for the rest (`acc_norm` for `choice_logprob` only) |
 
 **`[task]`** (optional): an lm-evaluation-harness task file defines the
 task instead of `[scoring]`; see [Tasks](#tasks). Needs `local.task_path`.
@@ -120,7 +141,9 @@ task instead of `[scoring]`; see [Tasks](#tasks). Needs `local.task_path`.
 | `version` | text | the task's version (`metadata.version` in its file); checked against the file |
 | `sha256` | text | pins the task file (and any file it includes); a different file stops the run |
 | `harness_version` | text | the lm-evaluation-harness release the file was taken from; recorded |
-| `num_fewshot` | whole number, 0 | `0` runs a task whose file asks for examples before each question zero-shot, as `lm_eval --num_fewshot 0` does |
+| `num_fewshot` | whole number | the examples before each question, overriding the task file's (as `lm_eval --num_fewshot` does); `0` runs it zero-shot. Examples come from `local.fewshot_path`, drawn as the harness draws them ([hermeval with lm-evaluation-harness](harness.md#harness-task-files-in-hermeval-with-few-shot-examples)) |
+| `fewshot_seed` | whole number | the harness's `fewshot_random_seed`; 1234 unless set |
+| `metric` | `accuracy`, `acc_norm` or `mean` | what the score is computed on; `accuracy` unless set |
 
 **`[determinism]`** (optional)
 
@@ -149,7 +172,8 @@ sees.
 | `gpu` | text | part of every GPU's name as `nvidia-smi` gives it (`"RTX 4090"`) |
 | `gpu_count` | whole number, 0 or more | how many GPUs; 0 for a machine without an NVIDIA GPU |
 | `driver` | text | the NVIDIA driver version, exactly |
-| `cpu` | text | part of the processor's name |
+| `cpu` | text | part of the processor's name; needed for *hermetic* when no GPU is used |
+| `cpu_features` | list of text | the processor's instruction sets among those that decide a CPU engine's kernels (`avx2`, `avx512f`, `neon`, ...), compared exactly; the checklist offers this machine's. The manifest records them for every run (`host.cpu_features`), with the number of logical processors |
 
 ### The dataset
 
@@ -189,8 +213,8 @@ status box says the same; every manifest records `level`.
 |---|---|
 | **declared** | the spec is complete and nothing in the checklist blocks the run |
 | **verified** | also: the dataset, the weights the engine reports it loaded, and the prompt as rendered (`prompt.text_sha256` or `prompt.tokens_sha256`) are pinned by hash and match |
-| **hermetic** | also: the hardware is pinned (`[hardware]`) and matches; the engine's build is identified (it runs from the Nix store, or from the environment installed from hermeval's lock file); hermeval's own environment is pinned (its Nix shell); nothing in the settings makes answers unrepeatable; a deterministic mode needed for batching is seen running, not only declared in `engine.flags`; each seed is asked at least twice (`determinism.repeats = 2` or more), and, once the run is finished, its repeats gave identical answers |
-| **reproduced** | awarded by `hermeval report`: two hermetic runs of the same spec, from two installations of hermeval (their random ids differ; see `machine` in [manifest.json](#manifestjson)), gave byte-identical answers in every pass. Two installations can share a machine (another cache folder, another user, a container made again), so the report says *on another machine* only when the manifests record different hardware (GPU model or driver, processor model, memory) and *on another installation (same hardware type)* otherwise, with both runs' hardware beside it. None of those fields identifies a machine |
+| **hermetic** | also: the hardware is pinned (`[hardware]`) and matches: GPU names match by their last words (`RTX 4090` is not an `RTX 4090 D`), and without a GPU the processor must be named (`cpu`, and best `cpu_features`, its instruction sets), since on a CPU they decide the engine's kernels; the engine's build is identified and verified: a container image pinned by digest (`engine.image`, seen with docker or podman), the environment installed from hermeval's lock file with its packages matching the lock, or, in hermeval's shell, that shell's own Nix build of llama.cpp or Ollama (any Nix store path outside it); hermeval's own environment is pinned: its Nix shell at a clean commit, with hermeval running from the Nix store; nothing in the settings makes answers unrepeatable; a deterministic mode needed for batching is seen running, not only declared in `engine.flags`; each seed is asked at least twice (`determinism.repeats = 2` or more), and, once the run is finished, its repeats gave identical answers |
+| **reproduced** | awarded by `hermeval report`: two hermetic runs of the same spec, apart from its `[hardware]` (each run pins its own), from two installations of hermeval (their random ids differ; see `machine` in [manifest.json](#manifestjson)), gave byte-identical answers in every pass. The report says *on other hardware (A40 and RTX 4090)* when the GPU models differ (or, without GPUs, the processors), the strongest kind; *on another machine* when other recorded hardware differs (driver, processor, memory); and *on another installation (same hardware type)* otherwise, since two installations can share a machine (another cache folder, another user, a container made again). Both runs' hardware is shown beside it. None of those fields identifies a machine |
 
 A finished run's level is in `summary.json` (`level`, and `level_reason`
 when it is lower than its checklist's: no seed was repeated, or the
@@ -279,6 +303,7 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 | `checklist` | what `hermeval check` left open when the run started (its warnings), its level, and the items only declared (`declared`) |
 | `model` | the hashes of the weights the engine loaded (`served`; for GGUF both `weights_sha256` and `weights_sha256_legacy`), whether they match the spec (`verified`), and which hash matched (`matched`: `weights_sha256`, `weights_sha256_legacy` or `sha256`) |
 | `dataset` | the dataset file's hash |
+| `settings_sent` | every setting each request carried: the declared ones and the neutral value of every other sampling setting the engine takes |
 | `prompts` | who applied the chat template (`render`), the template's source and hash, and the hashes and number of tokens of all rendered prompts |
 | `task` | how answers were scored: `source` (`spec` or `lm-evaluation-harness`), `method`, `kind` (`generate`, or `loglikelihood` for multiple choice by probability); for a harness task also its `name`, `version`, file and `sha256`, `metrics`, the dataset it names, its generation settings, and `notes` on what was not computed (such as a second filter pipeline) |
 | `engine_observed.version` | the version the engine reports about itself |
@@ -602,8 +627,9 @@ the reasoning follows Miller (2024), "Adding Error Bars to Evals"
 
 | Column | Meaning |
 |---|---|
-| Score | share of right answers in the first pass |
-| 95% interval, Width | bootstrap interval for the score (first pass), and how wide it is |
+| Metric | what the score is: `accuracy` (share right), `acc_norm` (share right by probability per character), `mean` (the mean of each answer's 0-1 number: token F1, ROUGE-L) or `corpus_bleu` (BLEU over all answers, as sacrebleu and the harness report it). Set by `[scoring] metric` (or `[task] metric`), else the method's default: `mean` for `token_f1` and `rouge_l`, `corpus_bleu` for `bleu`, `accuracy` otherwise. Runs from before 0.6.0 are read as `accuracy` |
+| Score | the run's score in the first pass, under its metric: a percentage for a share right, the mean or BLEU times 100 otherwise |
+| 95% interval, Width | the score's interval (first pass), and how wide it is: Wilson's interval for a share right, which does not collapse to a point at 0% or 100% and covers well with few questions; a bootstrap over questions otherwise |
 | Mean over passes, Its 95% interval | the score averaged over every pass, with a bootstrap interval that resamples questions and keeps each question's passes together (a clustered interval); for a run whose answers change between passes, the first pass is only one draw |
 | Score range, Spread | lowest and highest score over all passes, and their standard deviation ("Std@Acc" in [2]) |
 | Repeats | the most repeats of one seed: the N of the next two columns |
@@ -615,8 +641,9 @@ the reasoning follows Miller (2024), "Adding Error Bars to Evals"
 | Output tokens, Length spread | average answer length, and how much each answer's length varies across passes ("Avg_Std@Output_Length" in [2]) |
 | Cut off | share of answers that hit the length limit |
 | No answer found | share of answers with no value to score |
-| Mean graded score | `token_f1`, `rouge_l`, `bleu`: the mean of each answer's value from 0 to 1 (the score is the share at or above `threshold`) |
-| Score by probability per character | `choice_logprob`: the share right when each choice's log-probability is divided by its length in characters (the harness's acc_norm; the score is its acc) |
+| Share judged right | the share of answers judged right: for `token_f1`, `rouge_l` and `bleu`, those at or above `threshold` |
+| Mean graded score | `token_f1`, `rouge_l`, `bleu`: the mean of each answer's value from 0 to 1 (by default the score for `token_f1` and `rouge_l`) |
+| Score by probability per character | `choice_logprob`: the share right when each choice's log-probability is divided by its length in characters (the harness's acc_norm; the score is its acc unless `metric = "acc_norm"`) |
 | Seconds per answer, 95th percentile, Tokens per second, per answer | timing as seen from hermeval: the latency of each answer, and answer tokens per second of each answer's own time (with several requests in flight, not the engine's throughput: see Throughput) |
 | Throughput (tokens/s) | answer tokens per second of wall-clock time over each pass (from the start of its first request to its last answer), averaged over passes: it counts answers produced in parallel, which seconds per answer does not. Needs each answer's arrival time (`finished_at`, recorded from 0.4.0). Only the time some request was in flight counts, so a pass that was stopped and continued does not count the pause |
 | First token, 95th percentile | streamed runs: seconds until the first token arrived ("TTFT" in [1]); `--format json` also gives the median and the 99th percentile |
@@ -632,12 +659,12 @@ The first table is about the score:
 
 | Column | Meaning |
 |---|---|
-| Difference, 95% interval | score minus the baseline's (first pass of each), with a paired bootstrap interval |
+| Difference, 95% interval | score minus the baseline's (first pass of each), under the runs' metric, with a paired bootstrap interval. Runs scored by different metrics are not compared |
 | Interval excludes 0 | whether that interval leaves out 0: a difference these questions can tell from chance |
-| McNemar p, Adjusted p | exact paired test of the verdicts; the second is corrected for making several comparisons at once (Benjamini-Hochberg, as in [3]). The family is every run in this report against the baseline, and the report says how many; a report over other runs gives other adjusted values |
-| Detectable difference | the smallest difference a paired test on these questions would detect with 80% power at the 5% level, given the share of verdicts that differ (normal approximation to McNemar's test). A non-significant difference smaller than this is not evidence that the scores are equal |
-| Equivalent within the margin, 90% interval | with `--margin POINTS`: whether the paired 90% interval of the difference lies inside plus and minus the margin, which is two one-sided tests at the 5% level (TOST). Only then are two scores shown to be equal within the margin |
-| Difference over all passes, Its 95% interval | the difference of the scores averaged over every pass, with an interval that resamples questions with their passes |
+| p, Adjusted p | a paired test of the score: McNemar's exact test for a share right, Wilcoxon's signed-rank test for a mean (as [3] does for continuous metrics), a paired bootstrap for corpus BLEU. The second is corrected for making several comparisons at once (Benjamini-Hochberg, as in [3]). The family is every run in this report against the baseline, and the report says how many; a report over other runs gives other adjusted values. `--adjust none` reports them unadjusted, for when the family you mean is not this report's runs |
+| Detectable difference | for a share right: the smallest difference a paired test on these questions would detect with 80% power at the 5% level, given the share of verdicts that differ here (normal approximation to McNemar's test). It is computed from the runs compared, so it describes this comparison after the fact; it is not a power calculation for choosing a margin. A non-significant difference smaller than this is not evidence that the scores are equal |
+| Equivalent within the margin, 90% interval | with `--margin POINTS`: whether the paired 90% interval of the difference lies inside plus and minus the margin, which is two one-sided tests at the 5% level (TOST); over every pass when either run has several. Only then are two scores shown to be equal within the margin. Choose the margin for what matters to you, before the runs: a margin chosen because it can be met makes equivalence nearly automatic |
+| Difference over all passes, Its 95% interval, Its p | the difference of the scores averaged over every pass, with an interval that resamples questions with their passes, and the test on each question's mean over its passes |
 
 The second, about answers and verdicts:
 
@@ -844,9 +871,9 @@ Refused, with the reason:
 
 - anything that runs the harness's Python (`!function`: `process_docs`,
   custom `process_results`, utility functions), and `unsafe_code`;
-- few-shot examples: a file that asks for them runs only with
-  `task.num_fewshot = 0` (zero-shot); `prompt.fewshot` is for tasks
-  defined in `[scoring]` (see [Few-shot examples](#few-shot-examples));
+- few-shot samplers other than the harness's default and `first_n`, and
+  few-shot samples written into the task file (put them in
+  `local.fewshot_path`);
 - other output types (`loglikelihood`, `loglikelihood_rolling`), other
   metrics (`f1`, `mcc`, `bleu`, `brier_score`, ...), other filters, and
   any key hermeval does not know.
@@ -883,10 +910,9 @@ by blank lines. The checklist pins the file like the dataset (the
 example is also among the questions asked.
 
 This is for tasks where the model writes its answer, defined in
-`[scoring]`; multiple choice and lm-evaluation-harness task files run
-zero-shot. lm-evaluation-harness's own few-shot prompts sample examples
-and format them per task, so for parity with it, write the same examples
-in the same format (see [parity](parity.md)).
+`[scoring]`. An lm-evaluation-harness task file with `num_fewshot` draws
+its examples as the harness does, from `local.fewshot_path` (see
+[hermeval with lm-evaluation-harness](harness.md#harness-task-files-in-hermeval-with-few-shot-examples)).
 
 ## Hosted services and routers
 

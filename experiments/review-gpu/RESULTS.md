@@ -8,6 +8,15 @@ made after the runs began is listed there with its reason. This page is
 what came out. Every comparison's full report is in [reports/](reports/),
 made by [make-reports.sh](make-reports.sh) with `hermeval report --margin 5`.
 
+**On "equivalent".** Throughout this page, *equivalent* means the paired
+90% interval of the score difference lies within ±5 points. The plan
+chose 5 because a paired test on 500 questions can reliably detect about
+6 points here; it is the margin these runs could meet, not a claim that 5
+points is negligible. Read "equivalent" as "no difference detected;
+differences up to about 5 points could not be ruled out". Two differences
+called equivalent here are large for GSM8K: the doubled start token (+3.8)
+and llama.cpp's fp16 against bf16 at 7B (+2.2, interval 0.2 to 4.4).
+
 ## In short
 
 - **Every run repeated itself exactly** except those with work reused

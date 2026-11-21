@@ -81,8 +81,54 @@ def host() -> dict[str, Any]:
         "release": platform.release(),
         "machine": platform.machine(),
         "cpu": cpu,
+        # On a CPU, the instruction sets decide which kernels an engine uses,
+        # and the thread count how work is split; both can change answers.
+        "cpu_features": cpu_features(),
+        "logical_cpus": os.cpu_count(),
         "python": sys.version.split()[0],
     }
+
+
+# Instruction sets that change which kernels llama.cpp and other CPU
+# engines use.
+CPU_FEATURES = (
+    "sse4_2", "avx", "avx2", "fma", "f16c", "avx512f", "avx512bw", "avx512vl",
+    "avx512_vnni", "avx512_bf16", "amx_tile", "neon", "asimd", "sve", "sme",
+    "dotprod", "i8mm", "bf16",
+)  # fmt: skip
+
+
+def cpu_features() -> list[str] | None:
+    """The processor's instruction sets among CPU_FEATURES, from
+    /proc/cpuinfo on Linux or sysctl on macOS; None when unknown."""
+    words: set[str] = set()
+    info = Path("/proc/cpuinfo")
+    if info.exists():
+        for line in info.read_text().splitlines():
+            if line.startswith(("flags", "Features")):
+                words |= set(line.split(":", 1)[1].lower().split())
+    else:
+        for key in (
+            "machdep.cpu.features",
+            "machdep.cpu.leaf7_features",
+            "machdep.cpu.extfeatures",
+        ):
+            words |= set((_command("sysctl", "-n", key) or "").lower().split())
+        for flag, name in (
+            ("hw.optional.arm.FEAT_DotProd", "dotprod"),
+            ("hw.optional.arm.FEAT_I8MM", "i8mm"),
+            ("hw.optional.arm.FEAT_BF16", "bf16"),
+            ("hw.optional.arm.FEAT_SME", "sme"),
+            ("hw.optional.neon", "neon"),
+        ):
+            if (_command("sysctl", "-n", flag) or "").strip() == "1":
+                words.add(name)
+        # macOS spells some of them differently.
+        aliases = {"sse4.2": "sse4_2", "avx1.0": "avx", "avx512vnni": "avx512_vnni"}
+        words |= {aliases[w] for w in list(words) if w in aliases}
+    if not words:
+        return None
+    return [name for name in CPU_FEATURES if name in words]
 
 
 def gpus() -> list[str] | None:

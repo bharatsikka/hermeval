@@ -54,7 +54,11 @@ reports, rather than relying on what the user declares.
   *reproduced* (below).
 - **Many kinds of task**: numbers, exact match, regular expressions, token
   F1, ROUGE-L, BLEU, multiple choice by letter or by probability, and
-  lm-evaluation-harness task files.
+  lm-evaluation-harness task files with their few-shot examples.
+- **Around lm-evaluation-harness, not instead of it**: hermeval checks the
+  engine before a harness run and records what it found, reads the
+  harness's samples into its report, scores groups of tasks, and exports
+  to the Every Eval Ever schema ([how](docs/harness.md)).
 - **Analysis**: confidence intervals over every pass, paired tests,
   equivalence tests, agreement, and answer-by-answer and token-level
   comparison.
@@ -91,7 +95,10 @@ curl -L -o questions.jsonl https://raw.githubusercontent.com/openai/grade-school
 llama-server -m "$PWD/model.gguf" --port 8080 -c 4096 -np 1 --alias my-model
 ```
 
-Write the spec in the browser (`hermeval ui`), then check, run and compare:
+Write the spec in the browser (`nix run github:bharatsikka/hermeval#ui`, or
+`hermeval ui` in the shell with the UI, `nix develop
+github:bharatsikka/hermeval#ui`), or by hand from the annotated example in
+[Using hermeval](docs/usage.md); then check, run and compare:
 
 ```sh
 hermeval check run.toml
@@ -113,8 +120,8 @@ Each run gets a level, and the checklist says what the next one needs:
 |---|---|
 | declared | the spec is complete and nothing blocks the run |
 | verified | the dataset, the weights the engine reports it loaded, and the rendered prompt are pinned by hash and match |
-| hermetic | also the hardware is pinned, the engine's build identified, hermeval's environment pinned, the settings ask for repeatable answers, a deterministic mode needed for batching is seen running, and the run's repeats (2 or more) gave identical answers |
-| reproduced | `hermeval report` found the same spec, run hermetically by another installation of hermeval, with byte-identical answers; "on another machine" when the recorded hardware differs, "on another installation (same hardware type)" when it does not |
+| hermetic | also the hardware is pinned (on a CPU, the processor), the engine's build verified (a container image by digest, hermeval's lock file, or its Nix build), hermeval's environment pinned, the settings ask for repeatable answers, a deterministic mode needed for batching is seen running, and the run's repeats (2 or more) gave identical answers |
+| reproduced | `hermeval report` found the same spec (apart from its hardware), run hermetically by another installation of hermeval, with byte-identical answers; "on other hardware" when the GPU models differ, "on another machine" when other recorded hardware differs, "on another installation (same hardware type)" when nothing does |
 
 No level says the score is right ([more](docs/outputs.md#hermetic)).
 
@@ -125,8 +132,10 @@ On an RTX 4090 with four engines, two model sizes and 500 GSM8K questions:
 - Batching without a deterministic mode changed 78–91% of answers between
   identical runs; vLLM's and SGLang's deterministic modes made ten repeats
   byte-identical.
-- Engines and precisions gave scores no test could tell apart, while 2–21%
-  of verdicts differed: equal scores, different questions right.
+- Engines and precisions gave scores no test could tell apart on 500
+  questions, while 2–17% of verdicts differed: similar scores, different
+  questions right. (vLLM's runs here had a hidden repetition penalty,
+  found in the second round; with it, vLLM differed on 21%.)
 - Run again on a second machine, five of six setups gave byte-identical
   answers.
 
@@ -135,7 +144,8 @@ Qwen2.5, Mistral and DeepSeek-R1-Distill models:
 
 - The deterministic setups (vLLM's and SGLang's modes, and a transformers
   reference engine) gave byte-identical answers on both GPU architectures;
-  the others differed on 0.4–7.4% of verdicts, with equivalent scores.
+  the others differed on 0.4–7.4% of verdicts, with no score difference
+  detected (differences up to about 5 points could not be ruled out).
 - vLLM had applied the repetition penalty in Qwen2.5's
   `generation_config.json`, which cost up to 4.2 points; and llama.cpp and
   Ollama added a second start token to Mistral's and DeepSeek's prompts.
@@ -163,6 +173,7 @@ its scope, and how hermeval relates to other tools.
 | [Supported engines](docs/engines.md) | what is checked on each engine, the reference engine, GPUs, hosted services |
 | [The spec and what a run records](docs/outputs.md) | every spec key, output field and report measure, with its source |
 | [Background](docs/background.md) | the studies, our findings, what is verified and what is only declared, the recommendations, related tools, references |
+| [hermeval with lm-evaluation-harness](docs/harness.md) | checking the engine before a harness run, comparing harness runs, few-shot harness tasks, groups, Hugging Face datasets, Every Eval Ever |
 | [Parity with lm-evaluation-harness](docs/parity.md) | running the same task through both tools and comparing them question by question |
 | [Developing hermeval](docs/development.md) | building, the checks CI runs, the repository's layout |
 | [Licences](docs/licences.md) | the licences of all dependencies, tools, data and models |
@@ -184,7 +195,7 @@ nix flake check -L     # what CI runs
 [Developing hermeval](docs/development.md) describes the checks and the
 repository's layout.
 
-Status: early (0.5.0). Tested live on llama.cpp and Ollama (CPU and GPU), and
+Status: early (0.6.0). Tested live on llama.cpp and Ollama (CPU and GPU), and
 on vLLM, SGLang and the transformers reference engine (NVIDIA RTX 4090 and
 A40; see the [GPU results](experiments/feasibility/GPU-RESULTS.md) and the
 [review's GPU results](experiments/review-gpu/RESULTS.md)), including multiple
@@ -203,7 +214,7 @@ repository" button reads [CITATION.cff](CITATION.cff); in BibTeX:
   author  = {Sikka, Bharat},
   title   = {hermeval: hermetic {LLM} evaluation},
   year    = {2026},
-  version = {0.5.0},
+  version = {0.6.0},
   url     = {https://github.com/bharatsikka/hermeval},
   license = {Apache-2.0}
 }

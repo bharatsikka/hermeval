@@ -111,6 +111,10 @@
               packages = [ runPython pkgs.uv pkgs.coreutils ] ++ engines;
               shellHook = ''
                 export HERMEVAL_NIX_REVISION="${revision}"
+                # The store paths of the engines this shell provides, so that
+                # the checklist can tell this flake's build of llama.cpp or
+                # Ollama from any other Nix build of the same version.
+                export HERMEVAL_NIX_ENGINES="${pkgs.lib.concatMapStringsSep " " toString engines}"
                 # uv uses the Python that Nix pins and never downloads its own.
                 export UV_PYTHON_DOWNLOADS=never
                 export UV_PYTHON="${runPython}/bin/python3"

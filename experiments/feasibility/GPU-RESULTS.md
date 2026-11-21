@@ -6,6 +6,22 @@ deterministic modes. [GPU-PLAN.md](GPU-PLAN.md) is the plan and runbook,
 including what had to be found out on the machine to get each engine
 running. This page is what came out.
 
+> **Notice (21 November 2026): every vLLM run here decoded with a
+> repetition penalty.** vLLM applied the penalty in Qwen2.5's
+> `generation_config.json` (1.1 at 1.5B, 1.05 at 7B), which these specs
+> did not override; the second round found it
+> ([the review's results](../review-gpu/RESULTS.md#the-repetition-penalty-vllm-applied)).
+> Run again without it, vLLM scored 3.6 to 4.2 points higher at 1.5B and
+> 0.6 to 1.6 points higher at 7B. So the vLLM *scores* and *verdict
+> differences against other engines* on this page (runs 06, 06c, 07 and
+> 08, marked † below) measure vLLM with a penalty, not vLLM. Its
+> *repeatability* results (vLLM against itself: batching, the prefix
+> cache, the batch-invariant mode) are unaffected, since every repeat had
+> the same penalty. Ollama's penalty (finding 3) is a separate default,
+> found here. From hermeval 0.5.0 the checklist warns about vLLM's
+> generation config, and from 0.6.0 every request sends every sampling
+> setting the engine accepts.
+
 Every run passed hermeval's checklist and was recorded as hermetic in the
 sense of hermeval 0.2 and 0.3: the dataset and the weights verified. That
 is not the *hermetic* level of 0.4.0
@@ -59,11 +75,11 @@ verdicts (right or wrong) that differed between repeats of the same spec.
 | 1.5B | 05 fp16, cold start | Ollama | 1 | 500 | 1 | 71.4% | 67.4–75.2 | – | – |
 | 1.5B | 05b fp16, kept loaded | Ollama | 1 | 500 | 3 | 71.0% | 67.2–74.8 | 2.8% | 0.6% |
 | 1.5B | 05c fp16, default repetition penalty | Ollama | 1 | 500 | 1 | 68.4% | 64.4–72.4 | – | – |
-| 1.5B | 06 bf16 | vLLM | 1 | 500 | 3 | 68.8% | 64.8–72.8 | 60.4% | 7.2% |
-| 1.5B | 06b bf16, token probabilities | vLLM | 1 | 50 | 1 | 58.0% | 44.0–72.0 | – | – |
-| 1.5B | 06c bf16, prefix cache off | vLLM | 1 | 500 | 3 | 68.8% | 64.6–73.0 | 0.0% | 0.0% |
-| 1.5B | 07 bf16, 32 at once | vLLM | 32 | 500 | 10 | 68.4% | 64.2–72.4 | 90.8% | 20.0% |
-| 1.5B | 08 bf16, 32 at once, batch-invariant | vLLM | 32 | 500 | 10 | 66.6% | 62.4–70.6 | 0.0% | 0.0% |
+| 1.5B | 06 bf16 | vLLM† | 1 | 500 | 3 | 68.8% | 64.8–72.8 | 60.4% | 7.2% |
+| 1.5B | 06b bf16, token probabilities | vLLM† | 1 | 50 | 1 | 58.0% | 44.0–72.0 | – | – |
+| 1.5B | 06c bf16, prefix cache off | vLLM† | 1 | 500 | 3 | 68.8% | 64.6–73.0 | 0.0% | 0.0% |
+| 1.5B | 07 bf16, 32 at once | vLLM† | 32 | 500 | 10 | 68.4% | 64.2–72.4 | 90.8% | 20.0% |
+| 1.5B | 08 bf16, 32 at once, batch-invariant | vLLM† | 32 | 500 | 10 | 66.6% | 62.4–70.6 | 0.0% | 0.0% |
 | 1.5B | 09 bf16 | SGLang | 1 | 500 | 1 | 71.6% | 67.6–75.6 | – | – |
 | 1.5B | 10 bf16, 32 at once | SGLang | 32 | 500 | 10 | 72.4% | 68.4–76.2 | 79.6% | 11.4% |
 | 1.5B | 11 bf16, 32 at once, deterministic | SGLang | 32 | 500 | 10 | 70.6% | 66.6–74.6 | 0.0% | 0.0% |
@@ -73,13 +89,16 @@ verdicts (right or wrong) that differed between repeats of the same spec.
 | 7B | 03 q4_k_m | llama.cpp | 1 | 500 | 1 | 89.0% | 86.2–91.6 | – | – |
 | 7B | 04 fp16, 8 at once | llama.cpp | 8 | 500 | 3 | 90.2% | 87.4–92.8 | 3.8% | 0.2% |
 | 7B | 05 fp16, cold start | Ollama | 1 | 500 | 1 | 89.8% | 87.0–92.4 | – | – |
-| 7B | 06 bf16 | vLLM | 1 | 500 | 3 | 89.4% | 86.6–92.0 | 0.0% | 0.0% |
-| 7B | 06b bf16, token probabilities | vLLM | 1 | 50 | 1 | 84.0% | 74.0–94.0 | – | – |
-| 7B | 07 bf16, 32 at once | vLLM | 32 | 500 | 10 | 90.2% | 87.6–92.8 | 84.2% | 6.0% |
-| 7B | 08 bf16, 32 at once, batch-invariant | vLLM | 32 | 500 | 10 | 88.8% | 86.0–91.4 | 0.0% | 0.0% |
+| 7B | 06 bf16 | vLLM† | 1 | 500 | 3 | 89.4% | 86.6–92.0 | 0.0% | 0.0% |
+| 7B | 06b bf16, token probabilities | vLLM† | 1 | 50 | 1 | 84.0% | 74.0–94.0 | – | – |
+| 7B | 07 bf16, 32 at once | vLLM† | 32 | 500 | 10 | 90.2% | 87.6–92.8 | 84.2% | 6.0% |
+| 7B | 08 bf16, 32 at once, batch-invariant | vLLM† | 32 | 500 | 10 | 88.8% | 86.0–91.4 | 0.0% | 0.0% |
 | 7B | 09 bf16 | SGLang | 1 | 500 | 1 | 90.2% | 87.6–92.8 | – | – |
 | 7B | 10 bf16, 32 at once | SGLang | 32 | 500 | 10 | 90.4% | 87.8–93.0 | 78.4% | 6.8% |
 | 7B | 11 bf16, 32 at once, deterministic | SGLang | 32 | 500 | 10 | 90.8% | 88.2–93.2 | 0.0% | 0.0% |
+
+† decoded with the repetition penalty in Qwen2.5's generation config (see
+the notice at the top); the scores are vLLM's with that penalty.
 
 The full reports, with timing, answer length, paired tests and token-level
 measures, are in [reports/](reports/), one per comparison; they are made by
@@ -123,9 +142,9 @@ an answer is the same whatever else is in the batch: no run compared a
 deterministic mode at another concurrency, and the single-stream vLLM run
 (06c) did not use the batch-invariant kernels, so it cannot serve as the
 comparison. They give *a* repeatable answer, not necessarily *the*
-unbatched one: at 1.5B the batch-invariant vLLM scored 66.6% and
-deterministic SGLang 70.6%, and each differs from llama.cpp on 21% and 14%
-of verdicts.
+unbatched one: at 1.5B the batch-invariant vLLM scored 66.6%† and
+deterministic SGLang 70.6%, and each differs from llama.cpp on 21%† and 14%
+of verdicts († with vLLM's hidden penalty; see the notice at the top).
 
 Seconds per answer were about the same with and without the modes at 1.5B
 (10.1 against 10.2 for vLLM), but not at 7B: batch-invariant vLLM took
@@ -198,14 +217,20 @@ Against llama.cpp fp16, first pass against first pass:
 |---|---|---|---|---|
 | llama.cpp q8_0 (02) | −0.6 | 7.4% | +0.6 | 1.8% |
 | llama.cpp q4_k_m (03) | −1.0 | 16.6% | −0.8 | 6.4% |
-| vLLM bf16 (06) | −2.6 | 20.6% | −0.4 | 5.2% |
+| vLLM bf16 (06)† | −2.6 | 20.6% | −0.4 | 5.2% |
 | SGLang bf16 (09) | +0.2 | 15.4% | +0.4 | 6.4% |
+
+† vLLM decoded with the penalty in Qwen2.5's generation config (notice at
+the top). Without it, in the second round, vLLM bf16 at 1.5B differed from
+llama.cpp fp16 on 13.0% of verdicts, not 20.6%.
 
 No difference in this table can be told from chance (every adjusted
 McNemar p ≥ 0.15). One comparison elsewhere can, before correction:
-batch-invariant vLLM (08) against llama.cpp at 1.5B is −4.8 points, paired
+batch-invariant vLLM (08)† against llama.cpp at 1.5B is −4.8 points, paired
 95% interval −8.8 to −0.8, McNemar p = 0.025, adjusted 0.150 over the seven
-runs of `reports/1.5b-batching.md`. Adjusted p-values depend on which runs
+runs of `reports/1.5b-batching.md`. The penalty alone cost vLLM 3.6 to 4.2
+points at 1.5B in the second round, so this difference is very probably
+the penalty, not the batch-invariant mode. Adjusted p-values depend on which runs
 share a report (Benjamini-Hochberg over that report's comparisons): vLLM
 06 against llama.cpp has 0.711 in `1.5b-engines.md` and 0.474 in
 `1.5b-batching.md`. That is not the same as the scores being equal: the paired 95%

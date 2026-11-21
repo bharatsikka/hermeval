@@ -206,6 +206,7 @@ def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
     _dataset(spec, spec_path, add, task)
     _fewshot(spec, spec_path, add, task)
     _licence(spec, add)
+    _ignored_settings(spec, add)
     reachable = _engine(spec, add)
     configuration = None
     if reachable:
@@ -242,6 +243,66 @@ def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
         )
     _hosted(spec, add)
     _token_detail(spec, add, task)
+    _environment(add)
+    return checks
+
+
+# The tables an engine-only spec needs, for checking an engine another tool
+# (lm-evaluation-harness) will evaluate.
+ENGINE_ONLY_TABLES = ("local", "engine", "model")
+
+
+def engine_checks(spec_path: str | Path) -> list[Check]:
+    """The checks that are about the engine, the weights, the hardware and
+    the environment, not about hermeval's own dataset, prompt or task: for a
+    spec of only [local] endpoint, [engine], [model] and, for the hermetic
+    level, [hardware]. Used before another tool evaluates the same engine
+    (`hermeval harness`). The engine's sampling defaults are checked as if
+    the requests set nothing, since the other tool's requests are its own."""
+    spec_path = Path(spec_path).resolve()
+    checks: list[Check] = []
+    add = lambda *arguments, **named: checks.append(Check(*arguments, **named))  # noqa: E731
+    try:
+        with open(spec_path, "rb") as file:
+            spec = tomllib.load(file)
+    except (FileNotFoundError, tomllib.TOMLDecodeError) as error:
+        add("spec", BLOCKED, f"{spec_path}: {error}", "Correct the spec file.")
+        return checks
+    missing = [t for t in ENGINE_ONLY_TABLES if t not in spec]
+    if missing or "endpoint" not in spec.get("local", {}):
+        add(
+            "spec",
+            BLOCKED,
+            "an engine spec needs [local] endpoint, [engine] and [model]"
+            + (f"; missing: {', '.join(missing)}" if missing else ""),
+            "Add them; [hardware] too, for the hermetic level.",
+        )
+        return checks
+    spec.setdefault("settings", {})
+    spec.setdefault("prompt", {})
+    spec.setdefault("dataset", {})
+    spec["_declared_only"] = True
+    add("spec", OK, "an engine spec: the engine, the weights, hardware, environment")
+    reachable = _engine(spec, add)
+    configuration = None
+    endpoint = spec["local"]["endpoint"].rstrip("/")
+    if reachable:
+        _engine_version(spec, add)
+        configuration = engines.configuration(endpoint, spec["engine"]["name"])
+        _engine_flags(spec, add, configuration)
+        _weights(spec, add)
+    process = (
+        machine.engine_process(endpoint)
+        if reachable and spec["engine"]["name"] != "hosted"
+        else None
+    )
+    if reachable:
+        _vllm_sampling_defaults(spec, spec_path, add, process)
+        _precision(spec, spec_path, add, configuration)
+        _kernels(spec, add, configuration, process)
+        _engine_build(spec, spec_path, add, process)
+    _hardware(spec, add)
+    _hosted(spec, add)
     _environment(add)
     return checks
 
@@ -321,8 +382,10 @@ def _task(spec, spec_path, add):
                 "task",
                 BLOCKED,
                 engines.NO_PROMPT_LOGPROBS[name],
-                "Use vLLM or SGLang, which report the log-probabilities of "
-                "prompt tokens, or a task where the model writes its answer "
+                "Use vLLM, SGLang or the transformers reference engine "
+                "(`hermeval reference-server`, which runs on a CPU too), which "
+                "report the log-probabilities of prompt tokens, or a task where "
+                "the model writes its answer "
                 '(scoring.method = "multiple_choice").',
             )
         if render == "engine":
@@ -392,13 +455,14 @@ def commercial_use(licence: str | None) -> bool | None:
 def _fewshot(spec, spec_path, add, task) -> None:
     """The worked examples before each question: the file pinned by hash,
     and none of them among the questions asked."""
-    count = spec["prompt"].get("fewshot", 0)
+    harness_shots = (task.harness or {}).get("num_fewshot") if task else None
+    count = spec["prompt"].get("fewshot", 0) or harness_shots or 0
     if not count or task is None:
         return
     from hermeval import runner
 
     try:
-        shots = runner.load_fewshot(spec, spec_path, task)
+        shots = [] if harness_shots else runner.load_fewshot(spec, spec_path, task)
     except (OSError, ValueError, KeyError) as error:
         add(
             "few-shot",
@@ -429,7 +493,18 @@ def _fewshot(spec, spec_path, add, task) -> None:
         return
     else:
         add(
-            "few-shot", OK, f"{_count(count, 'example')}, as declared", basis="verified"
+            "few-shot",
+            OK,
+            f"{_count(count, 'example')}"
+            + (
+                f" before each question, drawn as lm-evaluation-harness draws them "
+                f"({task.harness['fewshot_sampler']} sampler, seed "
+                f"{task.harness['fewshot_seed']})"
+                if harness_shots
+                else ""
+            )
+            + ", as declared",
+            basis="verified",
         )
     try:
         dataset = (Path(spec_path).parent / spec["local"]["dataset_path"]).resolve()
@@ -891,7 +966,20 @@ def _hidden_defaults(spec, add, task=None) -> None:
             "no answer length limit is declared, so the engine's own applies",
             "Add to [settings]: max_tokens = 512 (or the limit you intend)",
         )
-    if spec["engine"]["name"] == "ollama":
+    if (
+        spec["engine"]["name"] == "ollama"
+        and spec["prompt"].get("render", "engine") != "engine"
+        and "repeat_penalty" in engines.sampling(spec, "ollama-generate")
+    ):
+        add(
+            "hidden defaults",
+            OK,
+            "finished prompt text goes to Ollama's native API, and every request "
+            "sets the repetition penalty "
+            f"({engines.sampling(spec, 'ollama-generate')['repeat_penalty']}), "
+            "so Ollama's default does not apply",
+        )
+    elif spec["engine"]["name"] == "ollama":
         defaults = _observed(spec).get("generation_defaults") or {}
         if "repeat_penalty" not in defaults:
             add(
@@ -901,7 +989,9 @@ def _hidden_defaults(spec, add, task=None) -> None:
                 "its own default (1.1 in the versions studied), which changes "
                 "answers",
                 "Add `PARAMETER repeat_penalty 1.0` to the model's Modelfile "
-                "and run `ollama create` again.",
+                "and run `ollama create` again, or let hermeval apply the chat "
+                'template (`[prompt] render = "hermeval"`): requests through '
+                "Ollama's native API then set the penalty themselves.",
             )
         else:
             add(
@@ -909,6 +999,23 @@ def _hidden_defaults(spec, add, task=None) -> None:
                 OK,
                 f"the model sets repeat_penalty {defaults['repeat_penalty']}",
             )
+
+
+def _ignored_settings(spec, add) -> None:
+    """A declared sampling setting the engine does not take under that name
+    is ignored by it, and the run's record would claim a setting that had
+    no effect."""
+    ignored = engines.ignored_settings(spec)
+    if ignored:
+        name = spec["engine"]["name"]
+        accepted = ", ".join(sorted(engines.NEUTRAL_SAMPLING[name]))
+        add(
+            "settings",
+            BLOCKED,
+            f"{name} does not take {', '.join(ignored)} in a request, so it "
+            "would ignore the declared value",
+            f"Use {name}'s name for the setting ({accepted}).",
+        )
 
 
 # Sampling settings vLLM takes from the model's generation_config.json
@@ -969,6 +1076,17 @@ def _vllm_sampling_defaults(spec, spec_path, add, process, task=None) -> None:
             basis=basis,
         )
         return
+    sent = engines.sampling(spec, "chat")
+    unsent = [key for key in _VLLM_SAMPLING if key not in sent]
+    if not unsent:
+        add(
+            "hidden defaults",
+            OK,
+            "every sampling setting vLLM would take from the model's "
+            "generation_config.json is sent with each request (its neutral "
+            "value unless the spec sets one), so the file changes none",
+        )
+        return
     model = _model_location(spec, spec_path)
     config_path = model / "generation_config.json" if model else None
     if config_path is None or not config_path.is_file():
@@ -998,7 +1116,7 @@ def _vllm_sampling_defaults(spec, spec_path, add, process, task=None) -> None:
     applied = {}
     for key, neutral in _VLLM_SAMPLING.items():
         value = config.get(key)
-        if value is None or key in settings or value == neutral:
+        if value is None or key in sent or value == neutral:
             continue
         if key == "top_k" and _number(value) is not None and _number(value) < 1:
             continue
@@ -1146,6 +1264,9 @@ def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
             sha256_text("\n".join(p["text_sha256"] for p in rendered)),
             f"{_count(len(rendered), 'prompt')} rendered",
             "The prompt template or the model's chat template changed.",
+            lambda: runner.whole_file_pin(
+                spec, spec_path, endpoint, rendered, "text_sha256"
+            ),
         )
     if not rendered or rendered[0] is None or rendered[0].get("tokens_sha256") is None:
         declared = spec["prompt"].get("tokens_sha256")
@@ -1165,6 +1286,9 @@ def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
         sha256_text("\n".join(prompt["tokens_sha256"] for prompt in rendered)),
         f"{_count(len(rendered), 'prompt')} render{'s' if len(rendered) == 1 else ''} to {tokens} tokens",
         "The template, the model's chat template or its tokenizer changed.",
+        lambda: runner.whole_file_pin(
+            spec, spec_path, endpoint, rendered, "tokens_sha256"
+        ),
     )
 
 
@@ -1274,27 +1398,64 @@ def _count(number: int, noun: str) -> str:
     return f"{number} {noun}{'' if number == 1 else 's'}"
 
 
-def _pin(spec, add, field, observed, what, why) -> None:
-    """A prompt hash against the declared one."""
+def _pin(spec, add, field, observed, what, why, whole=None) -> None:
+    """A prompt hash against the declared one. The pin hermeval offers
+    covers every question in the dataset file (`whole()`), so that it also
+    verifies a run on the first part of the file (`dataset.items`); a pin
+    over only the questions used (as before 0.6.0) is accepted too."""
     declared = spec["prompt"].get(field)
+    used_all = "items" not in spec["dataset"]
     if not declared:
+        offered = observed
+        if whole is not None and not used_all:
+            try:
+                offered = whole() or observed
+            except (OSError, ValueError, KeyError):
+                offered = observed
         add(
             "prompt",
             WARNING,
             f"{what}; not pinned",
-            f'Add to [prompt]: {field} = "{observed}"',
-            [("prompt", field, observed)],
+            f'Add to [prompt]: {field} = "{offered}"'
+            + (
+                " (over every question in the file, so it also verifies a run on fewer)"
+                if offered != observed
+                else ""
+            ),
+            [("prompt", field, offered)],
         )
-    elif declared != observed:
+        return
+    if declared == observed:
+        add("prompt", OK, f"{what}, as declared ({field})")
+        return
+    over_file = None
+    if whole is not None and not used_all:
+        try:
+            over_file = whole()
+        except (OSError, ValueError, KeyError):
+            over_file = None
+    if over_file == declared:
         add(
             "prompt",
-            BLOCKED,
-            f"the rendered prompts hash to {observed}, the spec declares {declared}",
-            f"{why} Restore it, or if the change is intended, set in [prompt]: "
-            f'{field} = "{observed}"',
+            OK,
+            f"{what}; they are the first {spec['dataset']['items']} of the "
+            f"dataset file's prompts, which match the declared {field}",
         )
-    else:
-        add("prompt", OK, f"{what}, as declared ({field})")
+        return
+    add(
+        "prompt",
+        BLOCKED,
+        f"the rendered prompts hash to {observed}, the spec declares {declared}",
+        f"{why} Or the questions changed: the dataset file, or "
+        "`dataset.items` (a pin covers the questions it was made over; one "
+        "made over the whole file verifies any first part of it). Restore "
+        f'it, or if the change is intended, set in [prompt]: {field} = "'
+        f'{over_file or observed}"',
+        # Offered, so the UI's Fill them in and `hermeval pin` can apply it,
+        # but only for a change the user intends: the message says what
+        # changed.
+        [("prompt", field, over_file or observed)],
+    )
 
 
 def deterministic_mode(spec, configuration=None, process=None) -> tuple[bool, str]:
@@ -1550,14 +1711,26 @@ def _kernels(spec, add, configuration, process) -> None:
 
 
 def _engine_build(spec, spec_path, add, process) -> None:
-    """Which build of the engine is running: its executable, found from the
-    process listening on the endpoint's port. Identified when it runs from
-    the Nix store (llama.cpp, Ollama from hermeval's shell) or from the
-    environment installed from hermeval's lock file (vLLM, SGLang, the
-    reference engine): for those, the interpreter it was started as, since
-    the environment's Python links to one from the Nix store."""
+    """Which build of the engine is running. Identified, in order:
+
+    - a container image by digest (`engine.image`), seen with docker or
+      podman as the image of the container publishing the endpoint's port;
+    - the environment installed from hermeval's lock file (vLLM, SGLang,
+      the reference engine), when its installed packages match the lock;
+    - the Nix store: in hermeval's shell, this flake's own store path of
+      llama.cpp or Ollama (`HERMEVAL_NIX_ENGINES`); outside it, any store
+      path, which pins the build only if it is the one you meant.
+    """
     name = spec["engine"]["name"]
     if name == "hosted":
+        return
+    endpoint = spec["local"]["endpoint"].rstrip("/")
+    declared_image = spec["engine"].get("image")
+    container = (
+        machine.container_image(endpoint) if machine.is_local(endpoint) else None
+    )
+    if declared_image or container:
+        _container_build(declared_image, container, add)
         return
     if process is None or not process.get("executable"):
         add(
@@ -1566,7 +1739,8 @@ def _engine_build(spec, spec_path, add, process) -> None:
             "the engine's process was not found on this machine, so which "
             "build is running is not checked",
             "Run the engine on this machine; hermeval finds it with lsof as the "
-            "process listening on the endpoint's port.",
+            "process listening on the endpoint's port (or, in a container, with "
+            "docker or podman: declare engine.image by digest).",
         )
         return
     executable = process["executable"]
@@ -1580,12 +1754,27 @@ def _engine_build(spec, spec_path, add, process) -> None:
         environment = Path(lock["path"]).parent / ".venv"
         prefixes = (str(environment) + "/", str(environment.resolve()) + "/")
         if any(path.startswith(prefixes) for path in (started, executable) if path):
+            differ = machine.lock_mismatches(lock["path"], environment)
+            where = f"{Path(lock['path']).parent.name}/uv.lock"
+            if differ:
+                add(
+                    "engine build",
+                    WARNING,
+                    f"the engine runs from the environment beside {where}, but "
+                    f"{len(differ)} installed package"
+                    f"{'s differ' if len(differ) != 1 else ' differs'} from the "
+                    f"lock ({', '.join(differ[:3])}"
+                    + (", ..." if len(differ) > 3 else "")
+                    + ")",
+                    f"Run `uv sync --locked` in {Path(lock['path']).parent}.",
+                )
+                return
             add(
                 "engine build",
                 OK,
-                f"the engine runs from the environment installed from "
-                f"{Path(lock['path']).parent.name}/uv.lock (sha256 "
-                f"{lock['sha256'][:12]})",
+                f"the engine runs from the environment installed from {where} "
+                f"(sha256 {lock['sha256'][:12]})"
+                + (", its packages match the lock" if differ == [] else ""),
                 basis="verified",
             )
             return
@@ -1593,23 +1782,111 @@ def _engine_build(spec, spec_path, add, process) -> None:
         not python_engine or started.startswith("/nix/store/")
     ):
         store = "/".join((started if python_engine else executable).split("/")[:4])
+        expected = os.environ.get("HERMEVAL_NIX_ENGINES", "").split()
+        if expected and not python_engine:
+            if store in expected:
+                add(
+                    "engine build",
+                    OK,
+                    f"the engine runs this flake's build from the Nix store ({store})",
+                    basis="verified",
+                )
+            else:
+                add(
+                    "engine build",
+                    WARNING,
+                    f"the engine runs from the Nix store ({store}), but not this "
+                    "shell's build of it ("
+                    + ", ".join(p.split("/")[-1] for p in expected)
+                    + "): another Nix build, perhaps patched",
+                    "Start the engine from this shell (its llama-server or ollama), "
+                    "or from the hermeval commit whose build you mean.",
+                )
+            return
         add(
             "engine build",
             OK,
-            f"the engine runs from the Nix store ({store})",
+            f"the engine runs from the Nix store ({store}); outside hermeval's "
+            "shell it is not compared with a known build",
             basis="verified",
         )
         return
     add(
         "engine build",
         WARNING,
-        f"the engine runs {started}, which is not from the Nix store or "
-        "hermeval's lock file, so its build is not pinned",
+        f"the engine runs {started}, which is not from the Nix store, "
+        "hermeval's lock file or a container image pinned by digest, so its "
+        "build is not pinned",
         (
             "Run llama.cpp or Ollama from `nix develop github:bharatsikka/hermeval` "
-            "(on a Linux machine with an NVIDIA GPU, `#gpu`), or vLLM and SGLang "
-            "from engines/<engine> after `uv sync --locked`."
+            "(on a Linux machine with an NVIDIA GPU, `#gpu`), vLLM and SGLang "
+            "from engines/<engine> after `uv sync --locked`, or the engine's "
+            "container image by digest (declare engine.image)."
         ),
+    )
+
+
+def _container_build(declared: str | None, container: dict | None, add) -> None:
+    """The engine in a container: verified when the container publishing
+    the endpoint's port runs the declared image digest."""
+    if container is None:
+        add(
+            "engine build",
+            WARNING,
+            f"engine.image is {declared}, but no container publishing the "
+            "endpoint's port was found with docker or podman, so it is not "
+            "verified",
+            "Run the engine's container on this machine with its port "
+            "published, where docker or podman can see it.",
+            basis="declared",
+        )
+        return
+    digests = container.get("digests") or []
+    image_id = container.get("image_id") or ""
+    if not declared:
+        apply = [("engine", "image", digests[0])] if digests else []
+        add(
+            "engine build",
+            WARNING,
+            f"the engine runs in a {container['tool']} container "
+            f"({container.get('image') or image_id[:19]}), but engine.image does "
+            "not pin its image by digest",
+            (
+                f'Add to [engine]: image = "{digests[0]}"'
+                if digests
+                else "Pull the image by digest and declare engine.image."
+            ),
+            apply,
+        )
+        return
+    wanted = declared.split("@", 1)[1] if "@" in declared else None
+    if wanted is None:
+        add(
+            "engine build",
+            WARNING,
+            f"engine.image {declared} names a tag, which can move; pin it by digest",
+            (
+                f'Use the digest: image = "{digests[0]}"'
+                if digests
+                else 'Use image = "name@sha256:...".'
+            ),
+            [("engine", "image", digests[0])] if digests else [],
+        )
+        return
+    if any(d.endswith("@" + wanted) for d in digests) or image_id == wanted:
+        add(
+            "engine build",
+            OK,
+            f"the engine's container runs {declared} (seen with {container['tool']})",
+            basis="verified",
+        )
+        return
+    add(
+        "engine build",
+        BLOCKED,
+        f"the engine's container runs {container.get('image')} "
+        f"({', '.join(digests) or image_id}), not {declared}",
+        "Run the declared image, or correct engine.image.",
     )
 
 
@@ -1623,11 +1900,22 @@ def observed_hardware() -> dict[str, Any]:
         names.append(parts[0])
         if len(parts) > 1:
             drivers.append(parts[1])
+    found_host = manifest.host()
     return {
         "gpus": names,
         "drivers": drivers,
-        "cpu": manifest.host().get("cpu"),
+        "cpu": found_host.get("cpu"),
+        "cpu_features": found_host.get("cpu_features"),
     }
+
+
+def gpu_matches(declared: str, seen: str) -> bool:
+    """Whether the GPU nvidia-smi names is the declared one: the declared
+    words must be the last words of its name ("RTX 4090" is "NVIDIA GeForce
+    RTX 4090", but not "NVIDIA GeForce RTX 4090 D"; "A40" is not "NVIDIA
+    RTX A400")."""
+    want, have = declared.lower().split(), seen.lower().split()
+    return bool(want) and have[-len(want) :] == want
 
 
 def _hardware(spec, add) -> None:
@@ -1644,8 +1932,14 @@ def _hardware(spec, add) -> None:
             ]
             what = f"{len(seen['gpus'])} × {seen['gpus'][0]}"
         else:
-            apply = [("hardware", "gpu_count", 0)] + (
-                [("hardware", "cpu", seen["cpu"])] if seen["cpu"] else []
+            apply = (
+                [("hardware", "gpu_count", 0)]
+                + ([("hardware", "cpu", seen["cpu"])] if seen["cpu"] else [])
+                + (
+                    [("hardware", "cpu_features", seen["cpu_features"])]
+                    if seen.get("cpu_features")
+                    else []
+                )
             )
             what = f"no NVIDIA GPU; {seen['cpu'] or 'processor unknown'}"
         add(
@@ -1661,7 +1955,7 @@ def _hardware(spec, add) -> None:
         return
     problems = []
     if "gpu" in declared and not all(
-        declared["gpu"] in g for g in seen["gpus"] or [""]
+        gpu_matches(declared["gpu"], g) for g in seen["gpus"] or [""]
     ):
         problems.append(
             f"the GPUs are {', '.join(seen['gpus']) or 'none'}, not {declared['gpu']}"
@@ -1676,6 +1970,14 @@ def _hardware(spec, add) -> None:
         )
     if "cpu" in declared and declared["cpu"] not in (seen["cpu"] or ""):
         problems.append(f"the processor is {seen['cpu']}, not {declared['cpu']}")
+    if "cpu_features" in declared and seen.get("cpu_features") is not None:
+        wanted = sorted(set(declared["cpu_features"]))
+        if wanted != sorted(set(seen["cpu_features"])):
+            problems.append(
+                f"the processor's instruction sets are "
+                f"{', '.join(seen['cpu_features']) or 'none known'}, not "
+                f"{', '.join(wanted)}"
+            )
     if problems:
         add(
             "hardware",
@@ -1685,6 +1987,24 @@ def _hardware(spec, add) -> None:
             "Answers can differ on other hardware: in hermeval's GPU runs only "
             "setups with a deterministic mode gave identical answers on two GPU "
             "architectures; the others differed on 0.4-7.4% of verdicts.",
+        )
+    elif not seen["gpus"] and "cpu" not in declared:
+        # gpu_count = 0 matches any machine without an NVIDIA GPU, yet on a
+        # CPU the processor's instruction sets decide the kernels.
+        apply = [("hardware", "cpu", seen["cpu"])] if seen["cpu"] else []
+        if seen.get("cpu_features"):
+            apply.append(("hardware", "cpu_features", seen["cpu_features"]))
+        add(
+            "hardware",
+            WARNING,
+            "no GPU is used, and [hardware] does not name the processor; on a "
+            "CPU the processor's instruction sets (AVX2, AVX-512, NEON) decide "
+            "which kernels the engine runs, which can change answers",
+            "Add to [hardware]: "
+            + ", ".join(f"{key} = {value!r}" for _, key, value in apply).replace(
+                "'", '"'
+            ),
+            apply,
         )
     else:
         add(
@@ -1794,8 +2114,18 @@ def _token_detail(spec, add, task=None) -> None:
         )
 
 
+def runs_from_store() -> bool:
+    """Whether hermeval's own code runs from the Nix store."""
+    return Path(__file__).resolve().as_posix().startswith("/nix/store/")
+
+
 def _environment(add) -> None:
+    """hermeval's own environment: pinned when hermeval runs from the Nix
+    store at a clean commit of its flake. The revision alone is an
+    environment variable anyone can set, so the place hermeval's code runs
+    from is checked too."""
     revision = os.environ.get("HERMEVAL_NIX_REVISION")
+    from_store = runs_from_store()
     if not revision:
         add(
             "environment",
@@ -1811,8 +2141,24 @@ def _environment(add) -> None:
             "the Nix shell is from uncommitted changes",
             "Commit the changes, or use a released commit.",
         )
+    elif not from_store:
+        add(
+            "environment",
+            WARNING,
+            f"HERMEVAL_NIX_REVISION says commit {revision[:12]}, but hermeval "
+            f"runs from {Path(__file__).resolve().parent}, not from the Nix "
+            "store, so the environment is not the one that commit pins",
+            "Run hermeval from `nix develop github:bharatsikka/hermeval` or `nix "
+            "run`, not from a checkout or another installation.",
+            basis="declared",
+        )
     else:
-        add("environment", OK, f"pinned by commit {revision[:12]}")
+        add(
+            "environment",
+            OK,
+            f"pinned by commit {revision[:12]}; hermeval runs from the Nix store",
+            basis="verified",
+        )
 
 
 def as_text(checks: list[Check]) -> str:

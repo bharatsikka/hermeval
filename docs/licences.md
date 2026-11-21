@@ -114,6 +114,13 @@ does not install: `pip install "hermeval[reference]"` adds them. On a GPU,
 PyTorch's wheels bring NVIDIA's CUDA libraries, under NVIDIA's licence, as
 below.
 
+`hermeval fetch-dataset` reads splits stored as Parquet with pyarrow
+(Apache-2.0), which hermeval does not install either: `pip install
+"hermeval[hub]"` adds it. The datasets it downloads keep their own
+licences, which their cards give; hermeval records the licence you declare.
+`hermeval export-eee` writes files in the Every Eval Ever schema (MIT); it
+uses no code from that project.
+
 vLLM and SGLang depend on PyTorch (BSD-3-Clause), Triton (MIT), FlashInfer
 (Apache-2.0) and other permissively licensed packages. **They also download
 NVIDIA's CUDA libraries** (the `nvidia-*` packages in the lock files, such

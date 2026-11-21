@@ -1,27 +1,139 @@
 # SPDX-FileCopyrightText: 2026 Bharat Sikka
 # SPDX-License-Identifier: Apache-2.0
 
-"""Statistics for comparing runs: bootstrap intervals and paired tests."""
+"""Statistics for comparing runs: intervals and paired tests.
+
+A score that is a share of answers right gets a Wilson interval and
+McNemar's exact test; a score that is a mean of numbers from 0 to 1 (token
+F1, ROUGE-L) a bootstrap interval and Wilcoxon's signed-rank test, as
+reference 3 uses for continuous metrics; corpus BLEU, which is not a mean
+over answers, a bootstrap over questions for both."""
 
 import math
 from collections.abc import Sequence
 from statistics import NormalDist
 
 import numpy as np
-from scipy.stats import binomtest
+from scipy.stats import binomtest, wilcoxon
+
+
+def wilson(right: float, items: int, level: float = 0.95) -> tuple[float, float]:
+    """Wilson's score interval for a share right of `right` out of
+    `items`. Unlike a bootstrap it does not collapse to a point at 0% or
+    100%, and it covers well with few questions."""
+    if not items:
+        return 0.0, 1.0
+    z = NormalDist().inv_cdf(1 - (1 - level) / 2)
+    share = right / items
+    centre = (share + z * z / (2 * items)) / (1 + z * z / items)
+    half = (
+        z
+        * math.sqrt(share * (1 - share) / items + z * z / (4 * items * items))
+        / (1 + z * z / items)
+    )
+    low = 0.0 if right == 0 else max(0.0, centre - half)
+    high = 1.0 if right == items else min(1.0, centre + half)
+    return low, high
 
 
 def accuracy_interval(
     correct: Sequence[bool], resamples: int = 10_000, level: float = 0.95, seed: int = 0
 ) -> tuple[float, float, float]:
-    """Accuracy with a percentile bootstrap interval over items."""
-    values = np.asarray(correct, dtype=float)
+    """Accuracy with Wilson's interval (the arguments `resamples` and
+    `seed` are kept for callers; a share right needs no resampling)."""
+    values = [bool(v) for v in correct]
+    low, high = wilson(sum(values), len(values), level)
+    return sum(values) / len(values), low, high
+
+
+def mean_interval(
+    values: Sequence[float], resamples: int = 10_000, level: float = 0.95, seed: int = 0
+) -> tuple[float, float, float]:
+    """The mean of numbers from 0 to 1 with a percentile bootstrap interval
+    over items."""
+    data = np.asarray(values, dtype=float)
     rng = np.random.default_rng(seed)
-    indices = rng.integers(0, len(values), size=(resamples, len(values)))
-    means = values[indices].mean(axis=1)
+    indices = rng.integers(0, len(data), size=(resamples, len(data)))
+    means = data[indices].mean(axis=1)
     tail = (1 - level) / 2
     low, high = np.quantile(means, [tail, 1 - tail])
-    return float(values.mean()), float(low), float(high)
+    return float(data.mean()), float(low), float(high)
+
+
+def paired_mean_test(
+    baseline: Sequence[float],
+    other: Sequence[float],
+    resamples: int = 10_000,
+    level: float = 0.95,
+    seed: int = 0,
+) -> tuple[float, float, float, float]:
+    """The mean of `other` minus that of `baseline` on the same items, with
+    a paired bootstrap interval and the p-value of Wilcoxon's signed-rank
+    test (zero differences dropped; 1.0 when every difference is zero)."""
+    a = np.asarray(baseline, dtype=float)
+    b = np.asarray(other, dtype=float)
+    if a.shape != b.shape:
+        raise ValueError("paired runs must have the same items")
+    differences = b - a
+    rng = np.random.default_rng(seed)
+    indices = rng.integers(0, len(a), size=(resamples, len(a)))
+    means = differences[indices].mean(axis=1)
+    tail = (1 - level) / 2
+    low, high = np.quantile(means, [tail, 1 - tail])
+    if np.count_nonzero(differences):
+        p_value = float(wilcoxon(differences, zero_method="wilcox").pvalue)
+    else:
+        p_value = 1.0
+    return float(differences.mean()), float(low), float(high), p_value
+
+
+def statistic_interval(
+    statistic,
+    count: int,
+    resamples: int = 2_000,
+    level: float = 0.95,
+    seed: int = 0,
+) -> tuple[float, float, float]:
+    """A statistic of the items that is not a mean over them (corpus BLEU),
+    with a percentile bootstrap interval: `statistic` takes a list of item
+    indices."""
+    value = statistic(list(range(count)))
+    rng = np.random.default_rng(seed)
+    found = [
+        statistic(list(rng.integers(0, count, size=count))) for _ in range(resamples)
+    ]
+    tail = (1 - level) / 2
+    low, high = np.quantile(found, [tail, 1 - tail])
+    return float(value), float(low), float(high)
+
+
+def paired_statistic_test(
+    statistic_a,
+    statistic_b,
+    count: int,
+    resamples: int = 2_000,
+    level: float = 0.95,
+    seed: int = 0,
+) -> tuple[float, float, float, float]:
+    """`statistic_b` minus `statistic_a` over the same items, with a paired
+    bootstrap interval and a two-sided bootstrap p-value (twice the share of
+    resampled differences on the other side of zero, at most 1)."""
+    difference = statistic_b(list(range(count))) - statistic_a(list(range(count)))
+    rng = np.random.default_rng(seed)
+    found = []
+    for _ in range(resamples):
+        sample = list(rng.integers(0, count, size=count))
+        found.append(statistic_b(sample) - statistic_a(sample))
+    tail = (1 - level) / 2
+    low, high = np.quantile(found, [tail, 1 - tail])
+    found_array = np.asarray(found)
+    if difference == 0 and not np.count_nonzero(found_array):
+        p_value = 1.0
+    else:
+        below = float(np.mean(found_array <= 0))
+        above = float(np.mean(found_array >= 0))
+        p_value = min(1.0, 2 * min(below, above))
+    return float(difference), float(low), float(high), p_value
 
 
 def paired_difference(
@@ -78,6 +190,11 @@ def clustered_interval(
     question inside the interval, as a clustered standard error does.
     """
     values = np.asarray(passes, dtype=float).mean(axis=0)
+    if np.all(values == values[0]) and values[0] in (0.0, 1.0):
+        # Every question right in every pass, or wrong: a bootstrap collapses
+        # to a point, so take Wilson's interval over the questions.
+        low, high = wilson(float(values.sum()), len(values), level)
+        return float(values.mean()), low, high
     rng = np.random.default_rng(seed)
     indices = rng.integers(0, len(values), size=(resamples, len(values)))
     means = values[indices].mean(axis=1)
@@ -114,7 +231,10 @@ def minimum_detectable(
     """The smallest difference in score a paired test on `items` questions
     would detect with the given power, when a share `discordant` of the
     questions get different verdicts (normal approximation to McNemar's
-    test). None when no verdict differs, since the share is then unknown."""
+    test). None when no verdict differs, since the share is then unknown.
+    It is computed from the discordance observed in the runs compared, so it
+    describes this comparison after the fact ("for this discordance"); it
+    is not a power calculation made before the runs."""
     if not discordant or not items:
         return None
     z = NormalDist().inv_cdf

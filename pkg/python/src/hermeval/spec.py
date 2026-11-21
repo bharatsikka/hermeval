@@ -10,6 +10,7 @@ are comparable and a stored result can be reused.
 
 import hashlib
 import json
+import re
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -51,6 +52,9 @@ SCHEMA: dict[str, dict[str, str]] = {
         "provider": "text",
         "router": "any",
         "fallbacks": "flag",
+        # A container image the engine runs from, by digest
+        # (vllm/vllm-openai@sha256:...): verified with docker or podman.
+        "image": "text",
     },
     "model": {
         "name": "text",
@@ -67,6 +71,9 @@ SCHEMA: dict[str, dict[str, str]] = {
         "items": "whole",
         "sha256": "text",
         "licence": "text",
+        # Where the file came from, e.g. hf://openai/gsm8k@<commit>
+        # (`hermeval fetch-dataset` prints it); recorded with the run.
+        "source": "text",
     },
     "prompt": {
         "system": "text",
@@ -118,6 +125,7 @@ SCHEMA: dict[str, dict[str, str]] = {
         "pattern": "text",
         "match": "text",
         "threshold": "number",
+        "metric": "text",
     },
     # A task defined by an lm-evaluation-harness task file (local.task_path).
     "task": {
@@ -127,6 +135,9 @@ SCHEMA: dict[str, dict[str, str]] = {
         "harness_version": "text",
         "sha256": "text",
         "num_fewshot": "whole",
+        # The harness's fewshot_random_seed (1234 unless set).
+        "fewshot_seed": "whole",
+        "metric": "text",
     },
     "determinism": {
         "required": "flag",
@@ -146,6 +157,7 @@ SCHEMA: dict[str, dict[str, str]] = {
         "gpu_count": "whole",
         "driver": "text",
         "cpu": "text",
+        "cpu_features": "texts",
     },
 }
 
@@ -353,6 +365,17 @@ def _task_problems(spec: dict[str, Any]) -> list[str]:
         "choice_continuation": ("choice_logprob",),
         "target_delimiter": ("choice_logprob",),
     }
+    metric = table.get("metric")
+    if isinstance(metric, str):
+        if metric not in scoring.METRICS:
+            errors.append(
+                f'scoring.metric "{metric}" is not one of {", ".join(scoring.METRICS)}'
+            )
+        elif method not in scoring.METRIC_APPLIES[metric]:
+            errors.append(
+                f'scoring.metric "{metric}" does not apply to method {method}; it is '
+                "for " + ", ".join(scoring.METRIC_APPLIES[metric])
+            )
     for key, methods in applies.items():
         if key in table and method not in methods:
             errors.append(
@@ -529,3 +552,41 @@ def unpinned(spec: dict[str, Any]) -> list[str]:
     if not spec.get("dataset", {}).get("sha256"):
         missing.append("dataset.sha256")
     return missing
+
+
+def set_in_text(text: str, table: str, key: str, value: Any) -> str:
+    """The spec's TOML text with `table.key` set to `value`, changing only
+    that line: an existing key's line is replaced (its comment kept), a new
+    key goes after the table's last key, and a new table at the end.
+    Comments and layout elsewhere are kept, unlike `dump_spec`."""
+    lines = text.splitlines()
+    header = re.compile(r"^\s*\[\s*([A-Za-z0-9_.-]+)\s*\]\s*(#.*)?$")
+    assignment = re.compile(rf"^(\s*){re.escape(key)}\s*=\s*(.*?)(\s+#.*)?$")
+    current, start, end = None, None, None
+    for index, line in enumerate(lines):
+        found = header.match(line)
+        if found:
+            if current == table:
+                end = index
+                break
+            current = found.group(1)
+            if current == table:
+                start = index
+    if start is not None and end is None:
+        end = len(lines)
+    written = f"{key} = {_toml_value(value)}"
+    if start is None:
+        while lines and not lines[-1].strip():
+            lines.pop()
+        lines += ["", f"[{table}]", written]
+        return "\n".join(lines) + "\n"
+    last = start
+    for index in range(start + 1, end):
+        if (found := assignment.match(lines[index])) is not None:
+            comment = found.group(3) or ""
+            lines[index] = f"{found.group(1)}{written}{comment}"
+            return "\n".join(lines) + "\n"
+        if lines[index].strip() and not lines[index].lstrip().startswith("#"):
+            last = index
+    lines.insert(last + 1, written)
+    return "\n".join(lines) + "\n"
