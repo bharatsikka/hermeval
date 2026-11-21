@@ -590,10 +590,17 @@ def fetch_dataset(
     }
 
 
+# The pyarrow uv installs when hermeval's environment has none: the version
+# nixpkgs pins at this flake's commit, so every path reads Parquet with the
+# same library.
+PYARROW = "pyarrow==23.0.0"
+
+
 def _parquet_rows(data: bytes) -> list[dict]:
     """The rows of a Parquet file: with pyarrow when installed, else with
-    pyarrow's own wheel through uv (which hermeval's Nix shell has, and
-    where nixpkgs' pyarrow is not available on every system)."""
+    pyarrow's own wheel through uv (which hermeval's Nix shell has; on
+    macOS, nixpkgs' pyarrow is built from source and is only in the `hub`
+    shell)."""
     try:
         import io
 
@@ -629,7 +636,7 @@ def _parquet_rows(data: bytes) -> list[dict]:
                 "--no-project",
                 "--quiet",
                 "--with",
-                "pyarrow",
+                PYARROW,
                 "python",
                 "-I",
                 str(script),

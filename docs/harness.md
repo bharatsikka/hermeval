@@ -137,9 +137,13 @@ not a branch or tag, which can move) into one JSONL file and prints the
 (`hf://openai/gsm8k@<commit>/main/test`, with the files). The split's name
 is matched exactly (`train` is not `train_sft`), and `--config` is required
 when the split exists in several configurations. Splits stored as Parquet
-are read with pyarrow when it is installed (`pip install
-"hermeval[hub]"`), and otherwise, in hermeval's shell, with pyarrow's own
-wheel through `uv`. Read the dataset's licence on its card:
+are read with pyarrow: on Linux, hermeval's shells have it; on Apple
+Silicon Macs, `nix develop github:bharatsikka/hermeval#hub` has it (Arrow is
+built from source the first time); with pip, `pip install "hermeval[hub]"`.
+On Intel Macs nixpkgs marks Arrow broken, so there, and in any shell
+without it, hermeval reads the file with pyarrow 23.0.0's own wheel
+through `uv` (the version nixpkgs pins), which needs network access to
+PyPI once. Read the dataset's licence on its card:
 hermeval records it, it does not decide it.
 
 ## Every Eval Ever

@@ -57,8 +57,11 @@ After a second expert review (of 0.6.0):
 - `hermeval fetch-dataset` joined every configuration's files and matched
   `train` to `train_sft`: the split is matched exactly, `--config` is
   required when several configurations have the split, the printed source
-  names the configuration and files, and Parquet is read through `uv`
-  with pyarrow's wheel when pyarrow is not installed (hermeval's shell).
+  names the configuration and files. Parquet is read with pyarrow, which
+  hermeval's shells now have on Linux (from nixpkgs' binary cache) and the
+  new `hub` shell has on Apple Silicon (Arrow built from source once);
+  elsewhere (Intel Macs, where nixpkgs marks Arrow broken), with pyarrow
+  23.0.0's wheel through `uv`.
 - `[hardware] cpu` matched part of the name ("Apple M2" matched "Apple M2
   Pro"); it now matches the whole name, apart from spacing, case and a
   trailing "CPU @ ...GHz".

@@ -18,8 +18,9 @@
         let
           # Shiny (for `hermeval ui`) and two of its dependencies are built
           # here without running their own test suites. Those suites need
-          # pyarrow, which nixpkgs marks broken on Intel Macs, and a long
-          # list of test-only packages (browsers, LLM clients) that would
+          # pyarrow, which nixpkgs' cache has for Linux only (built from source
+          # on Apple Silicon, marked broken on Intel Macs), and a long list of
+          # test-only packages (browsers, LLM clients) that would
           # otherwise be built on every machine: nixpkgs' binary cache does
           # not cover them for Python 3.12.
           withoutTests = package: package.overridePythonAttrs (_: {
@@ -102,9 +103,17 @@
           # A shell for running evaluations: the given hermeval package,
           # llama.cpp and Ollama at this flake's nixpkgs commit, and uv for
           # the engines Nix does not build (see engines/).
-          runShell = package: runShellWith package [ pkgs.llama-cpp pkgs.ollama ];
-          runShellWith = package: engines:
-            let runPython = python.withPackages (_: [ package ]);
+          #
+          # pyarrow (for `hermeval fetch-dataset` on Parquet splits) is in
+          # the shells on Linux, where nixpkgs' binary cache has it. On Apple
+          # Silicon it is built from source (Arrow C++), so it is only in the
+          # `hub` shell, which CI does not build. nixpkgs marks Arrow broken on
+          # Intel Macs. Without it, hermeval reads Parquet with pyarrow's own
+          # wheel through uv.
+          linuxPyarrow = ps: pkgs.lib.optional pkgs.stdenv.isLinux ps.pyarrow;
+          runShell = package: runShellWith package [ pkgs.llama-cpp pkgs.ollama ] linuxPyarrow;
+          runShellWith = package: engines: extra:
+            let runPython = python.withPackages (ps: [ package ] ++ extra ps);
             in pkgs.mkShell {
               # coreutils: the experiments' scripts use GNU options
               # (realpath -s), which macOS's own tools lack.
@@ -167,12 +176,19 @@
             default = runShell hermeval;
             # The same, with `hermeval ui`.
             ui = runShell hermeval-with-ui;
+          } // pkgs.lib.optionalAttrs (system != "x86_64-darwin") {
+            # The same as `ui`, with pyarrow, for reading Parquet datasets in
+            # hermeval's own environment. On Apple Silicon this builds Arrow
+            # from source once (nixpkgs' cache has no macOS build); CI does
+            # not build it. nixpkgs marks Arrow broken on Intel Macs, where
+            # hermeval reads Parquet with pyarrow's wheel through uv instead.
+            hub = runShellWith hermeval-with-ui [ pkgs.llama-cpp pkgs.ollama ] (ps: [ ps.pyarrow ]);
           } // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
             # On a Linux machine with an NVIDIA GPU: llama.cpp and Ollama
             # built with CUDA, so that they run on the GPU.
-            gpu = runShellWith hermeval cudaEngines;
+            gpu = runShellWith hermeval cudaEngines linuxPyarrow;
             # The same, with NVIDIA's compiler for SGLang's kernels.
-            sglang = let base = runShellWith hermeval cudaEngines; in pkgs.mkShell {
+            sglang = let base = runShellWith hermeval cudaEngines linuxPyarrow; in pkgs.mkShell {
               inputsFrom = [ base ];
               packages = [ cudaJit.cc pkgs.ninja ];
               shellHook = base.shellHook + ''
