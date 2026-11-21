@@ -177,6 +177,7 @@ its scope, and how hermeval relates to other tools.
 | [Parity with lm-evaluation-harness](docs/parity.md) | running the same task through both tools and comparing them question by question |
 | [Developing hermeval](docs/development.md) | building, the checks CI runs, the repository's layout |
 | [Licences](docs/licences.md) | the licences of all dependencies, tools, data and models |
+| [Roadmap](docs/roadmap.md) | what comes next: a pinned core suite with parity against lm-evaluation-harness, datasets that stay the user's, offline use, and 1.0 |
 | [Changelog](CHANGELOG.md) and [releasing](docs/releasing.md) | what changed in each version, and how a release is made |
 | [Contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md) | how to report a problem or propose a change |
 | [The GPU results](experiments/feasibility/GPU-RESULTS.md) | 30 runs on an RTX 4090: four engines, two model sizes, batching, caches, hidden defaults, and a reproduction |

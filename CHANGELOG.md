@@ -13,6 +13,12 @@ that produced it.
 
 ## [Unreleased]
 
+### Added
+
+- `docs/roadmap.md`: the plan towards a pinned core suite with parity
+  against lm-evaluation-harness, datasets that stay the user's (pinned by
+  their content, fetched only on request), offline use, and 1.0.
+
 ## [0.6.4] - 2026-11-22
 
 ### Fixed
