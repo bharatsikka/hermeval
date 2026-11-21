@@ -534,6 +534,9 @@ _HUB = "https://huggingface.co"
 def _tree(url: str) -> list[dict]:
     """Every entry of a Hub tree listing, following its pages (the `Link`
     header's `rel="next"`)."""
+    from hermeval import suite
+
+    suite.refuse_network("listing a Hugging Face repository")
     entries: list[dict] = []
     while url:
         request = urllib.request.Request(url, headers={"User-Agent": "hermeval"})
@@ -546,23 +549,29 @@ def _tree(url: str) -> list[dict]:
 
 
 def _get(url: str) -> bytes:
+    from hermeval import suite
+
+    suite.refuse_network(f"downloading {url}")
+    return _fetch(url)
+
+
+def _fetch(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "hermeval"})
     with urllib.request.urlopen(request, timeout=120) as response:
         return response.read()
 
 
-def fetch_dataset(
+def fetch_dataset_files(
     repository: str,
     revision: str,
     split: str,
-    out: str | Path,
     config: str | None = None,
-) -> dict[str, Any]:
-    """Download a split of a Hugging Face dataset at `revision` (a commit)
-    into a JSONL file, and return what a spec pins about it: the file's
-    hash and where it came from. The split's files are found among the
-    repository's files at that revision (`<config>/<split>-*.parquet`,
-    `.jsonl`, `.json`, or a folder per config); Parquet needs pyarrow."""
+) -> list[dict[str, Any]]:
+    """The files of a split of a Hugging Face dataset at `revision` (a
+    commit), as the Hub lists them (path, size, and `lfs.oid`, its sha256):
+    `<config>/<split>-*.parquet`, `.jsonl`, `.json`, or a folder per config.
+    The split's name is matched exactly, and `config` is required when
+    several configurations have the split."""
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError(
             "--revision must be a commit (40 hexadecimal characters), not a branch "
@@ -608,6 +617,25 @@ def fetch_dataset(
             + (f" ({config})" if config else "")
             + f" at {revision[:12]}; files: {', '.join(paths[:20])}"
         )
+    by_path = {e["path"]: e for e in listing if e.get("type") == "file"}
+    return [by_path[p] for p in chosen]
+
+
+def fetch_dataset(
+    repository: str,
+    revision: str,
+    split: str,
+    out: str | Path,
+    config: str | None = None,
+) -> dict[str, Any]:
+    """Download a split of a Hugging Face dataset at `revision` (a commit)
+    into a JSONL file (Parquet converted here, so that nothing needs pyarrow
+    later), and return what a spec pins about it: the file's hash, its
+    content hash and where it came from."""
+    from hermeval import datasets as dataset_files
+
+    entries = fetch_dataset_files(repository, revision, split, config)
+    chosen = [e["path"] for e in entries]
     rows: list[dict] = []
     for path in chosen:
         data = _get(f"{_HUB}/datasets/{repository}/resolve/{revision}/{path}")
@@ -632,7 +660,7 @@ def fetch_dataset(
         "files": chosen,
         "rows": len(rows),
         "sha256": sha256_file(out),
-        "configs": configs,
+        "content_sha256": dataset_files.content_sha256(rows),
     }
 
 
@@ -659,6 +687,9 @@ def _parquet_rows(data: bytes) -> list[dict]:
     import shutil
     import tempfile
 
+    from hermeval import suite
+
+    suite.refuse_network("installing pyarrow with uv to read Parquet")
     uv = shutil.which("uv")
     if uv is None:
         raise ValueError(

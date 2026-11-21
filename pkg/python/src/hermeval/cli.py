@@ -6,6 +6,7 @@
 import argparse
 import http.client
 import json
+import os
 import sys
 import tomllib
 import urllib.error
@@ -80,7 +81,62 @@ def _main(arguments: list[str] | None = None) -> None:
     parser.add_argument(
         "--version", action="version", version=f"hermeval {__version__}"
     )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="use no network but the engine's: downloading anything is an error "
+        "(also HERMEVAL_OFFLINE=1)",
+    )
     commands = parser.add_subparsers(dest="command")
+
+    suite_parser = commands.add_parser(
+        "suite",
+        help="lock files: datasets pinned by their content, fetched and verified",
+        description="Lock files list the datasets an evaluation needs, pinned by "
+        "their content. Fetch them on a machine with a network; verify them "
+        "anywhere, offline included.",
+    )
+    suite_commands = suite_parser.add_subparsers(dest="suite_command", required=True)
+    lock = suite_commands.add_parser(
+        "lock", help="add a Hugging Face dataset to a lock file (fetches it once)"
+    )
+    lock.add_argument("lock", help="the lock file (TOML), created if missing")
+    lock.add_argument("repository", help="for example openai/gsm8k")
+    lock.add_argument("--revision", required=True, help="the commit (40 hex digits)")
+    lock.add_argument("--split", required=True)
+    lock.add_argument("--config")
+    lock.add_argument(
+        "--name", help="the dataset's name in the lock (default: repository)"
+    )
+    lock.add_argument("--licence", help="from the dataset's card, e.g. MIT")
+    lock.add_argument("--obligations", help="what the licence asks, e.g. attribution")
+    fetch_lock = suite_commands.add_parser(
+        "fetch", help="download every dataset of a lock file, checked, as JSON Lines"
+    )
+    fetch_lock.add_argument("lock")
+    fetch_lock.add_argument("--out", required=True, help="the folder to write to")
+    verify = suite_commands.add_parser(
+        "verify", help="check a folder against a lock file, with no network"
+    )
+    verify.add_argument("lock")
+    verify.add_argument(
+        "--data",
+        required=True,
+        help="a folder suite fetch wrote, a copy of the Hub's layout, or a "
+        "Hugging Face cache",
+    )
+    verify.add_argument(
+        "--allow-mismatch",
+        action="store_true",
+        help="accept other content, reported as not comparable",
+    )
+
+    convert = commands.add_parser(
+        "convert-dataset",
+        help="a Parquet, JSON or CSV dataset as JSON Lines, with its content hash",
+    )
+    convert.add_argument("dataset", help="the file to convert")
+    convert.add_argument("--out", required=True, help="the JSON Lines file to write")
 
     commands.add_parser(
         "guide",
@@ -325,6 +381,57 @@ def _main(arguments: list[str] | None = None) -> None:
     hashing.add_argument("spec", help="the spec file (TOML)")
 
     options = parser.parse_args(arguments)
+    if options.offline:
+        os.environ["HERMEVAL_OFFLINE"] = "1"
+    if options.command == "suite":
+        from hermeval import suite
+
+        if options.suite_command == "lock":
+            path = Path(options.lock)
+            meta, entries = (
+                suite.read_lock(path) if path.exists() else ({"version": "1"}, [])
+            )
+            entry = suite.lock_entry(
+                options.name or options.repository,
+                options.repository,
+                options.revision,
+                options.split,
+                options.config,
+                options.licence,
+                options.obligations,
+            )
+            entries = [e for e in entries if e.name != entry.name] + [entry]
+            suite.write_lock(path, meta, entries)
+            print(
+                f"locked {entry.name}: {entry.rows} rows, content {entry.content_sha256}"
+            )
+        elif options.suite_command == "fetch":
+            for line in suite.fetch(options.lock, options.out):
+                print(line)
+        else:
+            verdicts = suite.verify(options.lock, options.data, options.allow_mismatch)
+            for verdict in verdicts:
+                print(f"{verdict.status:15} {verdict.name}: {verdict.message}")
+            if suite.failed(verdicts):
+                sys.exit(1)
+        return
+    if options.command == "convert-dataset":
+        from hermeval import datasets, harness
+
+        source = Path(options.dataset)
+        if source.suffix.lower() == ".parquet":
+            try:
+                rows = datasets.read_rows(source)
+            except ValueError:
+                rows = harness._parquet_rows(source.read_bytes())
+        else:
+            rows = datasets.read_rows(source)
+        datasets.write_jsonl(rows, Path(options.out))
+        print(
+            f"wrote {len(rows)} rows to {options.out}; content_sha256 = "
+            f'"{datasets.content_sha256(rows)}"'
+        )
+        return
     if options.command is None:
         # No command: the help, which points to `hermeval guide`. Asking for
         # it is not a mistake, so the exit status is 0.
@@ -435,6 +542,7 @@ def _main(arguments: list[str] | None = None) -> None:
             f'{options.split}"  # {", ".join(found["files"])}'
         )
         print(f'sha256 = "{found["sha256"]}"')
+        print(f'content_sha256 = "{found["content_sha256"]}"')
     elif options.command == "export-eee":
         from hermeval import harness
 
