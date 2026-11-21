@@ -247,6 +247,66 @@ def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
     return checks
 
 
+# The tables an engine-only spec needs, for checking an engine another tool
+# (lm-evaluation-harness) will evaluate.
+ENGINE_ONLY_TABLES = ("local", "engine", "model")
+
+
+def engine_checks(spec_path: str | Path) -> list[Check]:
+    """The checks that are about the engine, the weights, the hardware and
+    the environment, not about hermeval's own dataset, prompt or task: for a
+    spec of only [local] endpoint, [engine], [model] and, for the hermetic
+    level, [hardware]. Used before another tool evaluates the same engine
+    (`hermeval harness`). The engine's sampling defaults are checked as if
+    the requests set nothing, since the other tool's requests are its own."""
+    spec_path = Path(spec_path).resolve()
+    checks: list[Check] = []
+    add = lambda *arguments, **named: checks.append(Check(*arguments, **named))  # noqa: E731
+    try:
+        with open(spec_path, "rb") as file:
+            spec = tomllib.load(file)
+    except (FileNotFoundError, tomllib.TOMLDecodeError) as error:
+        add("spec", BLOCKED, f"{spec_path}: {error}", "Correct the spec file.")
+        return checks
+    missing = [t for t in ENGINE_ONLY_TABLES if t not in spec]
+    if missing or "endpoint" not in spec.get("local", {}):
+        add(
+            "spec",
+            BLOCKED,
+            "an engine spec needs [local] endpoint, [engine] and [model]"
+            + (f"; missing: {', '.join(missing)}" if missing else ""),
+            "Add them; [hardware] too, for the hermetic level.",
+        )
+        return checks
+    spec.setdefault("settings", {})
+    spec.setdefault("prompt", {})
+    spec.setdefault("dataset", {})
+    spec["_declared_only"] = True
+    add("spec", OK, "an engine spec: the engine, the weights, hardware, environment")
+    reachable = _engine(spec, add)
+    configuration = None
+    endpoint = spec["local"]["endpoint"].rstrip("/")
+    if reachable:
+        _engine_version(spec, add)
+        configuration = engines.configuration(endpoint, spec["engine"]["name"])
+        _engine_flags(spec, add, configuration)
+        _weights(spec, add)
+    process = (
+        machine.engine_process(endpoint)
+        if reachable and spec["engine"]["name"] != "hosted"
+        else None
+    )
+    if reachable:
+        _vllm_sampling_defaults(spec, spec_path, add, process)
+        _precision(spec, spec_path, add, configuration)
+        _kernels(spec, add, configuration, process)
+        _engine_build(spec, spec_path, add, process)
+    _hardware(spec, add)
+    _hosted(spec, add)
+    _environment(add)
+    return checks
+
+
 def _task(spec, spec_path, add):
     """The task: what is asked and how answers are scored. For a task file
     of lm-evaluation-harness, that hermeval can run all of it, and its pin.
@@ -395,13 +455,14 @@ def commercial_use(licence: str | None) -> bool | None:
 def _fewshot(spec, spec_path, add, task) -> None:
     """The worked examples before each question: the file pinned by hash,
     and none of them among the questions asked."""
-    count = spec["prompt"].get("fewshot", 0)
+    harness_shots = (task.harness or {}).get("num_fewshot") if task else None
+    count = spec["prompt"].get("fewshot", 0) or harness_shots or 0
     if not count or task is None:
         return
     from hermeval import runner
 
     try:
-        shots = runner.load_fewshot(spec, spec_path, task)
+        shots = [] if harness_shots else runner.load_fewshot(spec, spec_path, task)
     except (OSError, ValueError, KeyError) as error:
         add(
             "few-shot",
@@ -432,7 +493,18 @@ def _fewshot(spec, spec_path, add, task) -> None:
         return
     else:
         add(
-            "few-shot", OK, f"{_count(count, 'example')}, as declared", basis="verified"
+            "few-shot",
+            OK,
+            f"{_count(count, 'example')}"
+            + (
+                f" before each question, drawn as lm-evaluation-harness draws them "
+                f"({task.harness['fewshot_sampler']} sampler, seed "
+                f"{task.harness['fewshot_seed']})"
+                if harness_shots
+                else ""
+            )
+            + ", as declared",
+            basis="verified",
         )
     try:
         dataset = (Path(spec_path).parent / spec["local"]["dataset_path"]).resolve()
@@ -1379,6 +1451,10 @@ def _pin(spec, add, field, observed, what, why, whole=None) -> None:
         "made over the whole file verifies any first part of it). Restore "
         f'it, or if the change is intended, set in [prompt]: {field} = "'
         f'{over_file or observed}"',
+        # Offered, so the UI's Fill them in and `hermeval pin` can apply it,
+        # but only for a change the user intends: the message says what
+        # changed.
+        [("prompt", field, over_file or observed)],
     )
 
 

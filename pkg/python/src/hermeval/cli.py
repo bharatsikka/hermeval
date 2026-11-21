@@ -136,6 +136,65 @@ def _main(arguments: list[str] | None = None) -> None:
         "--dry-run", action="store_true", help="print what would change, write nothing"
     )
 
+    wrapped = commands.add_parser(
+        "harness",
+        help="check the engine, then run lm-evaluation-harness, and record both",
+        description="Check the engine another tool will evaluate (an engine spec: "
+        "[local] endpoint, [engine], [model], [hardware]), run the command after "
+        "--, and write hermeval-manifest.json in its --output_path with the "
+        "checklist, what the engine reported and the hash of every file written. "
+        "Refuses to run when an item blocks, unless --anyway.",
+    )
+    wrapped.add_argument("spec", help="the engine spec (TOML)")
+    wrapped.add_argument("--anyway", action="store_true", help="run even if blocked")
+    wrapped.add_argument(
+        "harness_command", nargs=argparse.REMAINDER, help="-- lm_eval ..."
+    )
+
+    imported = commands.add_parser(
+        "import-harness",
+        help="turn lm-evaluation-harness samples into a run hermeval can report on",
+        description="Write the harness's --log_samples file as a hermeval run "
+        "directory, so that `hermeval report` compares harness runs question by "
+        "question, with each other or with hermeval's.",
+    )
+    imported.add_argument("samples", help="the harness's samples_<task>_<date>.jsonl")
+    imported.add_argument("--out", default="results", help="default: results")
+    imported.add_argument("--metric", help="acc, exact_match, acc_norm, f1, ...")
+    imported.add_argument("--filter", help="the filter pipeline (default: the first)")
+    imported.add_argument("--results", help="the harness's results JSON")
+
+    grouped = commands.add_parser(
+        "group",
+        help="one score for runs of a group's tasks, weighted by their size",
+    )
+    grouped.add_argument("runs", nargs="+", help="result directories, one per task")
+    grouped.add_argument("--json", action="store_true", help="print JSON")
+
+    fetch = commands.add_parser(
+        "fetch-dataset",
+        help="download a Hugging Face dataset split at a pinned commit",
+        description="Download a split of a Hugging Face dataset at a commit into "
+        "a JSONL file, and print the lines that pin it in a spec.",
+    )
+    fetch.add_argument("repository", help="for example openai/gsm8k")
+    fetch.add_argument("--revision", required=True, help="the commit (40 hex digits)")
+    fetch.add_argument("--split", required=True, help="for example test")
+    fetch.add_argument(
+        "--config", help="the dataset's configuration, if it has several"
+    )
+    fetch.add_argument("--out", required=True, help="the JSONL file to write")
+
+    export = commands.add_parser(
+        "export-eee",
+        help="write a run in the Every Eval Ever schema",
+    )
+    export.add_argument("run", help="a result directory")
+    export.add_argument("--out", default="eee", help="default: eee")
+    export.add_argument(
+        "--developer", help="the model's developer (default: from its name)"
+    )
+
     browser = commands.add_parser(
         "ui",
         help="build and check a spec in the browser",
@@ -281,6 +340,67 @@ def _main(arguments: list[str] | None = None) -> None:
             print(preflight.as_text(checks))
         if preflight.blocked(checks):
             sys.exit(1)
+    elif options.command == "harness":
+        from hermeval import harness
+
+        command = list(options.harness_command)
+        if command and command[0] == "--":
+            command = command[1:]
+        if not command:
+            raise SystemExit("hermeval harness: give the command after --")
+        sys.exit(harness.run_harness(options.spec, command, options.anyway))
+    elif options.command == "import-harness":
+        from hermeval import harness
+
+        print(
+            harness.import_samples(
+                options.samples,
+                options.out,
+                options.metric,
+                options.filter,
+                options.results,
+            )
+        )
+    elif options.command == "group":
+        from hermeval import harness
+
+        found = harness.group(options.runs)
+        if options.json:
+            print(json.dumps(found, indent=2))
+        else:
+            unit = "%" if found["metric"] in ("accuracy", "acc_norm") else ""
+            for task in found["tasks"]:
+                print(
+                    f"{task['name']}: {100 * task['score']:.1f}{unit} on {task['items']}"
+                )
+            print(
+                f"group: {100 * found['score']:.1f}{unit} (95% interval "
+                f"{100 * found['interval_low']:.1f} to {100 * found['interval_high']:.1f}) "
+                f"on {found['items']} questions, weighted by size; macro average "
+                f"{100 * found['macro_average']:.1f}{unit}"
+            )
+    elif options.command == "fetch-dataset":
+        from hermeval import harness
+
+        found = harness.fetch_dataset(
+            options.repository,
+            options.revision,
+            options.split,
+            options.out,
+            options.config,
+        )
+        print(
+            f"wrote {found['rows']} rows to {options.out} from {', '.join(found['files'])}"
+        )
+        print("\nIn the spec:\n[dataset]")
+        print(f'name = "{options.repository}"')
+        print(f'split = "{options.split}"')
+        print(f'source = "hf://{options.repository}@{options.revision}"')
+        print(f'sha256 = "{found["sha256"]}"')
+    elif options.command == "export-eee":
+        from hermeval import harness
+
+        print(harness.export_eee(options.run, options.out, options.developer))
     elif options.command == "pin":
         from hermeval.spec import set_in_text
 

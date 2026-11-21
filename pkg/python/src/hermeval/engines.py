@@ -172,6 +172,9 @@ def sampling(spec: dict[str, Any], route: str = "chat") -> dict[str, Any]:
     engine = spec["engine"]["name"]
     key = "ollama-chat" if engine == "ollama" and route == "chat" else engine
     declared = {k: v for k, v in spec["settings"].items() if k != "context_length"}
+    if spec.get("_declared_only"):
+        # Requests another tool makes: only what they set themselves.
+        return declared
     neutral = dict(NEUTRAL_SAMPLING.get(key, {}))
     for name in declared:
         neutral.pop(_SAME_SETTING.get(name, ""), None)

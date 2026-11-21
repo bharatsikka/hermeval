@@ -505,8 +505,9 @@ def test_a_harness_generate_until_task(engine, write_spec, tmp_path):
         "1 + 1?": "It is 2",
     }[q.split("\n")[0].removeprefix("Question: ")]
     spec = harness_spec(write_spec, tmp_path, "vllm", GSM8K, items)
-    # Few-shot is refused until the spec asks for zero-shot.
+    # Few-shot needs the examples file, or the spec asks for zero-shot.
     check = by_name(preflight.preflight(spec))["task"]
+    assert "local.fewshot_path" in check.message
     assert check.status == "blocked" and "num_fewshot = 0" in check.fix + check.message
     spec.write_text(spec.read_text() + "num_fewshot = 0\n")
     checks = preflight.preflight(spec)
@@ -600,3 +601,45 @@ def test_the_dataset_licence(engine, write_spec, licence, status, words):
     assert check.status == status and words in check.message
     assert preflight.commercial_use("CC-BY-SA-4.0") is True
     assert preflight.commercial_use("cc-by-nc-sa-4.0") is False
+
+
+def test_a_harness_task_with_few_shot_examples(engine, write_spec, tmp_path):
+    import random
+
+    items = [{"question": f"{n} + 1?", "answer": f"#### {n + 1}"} for n in range(4)]
+    train = [
+        {"question": f"{n} + 2?", "answer": f"#### {n + 2}"} for n in range(10, 16)
+    ]
+    (tmp_path / "train.jsonl").write_text(
+        "".join(json.dumps(item) + "\n" for item in train)
+    )
+    engine.answer = lambda q, n: "#### 0"
+    task = GSM8K.replace("num_fewshot: 5", "num_fewshot: 2\nfewshot_split: train")
+    spec = harness_spec(write_spec, tmp_path, "vllm", task, items)
+    spec.write_text(
+        spec.read_text()
+        .replace(
+            'task_path = "task.yaml"',
+            'task_path = "task.yaml"\nfewshot_path = "train.jsonl"',
+        )
+        .replace("seed = 0\n", 'seed = 0\nstop = ["Question:"]\nmax_tokens = 256\n')
+    )
+    checks = preflight.preflight(spec)
+    (shots,) = [c for c in checks if c.name == "few-shot"]
+    assert shots.status == "warning" and shots.apply[0][1] == "fewshot_sha256"
+    directory = run(spec, tmp_path / "r")
+    sent = [r["request"]["prompt"] for r in answers(directory)]
+    # The harness: random.Random(1234), 2 per question in order (the
+    # examples come from another split, so no extra draw), each written as
+    # doc_to_text, " ", the target, then "\n\n".
+    rnd = random.Random(1234)
+    for position, item in enumerate(items):
+        picked = rnd.sample(range(len(train)), 2)
+        context = "".join(
+            f"Question: {train[i]['question']}\nAnswer: {train[i]['answer']}\n\n"
+            for i in picked
+        )
+        assert sent[position] == context + f"Question: {item['question']}\nAnswer:"
+    manifest = json.loads((directory / "manifest.json").read_text())
+    assert manifest["task"]["num_fewshot"] == 2
+    assert manifest["task"]["fewshot_seed"] == 1234

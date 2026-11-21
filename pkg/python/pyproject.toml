@@ -34,6 +34,8 @@ ui = ["shiny>=1.5"]
 # The reference engine (`hermeval reference-server`): PyTorch (BSD-3-Clause)
 # and transformers (Apache-2.0).
 reference = ["torch", "transformers"]
+# `hermeval fetch-dataset` for splits stored as Parquet: pyarrow, Apache-2.0.
+hub = ["pyarrow"]
 
 [project.scripts]
 hermeval = "hermeval.cli:main"

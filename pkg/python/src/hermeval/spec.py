@@ -71,6 +71,9 @@ SCHEMA: dict[str, dict[str, str]] = {
         "items": "whole",
         "sha256": "text",
         "licence": "text",
+        # Where the file came from, e.g. hf://openai/gsm8k@<commit>
+        # (`hermeval fetch-dataset` prints it); recorded with the run.
+        "source": "text",
     },
     "prompt": {
         "system": "text",
@@ -132,6 +135,8 @@ SCHEMA: dict[str, dict[str, str]] = {
         "harness_version": "text",
         "sha256": "text",
         "num_fewshot": "whole",
+        # The harness's fewshot_random_seed (1234 unless set).
+        "fewshot_seed": "whole",
         "metric": "text",
     },
     "determinism": {

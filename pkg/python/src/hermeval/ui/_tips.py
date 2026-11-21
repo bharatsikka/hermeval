@@ -26,7 +26,7 @@ FIELDS = {
     "model__name": "The name the engine serves the model under (llama.cpp's --alias, "
     "Ollama's model name, vLLM's served name).",
     "model__format": "How the weights are stored: GGUF for llama.cpp and Ollama, "
-    "safetensors for vLLM and SGLang, MLX for Apple's MLX.",
+    "safetensors for vLLM, SGLang and the transformers reference engine.",
     "model__quantisation": "How far the weights are compressed, for example Q4_K_M, "
     "Q8_0 or fp16. Recorded with the run; it changes answers.",
     "local__model_path": "The model file or directory on this machine. Lets hermeval "
@@ -80,9 +80,9 @@ FIELDS = {
     "against the file, and recorded with the run.",
     "task__sha256": "A fingerprint of the task file (and any file it includes). "
     "A run stops if the file has changed since.",
-    "task__num_fewshot": "Examples shown before each question. hermeval runs "
-    "tasks zero-shot: set 0 for a task file that asks for examples, as "
-    "lm_eval --num_fewshot 0 does.",
+    "task__num_fewshot": "Examples shown before each question, drawn from "
+    "local.fewshot_path as lm-evaluation-harness draws them (its seed 1234). "
+    "0 runs the task zero-shot, as lm_eval --num_fewshot 0 does.",
     "dataset__sha256": "A fingerprint of the questions file. A run stops if the file "
     "has changed since.",
     # Prompt

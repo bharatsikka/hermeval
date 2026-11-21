@@ -131,7 +131,10 @@ body, .bslib-page-sidebar, .bslib-sidebar-layout > .main { background: var(--hv-
 .hv-progress { height: .6rem; border-radius: 999px; background: var(--hv-soft); border: 1px solid var(--hv-line); overflow: hidden; margin-top: .8rem; }
 .hv-progress > div { height: 100%; background: var(--hv-brand); transition: width .4s; }
 .hv-scroll { overflow-x: auto; max-width: 100%; margin-bottom: 1rem; }
-.hv-report { max-width: none; white-space: nowrap; }
+.hv-report { max-width: none; }
+.hv-report td { white-space: nowrap; }
+.hv-report th { white-space: normal; min-width: 5.5rem; vertical-align: bottom; }
+.hv-caption { margin: -.1rem 0 .4rem; max-width: 60rem; }
 .hv-report td:first-child { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .78rem; }
 .hv-question { font-size: .85rem; color: var(--hv-muted); margin-bottom: .5rem; white-space: pre-wrap; }
 .hv-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }

@@ -284,7 +284,10 @@ def test_the_checks_on_reported_configuration_show_on_their_tabs(engine, write_s
 def test_the_task_fields_of_the_form():
     from hermeval.spec import problems, spec_hash
 
-    base = L.read_or_new("does-not-exist.toml")
+    # A new spec scores the quick start's GSM8K questions as GSM8K's study.
+    new = L.read_or_new("does-not-exist.toml")
+    assert L.to_form(new)["scoring__method"] == "gsm8k"
+    base = {k: v for k, v in new.items() if k != "scoring"}
     form = L.to_form(base)
     assert form["scoring__method"] == "last_number" and form["scoring__normalise"] == ""
     # The default method is not written into a spec that did not have it.

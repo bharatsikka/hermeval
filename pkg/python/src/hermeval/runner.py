@@ -328,7 +328,11 @@ def prepare(spec_path: str | Path, checked: dict | None = None) -> dict[str, Any
 
 
 def render_all(
-    spec: dict[str, Any], spec_path: Path, endpoint: str, items: list[dict]
+    spec: dict[str, Any],
+    spec_path: Path,
+    endpoint: str,
+    items: list[dict],
+    start: int = 0,
 ) -> dict[str, Any]:
     """Every item's request, and its prompt as the model will receive it.
 
@@ -354,11 +358,17 @@ def render_all(
         )
     engine = spec["engine"]["name"]
     shots = load_fewshot(spec, spec_path, task)
+    # `start`: the position of the first item in the dataset file, which a
+    # harness task's few-shot examples depend on.
     messages = [
         render_messages(
-            spec["prompt"], task.question(item), task.choices(item), task.labels, shots
+            spec["prompt"],
+            task.question_at(item, start + index),
+            task.choices(item),
+            task.labels,
+            shots,
         )
-        for item in items
+        for index, item in enumerate(items)
     ]
     if task.kind == "loglikelihood" and mode == "engine":
         raise ValueError(
@@ -430,7 +440,9 @@ def whole_file_pin(
     every = load_items(path, None)
     prompts = list(used)
     if len(every) > len(used):
-        prompts += render_all(spec, spec_path, endpoint, every[len(used) :])["prompts"]
+        prompts += render_all(
+            spec, spec_path, endpoint, every[len(used) :], start=len(used)
+        )["prompts"]
     hashes = [p.get(field) if p else None for p in prompts]
     if not hashes or not all(hashes):
         return None
