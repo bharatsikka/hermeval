@@ -218,3 +218,21 @@ def test_pin_writes_observations_not_settings(write_spec, engine, capsys):
     main(["pin", str(spec), "--settings"])
     assert tomllib.loads(spec.read_text())["settings"]["cache_prompt"] is False
     assert "temperature" not in tomllib.loads(spec.read_text())["settings"]
+
+
+def test_the_scoring_method_is_a_setting_not_an_observation(write_spec, engine, capsys):
+    from hermeval import preflight
+
+    assert preflight.is_setting("scoring", "method")
+    assert preflight.is_setting("batching", "concurrency")
+    assert preflight.is_setting("prompt", "render")
+    assert not preflight.is_setting("prompt", "tokens_sha256")
+    assert not preflight.is_setting("settings", "context_length")
+    # GSM8K without [scoring]: the checklist suggests the gsm8k reader, which
+    # changes scores, so plain `pin` only lists it.
+    spec = write_spec(engine_name="llama.cpp", model_sha256="")
+    spec.write_text(spec.read_text().replace('name = "sums"', 'name = "gsm8k"'))
+    main(["pin", str(spec)])
+    out = capsys.readouterr().out
+    assert "scoring" not in tomllib.loads(spec.read_text())
+    assert "[scoring] method" in out

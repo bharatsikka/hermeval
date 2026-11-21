@@ -367,22 +367,24 @@ def run_harness(spec_path: str | Path, command: list[str], anyway: bool = False)
     return status
 
 
-_CLOCK_KEYS = {"created", "time", "timestamp", "uptime", "now", "date"}
-
-
 def _stable(value: Any) -> Any:
-    """What an engine reports, without its clocks: llama.cpp's and vLLM's
-    `/v1/models` give `created` as the current time on every call, which is
-    not a change of engine."""
-    if isinstance(value, dict):
-        return {
-            key: _stable(item)
-            for key, item in value.items()
-            if key not in _CLOCK_KEYS and not str(key).endswith(("_at", "_time"))
-        }
-    if isinstance(value, list):
-        return [_stable(item) for item in value]
-    return value
+    """An engine's model list (`/v1/models`) without its clock: llama.cpp
+    and vLLM give each model's `created` as the current time on every call,
+    which is not a change of engine. Only that list is filtered, and only
+    its `created` key, so that a configuration key named like a clock is
+    still compared."""
+    if not isinstance(value, dict):
+        return value
+    models = value.get("data")
+    if not isinstance(models, list):
+        return value
+    return {
+        **value,
+        "data": [
+            {k: v for k, v in m.items() if k != "created"} if isinstance(m, dict) else m
+            for m in models
+        ],
+    }
 
 
 def _configuration(spec: dict[str, Any]) -> Any:
@@ -399,7 +401,7 @@ def _configuration(spec: dict[str, Any]) -> Any:
     for key in list(reported):
         if "prefix_cache" in key or key.endswith(("_total", "_count")):
             reported.pop(key)
-    return _stable({**found, "reported": reported})
+    return {**found, "reported": reported}
 
 
 def _setup(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -634,10 +636,11 @@ def fetch_dataset(
     }
 
 
-# The pyarrow uv installs when hermeval's environment has none: the version
-# nixpkgs pins at this flake's commit, so every path reads Parquet with the
-# same library.
-PYARROW = "pyarrow==23.0.0"
+# The pyarrow uv installs when hermeval's environment has none, the same as
+# `hermeval[hub]` pins: 23.0.1, which fixes a use-after-free in reading Arrow
+# IPC files (hermeval reads Parquet only). nixpkgs' Linux shells have 23.0.0
+# until nixpkgs moves.
+PYARROW = "pyarrow==23.0.1"
 
 
 def _parquet_rows(data: bytes) -> list[dict]:
@@ -828,10 +831,12 @@ def export_eee(
         # An imported run was evaluated by lm-evaluation-harness.
         "eval_library": {
             "name": "lm_eval" if imported else "hermeval",
+            # An imported run without the harness's results file does not
+            # say which lm_eval ran it.
             "version": str(
-                (harness_run.get("version") if imported else None)
-                or manifest.get("hermeval_version")
-                or "unknown"
+                (harness_run.get("version") or "unknown")
+                if imported
+                else (manifest.get("hermeval_version") or "unknown")
             ),
         },
         "model_info": {

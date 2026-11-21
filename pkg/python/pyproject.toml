@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "hermeval"
-version = "0.6.2"
+version = "0.6.3"
 description = "Hermetic LLM evaluation: pinned engines, models, prompts and settings"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -35,7 +35,7 @@ ui = ["shiny>=1.5"]
 # and transformers (Apache-2.0).
 reference = ["torch", "transformers"]
 # `hermeval fetch-dataset` for splits stored as Parquet: pyarrow, Apache-2.0.
-hub = ["pyarrow==23.0.0"]
+hub = ["pyarrow==23.0.1"]
 
 [project.scripts]
 hermeval = "hermeval.cli:main"

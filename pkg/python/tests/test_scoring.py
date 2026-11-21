@@ -359,3 +359,45 @@ def test_rouge_l_in_lao_and_khmer_and_thai_marks():
 def test_a_is_the_label_when_no_other_label_is_found(response, expected):
     choices = ["Paris", "Berlin", "Rome", "Madrid"]
     assert scoring.chosen_letter(response, list("ABCD"), choices) == expected
+
+
+# Phrasings a chat model writes, with the label a reader should take. The
+# table covers both directions of the "A" problem (A missed; A credited for
+# an answer that names another choice), so the rule cannot drift either way
+# unnoticed.
+FOUR = ["Paris", "London", "Rome", "Berlin"]
+PHRASINGS_FOUR = [
+    ("A", "A"), ("(B)", "B"), ("C.", "C"), ("**D**", "D"),
+    ("The answer is B.", "B"), ("Answer: C", "C"), ("answer is (D)", "D"),
+    ("B. London", "B"), ("C) Rome", "C"),
+    ("A is correct.", "A"), ("A seems right", "A"), ("A best describes it.", "A"),
+    ("A describes the capital.", "A"), ("A clearly.", "A"),
+    ("A good guess is B.", "B"), ("A or B, maybe", None),
+    ("A tricky question. The capital of Italy is Rome.", "C"),
+    ("A quick check: the capital is Berlin.", "D"),
+    ("A capital city like this is London.", "B"),
+    ("The capital is Paris.", "A"), ("It is Rome.", "C"),
+    ("I think it is C.", "C"), ("I am not sure.", None),
+    ("Either London or Berlin.", None), ("None of them.", None),
+    ("Option D", "D"), ("Choice B is right", "B"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("response", "expected"), PHRASINGS_FOUR)
+def test_letter_phrasings_with_four_labels(response, expected):
+    assert scoring.chosen_letter(response, list("ABCD"), FOUR) == expected
+
+
+TEN = ["Paris", "London", "Rome", "Berlin", "Madrid", "Lisbon", "Oslo",
+       "Vienna", "Prague", "Dublin"]  # fmt: skip
+PHRASINGS_TEN = [
+    ("I believe it is B", "B"), ("I think the answer is J", "J"),
+    ("A good answer: Oslo.", "G"), ("(I)", "I"), ("I", "I"),
+    ("I think so.", None), ("The answer is I.", "I"),
+    ("A best describes it.", "A"), ("H. Vienna", "H"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("response", "expected"), PHRASINGS_TEN)
+def test_letter_phrasings_with_ten_labels(response, expected):
+    assert scoring.chosen_letter(response, list("ABCDEFGHIJ"), TEN) == expected

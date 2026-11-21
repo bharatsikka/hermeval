@@ -142,9 +142,9 @@ are read with pyarrow: on Linux, hermeval's shells have it; on Apple
 Silicon Macs, `nix develop github:bharatsikka/hermeval#hub` has it (Arrow is
 built from source the first time); with pip, `pip install "hermeval[hub]"`.
 On Intel Macs nixpkgs marks Arrow broken, so there, and in any shell
-without it, hermeval reads the file with pyarrow 23.0.0's own wheel
-through `uv` (the version nixpkgs pins), which needs network access to
-PyPI once. Read the dataset's licence on its card:
+without it, hermeval reads the file with pyarrow 23.0.1's own wheel
+through `uv` (the version `hermeval[hub]` pins), which needs network access
+to PyPI once. Read the dataset's licence on its card:
 hermeval records it, it does not decide it.
 
 ## Every Eval Ever

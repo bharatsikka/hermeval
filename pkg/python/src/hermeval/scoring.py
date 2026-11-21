@@ -422,8 +422,9 @@ def chosen_letter(response: str, labels: list[str], choices: list[str]) -> str |
     a label (`B`, `(B)`, `B.`); a first line that starts with one (`B. ...`,
     `B) ...`); the last label in parentheses or bold; then the one label
     standing alone as a word, if exactly one label does ("I" and "A" followed
-    by a lower-case word are read as words, not labels); and last, the one
-    choice whose text the response contains, if exactly one is.
+    by a lower-case word are read as words, not labels); then the one choice
+    whose text the response contains, if exactly one is; and last, an "A"
+    read as the article, when nothing else was found.
     """
     labels = labels[: len(choices)]
     alternatives = "|".join(
@@ -456,18 +457,20 @@ def chosen_letter(response: str, labels: list[str], choices: list[str]) -> str |
     }
     if len(alone) == 1:
         return alone.pop()
-    # The article reading of "A" only breaks ties: when no other label
-    # stands alone, an "A" read as the article is the label after all ("A
-    # best describes it."). "I" is not, since "I think so" is far more often
-    # the pronoun than the tenth label.
-    if not alone and "A" in labels and any(hit.group(1) == "A" for hit in hits):
-        return "A"
     lowered = response.lower()
     named = [
         i for i, c in enumerate(choices) if c.strip() and c.strip().lower() in lowered
     ]
     if len(named) == 1:
         return labels[named[0]]
+    # Last, and only when no choice is named in words either: an "A" read as
+    # the article is the label after all ("A best describes it."). It comes
+    # after the choice's text, so that "A tricky question. The capital is
+    # Rome." is Rome's label, not A. "I" is never read so, since "I think
+    # so" is far more often the pronoun than the tenth label.
+    if not alone and not named and "A" in labels:
+        if any(hit.group(1) == "A" for hit in hits):
+            return "A"
     return None
 
 
