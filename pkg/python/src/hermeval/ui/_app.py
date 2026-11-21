@@ -901,20 +901,38 @@ def _report_table(markdown: str) -> Tag:
 
 def _caption(line: str) -> Tag:
     """A report caption: a short title in capitals, and its explanation, if
-    any, in ordinary text beneath, rather than a long sentence in capitals."""
+    any, in ordinary text beneath, rather than a long sentence in capitals.
+    "Repeatability (repeats of ...) and answers:" becomes the title
+    "Repeatability and answers" over "repeats of ..."."""
+    line = line.rstrip(":").strip()
     cut = min(
         (i for i in (line.find(" ("), line.find(":")) if i > 0), default=len(line)
     )
     title, rest = line[:cut].strip(), line[cut:].strip().lstrip(":").strip()
     if len(line) <= 60 or not rest:
-        return tags.div(line.rstrip(":"), class_="hv-out-label")
-    if rest.startswith("(") and rest.endswith("):"):
-        rest = rest[1:-2]
-    elif rest.startswith("(") and rest.endswith(")"):
-        rest = rest[1:-1]
+        return tags.div(line, class_="hv-out-label")
+    explanation = rest
+    if rest.startswith("("):
+        depth, close = 0, None
+        for index, char in enumerate(rest):
+            depth += {"(": 1, ")": -1}.get(char, 0)
+            if depth == 0:
+                close = index
+                break
+        if close is not None:
+            explanation = rest[1:close].strip()
+            after = rest[close + 1 :].strip()
+            if after[:1].isalpha():
+                title = f"{title} {after}"
+            elif after:
+                explanation = f"{explanation}. {after.lstrip('. ').strip()}"
+    if explanation:
+        explanation = explanation[0].upper() + explanation[1:]
+        if not explanation.endswith("."):
+            explanation += "."
     return tags.div(
         tags.div(title, class_="hv-out-label"),
-        tags.div(rest, class_="hv-hint hv-caption"),
+        tags.div(explanation, class_="hv-hint hv-caption"),
     )
 
 
