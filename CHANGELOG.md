@@ -29,6 +29,8 @@ that produced it.
   sizes and request order are no longer described as untested), the
   checklist's hidden defaults in the usage guide, and the reference
   engine among the engines.
+- The 28 UI screenshots in the README and `docs/ui.md` (light and dark)
+  retaken from 0.5.0, so they show the logo in the header.
 
 ### Fixed
 
