@@ -41,6 +41,8 @@ FIELDS = [
     ("dataset", "name", "text"),
     ("dataset", "items", "int"),
     ("dataset", "sha256", "text"),
+    ("dataset", "content_sha256", "text"),
+    ("dataset", "format", "text"),
     ("dataset", "licence", "text"),
     ("prompt", "system", "area"),
     ("prompt", "template", "area"),
@@ -308,10 +310,18 @@ def apply_fixes(
     return spec, count
 
 
-def preview_items(path: Path, count: int = 3) -> list[dict[str, Any]]:
-    """The first items of a JSON Lines file; empty when it cannot be read."""
-    items = []
+def preview_items(
+    path: Path, count: int = 3, declared_format: str | None = None
+) -> list[dict[str, Any]]:
+    """The first items of a dataset file (JSON Lines, JSON, Parquet or CSV);
+    empty when it cannot be read. A JSON Lines file is read only as far as
+    needed."""
+    from hermeval import datasets
+
     try:
+        if datasets.format_of(Path(path), declared_format) != "jsonl":
+            return datasets.read_rows(Path(path), declared_format)[:count]
+        items = []
         with open(path, encoding="utf-8") as file:
             for line in file:
                 if line.strip():

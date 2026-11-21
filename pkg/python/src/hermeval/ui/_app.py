@@ -406,9 +406,12 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
     dataset_tab = ui.nav_panel(
         "Dataset",
         _lede(
-            "The questions, as a JSON Lines file: one question per line, with "
-            "its reference answer (and, for multiple choice, its choices). "
-            "How an answer is scored is set on the Task tab."
+            "The questions: a file with one object per question, holding the "
+            "question and its reference answer (and, for multiple choice, its "
+            "choices). JSON Lines (one object per line), JSON (a list of "
+            "objects), Parquet or CSV. hermeval never downloads it during a run: "
+            "the file is yours, pinned by its hashes. How an answer is scored is "
+            "set on the Task tab."
         ),
         tags.div(
             text("dataset", "name", "Name", "my-questions"),
@@ -418,11 +421,22 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
             text("scoring", "question_field", "Question field", "question"),
             text("scoring", "answer_field", "Answer field", "answer"),
             text("dataset", "licence", "Licence", "for example MIT or CC-BY-SA-4.0"),
+            text(
+                "dataset",
+                "format",
+                "Format",
+                "jsonl, json, parquet or csv (default: from the extension)",
+            ),
             class_="hv-grid",
         ),
         tags.div(
             tags.div(
                 text("dataset", "sha256", "File hash"), class_="hv-mono", style="flex:1"
+            ),
+            tags.div(
+                text("dataset", "content_sha256", "Content hash"),
+                class_="hv-mono",
+                style="flex:1",
             ),
             _button_tip(
                 "hash_dataset",
@@ -683,6 +697,14 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
             ui.input_checkbox(
                 "resume_anyway",
                 _label("resume_anyway", "Continue a run started on another setup"),
+                value=False,
+            ),
+            ui.input_checkbox(
+                "allow_mismatch",
+                _label(
+                    "allow_mismatch",
+                    "Allow other data than the pinned content (not comparable)",
+                ),
                 value=False,
             ),
             class_="hv-boxes",
@@ -1088,7 +1110,17 @@ def make_app(path: str | Path) -> App:
             if not target.is_file():
                 ui.notification_show(f"{target} does not exist.", type="error")
                 return
+            from hermeval import datasets
+
             ui.update_text("dataset__sha256", value=sha256_file(target))
+            try:
+                rows = datasets.read_rows(target, input.dataset__format() or None)
+            except (OSError, ValueError) as error:
+                ui.notification_show(str(error), type="error")
+                return
+            ui.update_text(
+                "dataset__content_sha256", value=datasets.content_sha256(rows)
+            )
 
         @reactive.effect
         @reactive.event(input.hash_model)
@@ -1485,7 +1517,7 @@ def server_with_runs(
                 state["right"] = state.get("right", 0) + bool(record["correct"])
                 state["last"] = record["text"]
 
-        def work(folder_now: Path, anyway: bool) -> None:
+        def work(folder_now: Path, anyway: bool, mismatch: bool = False) -> None:
             try:
                 directory = runner.run(
                     path,
@@ -1494,6 +1526,7 @@ def server_with_runs(
                     cancel=cancel,
                     on_start=on_start,
                     resume_anyway=anyway,
+                    allow_mismatch=mismatch,
                 )
                 outcome = {"status": "finished", "directory": str(directory)}
             except runner.Stopped as stopped:
@@ -1515,7 +1548,7 @@ def server_with_runs(
             if not path.exists():
                 ui.notification_show("Save the spec first.", type="warning")
                 return
-            found = preflight.preflight(path)
+            found = preflight.preflight(path, allow_mismatch=input.allow_mismatch())
             if preflight.blocked(found):
                 ui.notification_show(
                     "The checklist has items to fix before the run can start.",
@@ -1525,7 +1558,9 @@ def server_with_runs(
                 return
             cancel.clear()
             thread = threading.Thread(
-                target=work, args=(folder(), input.resume_anyway()), daemon=True
+                target=work,
+                args=(folder(), input.resume_anyway(), input.allow_mismatch()),
+                daemon=True,
             )
             with lock:
                 state.clear()

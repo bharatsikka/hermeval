@@ -42,6 +42,11 @@ foundations, after the expert review's comments on it):
 - `docs/offline.md`: pinning by content, lock files, and carrying an
   evaluation to an air-gapped machine.
 - `fetch-dataset` prints the content hash too.
+- The UI's Dataset tab takes any of the formats, shows the file's format
+  and both hashes (**Hash the file** fills both), and its preview reads
+  every format; the Run tab has **Allow other data than the pinned
+  content**, which runs with `--allow-mismatch`. The spec reference lists
+  the formats and what each holds.
 
 ### Added
 

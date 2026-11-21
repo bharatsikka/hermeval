@@ -179,8 +179,20 @@ sees.
 
 ### The dataset
 
-A JSON Lines file: one JSON object per line, each with a question and its
-reference answer, by default in the fields `question` and `answer`:
+A file with one object per question, each with the question and its
+reference answer, by default in the fields `question` and `answer`. The
+file can be:
+
+| Format | Extension | What it holds |
+|---|---|---|
+| JSON Lines | `.jsonl` (or anything else) | one JSON object per line; blank lines are skipped |
+| JSON | `.json` | a list of objects, or an object whose `data` is that list |
+| Parquet | `.parquet` | a table, one row per question (needs pyarrow: on Linux hermeval's shells have it; elsewhere `pip install "hermeval[hub]"`, or `hermeval convert-dataset` on a machine with a network) |
+| CSV | `.csv` | a header row naming the fields, then one row per question; every value is read as text, so it suits your own datasets with text answers |
+
+`[dataset] format` overrides the extension. Whatever the format, the rows
+are what is pinned (`content_sha256`), so the same questions in another
+format are the same data ([more](offline.md)). In JSON Lines:
 
 ```json
 {"question": "Tom has 3 apples and buys 2 more. How many has he?", "answer": "3 + 2 = 5\n#### 5"}
@@ -197,7 +209,7 @@ label, or its text:
 {"question": "Which gas do plants take in?", "choices": ["Oxygen", "Carbon dioxide", "Helium"], "answer": 1}
 ```
 
-For an lm-evaluation-harness task, each line is a row of the dataset the
+For an lm-evaluation-harness task, each row is a row of the dataset the
 task names (`dataset_path`, `dataset_name`, its test split), with the same
 fields, so the task's templates read it as the harness does. See
 [Tasks](#tasks) for how to write such a file.

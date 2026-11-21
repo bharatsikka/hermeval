@@ -83,8 +83,15 @@ FIELDS = {
     "task__num_fewshot": "Examples shown before each question, drawn from "
     "local.fewshot_path as lm-evaluation-harness draws them (its seed 1234). "
     "0 runs the task zero-shot, as lm_eval --num_fewshot 0 does.",
-    "dataset__sha256": "A fingerprint of the questions file. A run stops if the file "
-    "has changed since.",
+    "dataset__sha256": "A fingerprint of the file's bytes. Another file stops the "
+    "run, unless the content hash below matches: the same rows in another file "
+    "or format are the same data.",
+    "dataset__content_sha256": "A fingerprint of the rows themselves (each row as "
+    "canonical JSON, in order), whatever the file's format or escaping. It "
+    "decides whether runs used the same data; other rows stop the run.",
+    "dataset__format": "jsonl (one JSON object per line), json (a list of objects, "
+    "or an object with a data list), parquet (needs pyarrow) or csv (every value "
+    "as text). Left empty, it comes from the file's extension.",
     # Prompt
     "prompt__system": "Instructions sent before every question, as the system "
     "message. Leave empty for none.",
@@ -136,6 +143,9 @@ FIELDS = {
     "same hermeval revision and environment, engine configuration, weights and "
     "GPUs. Tick this to continue it on this one; the run's manifest then records "
     "each difference (--resume-anyway).",
+    "allow_mismatch": "Run on a dataset whose rows differ from the pinned content "
+    "hash. The run is marked not comparable: its level is declared and the "
+    "report says its results say nothing about the pinned data (--allow-mismatch).",
     "compare_baseline": "The run every other run is compared with.",
     "compare_others": "One or more runs to compare with the baseline, on the same "
     "questions.",
@@ -156,7 +166,8 @@ BUTTONS = {
     "what is measured, so they are never applied by Fill them in.",
     "hash_model": "Compute the model's fingerprint from the path above. Large files "
     "take a while.",
-    "hash_dataset": "Compute the questions file's fingerprint.",
+    "hash_dataset": "Compute the questions file's fingerprints: its bytes and its "
+    "rows.",
     "render": "Ask the engine, or apply the template here, and show the exact text the "
     "model receives for the first question.",
     "run_start": "Run the saved spec. It will not start while the checklist has an item "

@@ -37,6 +37,25 @@ own datasets). The format comes from the file's extension, or
 `[dataset] format`. `hermeval convert-dataset FILE --out FILE.jsonl` writes
 any of them as JSON Lines, with its content hash.
 
+## Getting a dataset: fetch-dataset and suite fetch
+
+Both download, so both need a network, and both are steps you choose; a
+run never calls them.
+
+- `hermeval fetch-dataset REPO --revision COMMIT --split SPLIT --out FILE`
+  downloads **one** split of a Hugging Face dataset at a commit into one
+  JSON Lines file, converting Parquet there and then, and prints the
+  `[dataset]` lines that pin it (its file and content hashes, and where it
+  came from). Use it when you write a spec for one dataset.
+- `hermeval suite fetch LOCK --out DIR` does the same for **every** dataset
+  of a lock file, checked against the lock. Use it for an evaluation of
+  several datasets, or to carry them to another machine.
+
+With `--offline`, both refuse at once with a clear message: on an offline
+machine you bring the files instead (copied from a machine that fetched
+them, or downloaded any other way), and `suite verify`, `check` and `run`
+check them by their content.
+
 ## Lock files: fetch on one machine, verify on another
 
 A lock file lists the datasets an evaluation needs: for each, the
