@@ -260,11 +260,19 @@ def from_form(base: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
     return ordered
 
 
+def offered(checks: list, accept: bool = False) -> list:
+    """The checks whose suggested values are filled in: not those that
+    block, whose value would overwrite a pin that no longer matches (a
+    changed prompt, say), unless `accept` says the change is intended."""
+    return [c for c in checks if c.apply and (accept or c.status != "blocked")]
+
+
 def apply_fixes(spec: dict[str, Any], checks: list) -> tuple[dict[str, Any], int]:
-    """The spec with every check's suggested values set; and how many."""
+    """The spec with every suggested value set, except those of checks that
+    block (see `offered`); and how many."""
     spec = {table: dict(content) for table, content in spec.items()}
     count = 0
-    for check in checks:
+    for check in offered(checks):
         for table, key, value in check.apply:
             spec.setdefault(table, {})[key] = value
             count += 1

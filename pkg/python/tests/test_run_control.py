@@ -151,3 +151,55 @@ def test_growing_counters_are_not_a_different_setup():
     assert runner.setup_differences(before, now) == []
     now["engine_configuration"]["reported"]["block_size"] = 32
     assert runner.setup_differences(before, now)[0].startswith("engine configuration")
+
+
+def test_a_cut_off_stream_is_asked_again(engine, write_spec, tmp_path):
+    from hermeval import metrics
+
+    engine.answer = lambda question, count: "The answer is 5"
+    engine.cut_streams = 1
+    directory = run(write_spec(settings="stream = true"), tmp_path / "r")
+    records = metrics.load(directory)["passes"][0]["records"]
+    assert all(r["finish_reason"] == "stop" for r in records)
+    assert all(r["text"] == "The answer is 5" for r in records)
+    assert sum(r.get("retries", 0) for r in records) == 1
+    assert metrics.measure(metrics.load(directory))["retried"] == 1
+
+
+def test_a_stream_cut_off_every_time_stops_the_run_unstored(
+    engine, write_spec, tmp_path
+):
+    engine.answer = lambda question, count: "The answer is 5"
+    engine.cut_streams = 3
+    spec = write_spec(settings="stream = true")
+    with pytest.raises(Exception, match="finish reason"):
+        run(spec, tmp_path / "r")
+    directory = next((tmp_path / "r").iterdir())
+    stored = (
+        (directory / "responses.jsonl").read_text()
+        if (directory / "responses.jsonl").exists()
+        else ""
+    )
+    assert stored == ""
+    # A resume asks it again, and the run completes.
+    run(spec, tmp_path / "r")
+
+
+def test_answers_stored_cut_off_by_0_6_0_are_asked_again(engine, write_spec, tmp_path):
+    import json
+
+    from hermeval import metrics
+
+    engine.answer = lambda question, count: "The answer is 5"
+    spec = write_spec(settings="stream = true")
+    directory = run(spec, tmp_path / "r")
+    path = directory / "responses.jsonl"
+    lines = [json.loads(line) for line in path.read_text().splitlines()]
+    lines[1].update(finish_reason=None, text="The ans")
+    path.write_text("".join(json.dumps(r) + "\n" for r in lines))
+    (directory / "summary.json").unlink()
+    asked = len(engine.requests)
+    run(spec, tmp_path / "r")
+    assert len(engine.requests) == asked + 1
+    records = metrics.load(directory)["passes"][0]["records"]
+    assert records[1]["text"] == "The answer is 5"

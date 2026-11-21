@@ -378,16 +378,29 @@ def reference_index(answer: Any, choices: list[str], labels: list[str]) -> int |
 
 
 def _word_not_label(label: str, after: str) -> bool:
-    """True when a label that is also an English word ("I", "A") is used as
-    the word: followed by a lower-case word ("I believe", "A good choice"),
-    other than a conjunction ("A or B" still names two labels)."""
+    """True when a label that is also an English word is used as the word:
+    "I" followed by a lower-case word ("I believe"), and "A" as an article
+    ("A good choice"). A label followed by a verb names the label ("A is
+    correct", "I seems right"), and one followed by a conjunction still names
+    a label ("A or B")."""
     if label not in ("I", "A"):
         return False
     following = re.match(r"\s+([a-z]+)", after)
-    return following is not None and following.group(1) not in _CONJUNCTIONS
+    if following is None:
+        return False
+    word = following.group(1)
+    if word in _CONJUNCTIONS or word in _VERBS:
+        return False
+    return True
 
 
 _CONJUNCTIONS = {"or", "and", "nor", "vs", "versus", "then"}
+# Words after a label that make it the subject: the label is named.
+_VERBS = {
+    "is", "was", "seems", "seem", "looks", "appears", "would", "should",
+    "must", "could", "might", "can", "will", "has", "fits", "matches",
+    "answers", "remains", "gives", "holds",
+}  # fmt: skip
 
 
 def chosen_letter(response: str, labels: list[str], choices: list[str]) -> str | None:

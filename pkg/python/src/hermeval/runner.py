@@ -170,6 +170,20 @@ def _timing(arrivals: list[float]) -> dict[str, Any]:
     }
 
 
+class IncompleteAnswer(ValueError):
+    """A streamed answer that ended before the engine said it was done: the
+    connection closed without `[DONE]` and a finish reason (or, on Ollama's
+    native API, without `done`). It is not an answer, so it is not stored."""
+
+
+def incomplete(record: dict[str, Any]) -> bool:
+    """A stored answer cut off before the engine finished; see
+    `metrics.incomplete`. A resume asks it again."""
+    from hermeval import metrics
+
+    return metrics.incomplete(record)
+
+
 def _assemble(response: Any, started: float) -> tuple[dict, dict]:
     """Server-sent events, from a chat or completions endpoint."""
     reply: dict[str, Any] = {}
@@ -177,12 +191,14 @@ def _assemble(response: Any, started: float) -> tuple[dict, dict]:
     tokens: list[dict] = []
     finish = None
     arrivals: list[float] = []
+    done = False
     for line in response:
         line = line.decode("utf-8").strip()
         if not line.startswith("data:"):
             continue
         data = line[len("data:") :].strip()
         if data == "[DONE]":
+            done = True
             break
         piece = json.loads(data)
         for key, value in piece.items():
@@ -198,6 +214,12 @@ def _assemble(response: Any, started: float) -> tuple[dict, dict]:
             text.append(content)
             tokens.extend(new)
             finish = choice.get("finish_reason") or finish
+    if finish is None:
+        raise IncompleteAnswer(
+            "the streamed answer ended without a finish reason"
+            + ("" if done else " or [DONE]")
+            + f" after {len(''.join(text))} characters"
+        )
     return engines.as_chat("".join(text), finish, tokens, reply), _timing(arrivals)
 
 
@@ -219,6 +241,10 @@ def _assemble_lines(response: Any, started: float) -> tuple[dict, dict]:
         last = piece
         if piece.get("done"):
             break
+    if not last.get("done"):
+        raise IncompleteAnswer(
+            f"Ollama's stream ended without done after {len(''.join(text))} characters"
+        )
     whole = {**last, "response": "".join(text), "logprobs": tokens}
     return engines.normalise("ollama-generate", whole), _timing(arrivals)
 
@@ -228,7 +254,11 @@ def _done(path: Path) -> set[tuple[int | None, int, int]]:
         return set()
     with open(path, encoding="utf-8") as file:
         records = [json.loads(line) for line in file if line.strip()]
-    return {(r.get("seed"), r["repeat"], r["item"]) for r in records}
+    # An answer stored cut off is asked again; the new one, stored after it,
+    # replaces it when the run is read.
+    return {
+        (r.get("seed"), r["repeat"], r["item"]) for r in records if not incomplete(r)
+    }
 
 
 def seeds_of(spec: dict[str, Any]) -> list[int | None]:
@@ -726,8 +756,19 @@ def run(
                 body = {**body, "options": {**body["options"], "seed": seed}}
             else:
                 body = {**body, "seed": seed}
-        started = time.monotonic()
-        raw, timing = complete(endpoint, body, timeout, prepared["route"])
+        # A streamed answer cut off before the engine finished is asked
+        # again, twice at most; then the run stops without storing it, and
+        # a resume asks it again.
+        retries = 0
+        while True:
+            started = time.monotonic()
+            try:
+                raw, timing = complete(endpoint, body, timeout, prepared["route"])
+                break
+            except IncompleteAnswer:
+                retries += 1
+                if retries > 2:
+                    raise
         seconds = time.monotonic() - started
         choice = raw["choices"][0]
         text = choice["message"].get("content") or ""
@@ -750,6 +791,8 @@ def run(
                 else {}
             ),
             "finish_reason": choice.get("finish_reason"),
+            # Streamed answers asked again because the stream was cut off.
+            **({"retries": retries} if retries else {}),
             # What the engine counted, which shows a token it added itself.
             "prompt_tokens": usage.get("prompt_tokens"),
             "completion_tokens": usage.get("completion_tokens"),

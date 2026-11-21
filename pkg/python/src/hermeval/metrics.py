@@ -27,6 +27,16 @@ LENGTH_ZONE = 25
 SEVERE = 0.05
 
 
+def incomplete(record: dict[str, Any]) -> bool:
+    """A stored answer that was streamed and has no finish reason: cut off
+    before the engine finished (hermeval 0.6.0 stored such answers)."""
+    return (
+        "first_token_seconds" in record
+        and record.get("finish_reason") is None
+        and "choices" not in record
+    )
+
+
 def load(directory: str | Path) -> dict[str, Any]:
     """A run: its manifest and its complete passes, in order."""
     directory = Path(directory)
@@ -36,6 +46,10 @@ def load(directory: str | Path) -> dict[str, Any]:
         for line in file:
             if line.strip():
                 record = json.loads(line)
+                # A streamed answer stored cut off (by 0.6.0) is not an
+                # answer: its question counts as unanswered until asked again.
+                if incomplete(record):
+                    continue
                 key = (record.get("seed"), record["repeat"])
                 passes.setdefault(key, {})[record["item"]] = record
     if not passes:
@@ -295,9 +309,11 @@ def paired_test(
 def _paired_all_passes(
     base: list[list[dict]], other: list[list[dict]], metric: str, level: float = 0.95
 ) -> tuple[float, float, float, float]:
-    """The same over every pass: each question's mean over its passes, a
-    bootstrap over questions and Wilcoxon's test on the per-question
-    differences (corpus BLEU: the mean over passes, bootstrapped)."""
+    """The same over every pass: each question's mean over its passes and a
+    bootstrap over questions. The test: McNemar's exact test when every pass
+    gave each question the same verdict (so it is the single pass's), else a
+    sign-flip permutation test on the per-question differences, or
+    Wilcoxon's for a mean (corpus BLEU: the mean over passes, bootstrapped)."""
     if metric == "corpus_bleu":
         fa = [_corpus(r) for r in base]
         fb = [_corpus(r) for r in other]
@@ -315,7 +331,18 @@ def _paired_all_passes(
         sum(v) / len(v)
         for v in zip(*[_item_values(r, metric) for r in other], strict=True)
     ]
-    return stats.paired_mean_test(a, b, level=level)
+    if all(v in (0.0, 1.0) for v in a + b):
+        # Every pass gave each question the same verdict: the test is the
+        # single pass's, McNemar's exact test, whatever the number of passes.
+        return stats.paired_difference(
+            [v == 1.0 for v in a], [v == 1.0 for v in b], level=level
+        )
+    if metric == "mean":
+        return stats.paired_mean_test(a, b, level=level)
+    # A share right whose verdicts change between passes: a sign-flip
+    # permutation test on each question's difference of means (questions as
+    # clusters).
+    return stats.paired_permutation_test(a, b, level=level)
 
 
 def measure(run: dict) -> dict[str, Any]:
@@ -516,6 +543,8 @@ def measure(run: dict) -> dict[str, Any]:
             if reached[0] is not None or "level" in run["manifest"]
             else bool(run["manifest"].get("hermetic"))
         ),
+        # Streamed answers asked again because the stream was cut off.
+        "retried": sum(1 for one in passes for r in one["records"] if r.get("retries")),
         # What "score" is: scoring.METRICS.
         "metric": metric,
         # The share of answers judged right, whatever the metric (for a

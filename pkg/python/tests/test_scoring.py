@@ -329,3 +329,13 @@ def test_ten_option_letters(response, expected):
     labels = list("ABCDEFGHIJ")
     choices = [f"choice {n}" for n in range(10)]
     assert scoring.chosen_letter(response, labels, choices) == expected
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [("A is correct.", "A"), ("A seems right", "A"), ("A good guess is C", "C"),
+     ("A or B, maybe", None)],
+)  # fmt: skip
+def test_the_letter_a_with_four_labels(response, expected):
+    choices = ["Paris", "Berlin", "Rome", "Madrid"]
+    assert scoring.chosen_letter(response, list("ABCD"), choices) == expected

@@ -228,7 +228,10 @@ COLUMNS = {
     "p": "Chance of a difference this large if the two runs were really the same: "
     "McNemar's exact test for a share right, Wilcoxon's signed-rank test for a "
     "mean, a paired bootstrap for corpus BLEU.",
-    "Its p": "The same test over every pass, on each question's mean over its passes.",
+    "Its p": "The same test over every pass, on each question's mean over its "
+    "passes: McNemar's when every pass gave each question the same verdict, "
+    "else a sign-flip permutation test.",
+    "Its adjusted p": "Its p, adjusted for several comparisons like Adjusted p.",
     "Adjusted p": "The p-value corrected for comparing several runs at once.",
     "Interval excludes 0": "Whether the paired 95% interval of the difference leaves "
     "out 0: a difference these questions can tell from chance.",

@@ -186,3 +186,20 @@ def test_a_pin_over_the_whole_file_verifies_a_smaller_run(write_spec, engine, tm
     directory = run(spec, tmp_path / "small")
     manifest = json.loads((directory / "manifest.json").read_text())
     assert manifest["prompts"]["tokens_sha256_whole_file"] == pinned
+
+
+def test_pin_does_not_overwrite_a_pin_that_no_longer_matches(
+    write_spec, engine, capsys
+):
+    spec = write_spec(engine_name="llama.cpp", model_sha256="")
+    main(["pin", str(spec)])
+    pinned = tomllib.loads(spec.read_text())["prompt"]["tokens_sha256"]
+    spec.write_text(spec.read_text().replace("Question: {question}", "Q: {question}"))
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        main(["pin", str(spec)])
+    out = capsys.readouterr().out
+    assert "not set: prompt" in out and "--accept" in out
+    assert tomllib.loads(spec.read_text())["prompt"]["tokens_sha256"] == pinned
+    main(["pin", str(spec), "--accept"])
+    assert tomllib.loads(spec.read_text())["prompt"]["tokens_sha256"] != pinned

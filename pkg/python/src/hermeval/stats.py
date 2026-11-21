@@ -87,6 +87,37 @@ def paired_mean_test(
     return float(differences.mean()), float(low), float(high), p_value
 
 
+def paired_permutation_test(
+    baseline: Sequence[float],
+    other: Sequence[float],
+    resamples: int = 10_000,
+    level: float = 0.95,
+    seed: int = 0,
+) -> tuple[float, float, float, float]:
+    """The mean of `other` minus that of `baseline` on the same items, with
+    a paired bootstrap interval and the p-value of a sign-flip permutation
+    test: under no difference, each item's difference is as likely to have
+    either sign. For per-question means over several passes, where neither
+    McNemar's test (verdicts) nor a normal approximation fits well."""
+    a = np.asarray(baseline, dtype=float)
+    b = np.asarray(other, dtype=float)
+    if a.shape != b.shape:
+        raise ValueError("paired runs must have the same items")
+    differences = b - a
+    rng = np.random.default_rng(seed)
+    indices = rng.integers(0, len(a), size=(resamples, len(a)))
+    means = differences[indices].mean(axis=1)
+    tail = (1 - level) / 2
+    low, high = np.quantile(means, [tail, 1 - tail])
+    if not np.count_nonzero(differences):
+        return 0.0, float(low), float(high), 1.0
+    observed = abs(differences.mean())
+    signs = rng.choice([-1.0, 1.0], size=(resamples, len(a)))
+    flipped = np.abs((signs * differences).mean(axis=1))
+    p_value = (1 + int(np.sum(flipped >= observed - 1e-12))) / (resamples + 1)
+    return float(differences.mean()), float(low), float(high), float(p_value)
+
+
 def statistic_interval(
     statistic,
     count: int,
@@ -190,7 +221,7 @@ def clustered_interval(
     question inside the interval, as a clustered standard error does.
     """
     values = np.asarray(passes, dtype=float).mean(axis=0)
-    if np.all(values == values[0]) and values[0] in (0.0, 1.0):
+    if np.all((values == 0.0) | (values == 1.0)):
         # Every question right in every pass, or wrong: a bootstrap collapses
         # to a point, so take Wilson's interval over the questions.
         low, high = wilson(float(values.sum()), len(values), level)

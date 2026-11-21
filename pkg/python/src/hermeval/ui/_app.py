@@ -1053,7 +1053,7 @@ def make_app(path: str | Path) -> App:
             spec, count = L.apply_fixes(current(), checks())
             if not count:
                 return
-            for check in checks():
+            for check in L.offered(checks()):
                 for table, key, value in check.apply:
                     target = L.field_id(table, key)
                     if target not in L.FORM_IDS:
@@ -1224,7 +1224,10 @@ def make_app(path: str | Path) -> App:
 
         @render.ui
         def apply_box() -> Tag | None:
-            count = sum(len(check.apply) for check in checks())
+            # A value that would overwrite a pin that no longer matches is
+            # not offered here: the change must be accepted on purpose
+            # (`hermeval pin --accept`, or the field itself).
+            count = sum(len(check.apply) for check in L.offered(checks()))
             if not count or unsaved():
                 return None
             return tags.div(

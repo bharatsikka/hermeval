@@ -182,3 +182,32 @@ def test_statistic_interval_and_paired_test_for_a_non_mean():
     assert value == 0.625 and low < value < high
     difference, low, high, p = stats.paired_statistic_test(share, share, len(values))
     assert difference == 0.0 and p == 1.0
+
+
+def test_the_all_pass_test_is_the_single_pass_test_when_passes_agree():
+    from hermeval import metrics
+
+    def run(verdicts, passes):
+        records = [
+            {"item": i, "correct": v, "text": str(v)} for i, v in enumerate(verdicts)
+        ]
+        return {
+            "name": "x",
+            "manifest": {},
+            "passes": [
+                {"seed": 0, "repeat": r, "records": records} for r in range(passes)
+            ],
+        }
+
+    base = [True] * 50 + [False] * 50
+    other = [True] * 44 + [False] * 6 + [True] * 6 + [False] * 44
+    one = metrics.compare(run(base, 1), run(other, 1))
+    five = metrics.compare(run(base, 5), run(other, 5))
+    assert five["p_value_mean"] == one["p_value"] == one["p_value_mean"]
+
+
+def test_permutation_test():
+    same = stats.paired_permutation_test([0.5, 0.5], [0.5, 0.5])
+    assert same[3] == 1.0
+    found = stats.paired_permutation_test([0.0] * 30, [0.5] * 30)
+    assert found[0] == 0.5 and found[3] < 0.001

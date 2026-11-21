@@ -135,6 +135,12 @@ def _main(arguments: list[str] | None = None) -> None:
     pin.add_argument(
         "--dry-run", action="store_true", help="print what would change, write nothing"
     )
+    pin.add_argument(
+        "--accept",
+        action="store_true",
+        help="also overwrite pins that no longer match (a changed prompt, say), "
+        "after reading what changed; without it they are only listed",
+    )
 
     wrapped = commands.add_parser(
         "harness",
@@ -409,6 +415,12 @@ def _main(arguments: list[str] | None = None) -> None:
         text = path.read_text()
         changed = []
         for item in checks:
+            if item.status == preflight.BLOCKED and item.apply and not options.accept:
+                print(
+                    f"not set: {item.name}: {item.message}\n  (a pin that no longer "
+                    "matches; if the change is intended, run again with --accept)"
+                )
+                continue
             for table, key, value in item.apply:
                 text = set_in_text(text, table, key, value)
                 changed.append(f"[{table}] {key} = {value!r}")
