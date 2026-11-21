@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from hermeval import stats
+from hermeval import scoring, stats
 
 # [1]: lengths within this many tokens of the baseline keep an answer's
 # structure ("roughly one to two sentences").
@@ -217,18 +217,122 @@ def _streaming(records: list[dict]) -> dict[str, Any]:
 # ---- one run
 
 
+def metric_of(run: dict) -> str:
+    """What a run's score is computed on (scoring.METRICS): the task's
+    declared metric, else its method's default. Runs from before 0.6.0
+    record none and were scored as a share right."""
+    task = run["manifest"].get("task") or {}
+    if task.get("metric"):
+        return task["metric"]
+    return "accuracy"
+
+
+def _item_values(records: list[dict], metric: str) -> list[float]:
+    """Each answer's value under a metric that is a mean over answers."""
+    if metric == "acc_norm":
+        return [float(bool(r.get("correct_norm"))) for r in records]
+    if metric == "mean":
+        return [float(r.get("graded") or 0.0) for r in records]
+    return [float(bool(r["correct"])) for r in records]
+
+
+def _corpus(records: list[dict]):
+    """corpus BLEU over a subset of answers, given by index."""
+    counts = [r.get("bleu_counts") for r in records]
+    if any(c is None for c in counts):
+        raise ValueError("corpus BLEU needs each answer's bleu_counts (hermeval 0.6.0)")
+
+    def statistic(indices: list[int]) -> float:
+        return scoring.corpus_bleu([counts[i] for i in indices]) or 0.0
+
+    return statistic
+
+
+def score_of(records: list[dict], metric: str) -> tuple[float, float, float]:
+    """A pass's score under `metric`, with its 95% interval: Wilson's for a
+    share right, a bootstrap over questions otherwise."""
+    if metric == "corpus_bleu":
+        return stats.statistic_interval(_corpus(records), len(records))
+    values = _item_values(records, metric)
+    if metric in ("accuracy", "acc_norm"):
+        return stats.accuracy_interval([bool(v) for v in values])
+    return stats.mean_interval(values)
+
+
+def _score_all_passes(
+    passes: list[list[dict]], metric: str
+) -> tuple[float, float, float]:
+    """The score over every pass, resampling questions with their passes."""
+    if metric == "corpus_bleu":
+        statistics = [_corpus(records) for records in passes]
+
+        def pooled(indices: list[int]) -> float:
+            return sum(f(indices) for f in statistics) / len(statistics)
+
+        return stats.statistic_interval(pooled, len(passes[0]))
+    return stats.clustered_interval([_item_values(r, metric) for r in passes])
+
+
+def paired_test(
+    base: list[dict], other: list[dict], metric: str, level: float = 0.95
+) -> tuple[float, float, float, float]:
+    """`other` minus `base` on the same questions under `metric`: the
+    difference, its paired interval and a p-value (McNemar's exact test for
+    a share right, Wilcoxon's signed-rank test for a mean, a paired
+    bootstrap for corpus BLEU)."""
+    if metric == "corpus_bleu":
+        return stats.paired_statistic_test(
+            _corpus(base), _corpus(other), len(base), level=level
+        )
+    a, b = _item_values(base, metric), _item_values(other, metric)
+    if metric in ("accuracy", "acc_norm"):
+        return stats.paired_difference(
+            [bool(v) for v in a], [bool(v) for v in b], level=level
+        )
+    return stats.paired_mean_test(a, b, level=level)
+
+
+def _paired_all_passes(
+    base: list[list[dict]], other: list[list[dict]], metric: str, level: float = 0.95
+) -> tuple[float, float, float, float]:
+    """The same over every pass: each question's mean over its passes, a
+    bootstrap over questions and Wilcoxon's test on the per-question
+    differences (corpus BLEU: the mean over passes, bootstrapped)."""
+    if metric == "corpus_bleu":
+        fa = [_corpus(r) for r in base]
+        fb = [_corpus(r) for r in other]
+        return stats.paired_statistic_test(
+            lambda i: sum(f(i) for f in fa) / len(fa),
+            lambda i: sum(f(i) for f in fb) / len(fb),
+            len(base[0]),
+            level=level,
+        )
+    a = [
+        sum(v) / len(v)
+        for v in zip(*[_item_values(r, metric) for r in base], strict=True)
+    ]
+    b = [
+        sum(v) / len(v)
+        for v in zip(*[_item_values(r, metric) for r in other], strict=True)
+    ]
+    return stats.paired_mean_test(a, b, level=level)
+
+
 def measure(run: dict) -> dict[str, Any]:
     """Everything reported about a single run."""
     passes = run["passes"]
     first = passes[0]["records"]
     items = len(first)
     correct = [[r["correct"] for r in one["records"]] for one in passes]
-    score, low, high = stats.accuracy_interval(correct[0])
-    scores = [sum(verdicts) / items for verdicts in correct]
+    metric = metric_of(run)
+    score, low, high = score_of(first, metric)
+    scores = [score_of(one["records"], metric)[0] for one in passes]
     # Over every pass, resampling questions with their passes: for a run
     # whose answers change between passes, the first pass is one draw.
     if len(passes) > 1:
-        _, mean_low, mean_high = stats.clustered_interval(correct)
+        _, mean_low, mean_high = _score_all_passes(
+            [one["records"] for one in passes], metric
+        )
     else:
         mean_low, mean_high = low, high
 
@@ -412,6 +516,11 @@ def measure(run: dict) -> dict[str, Any]:
             if reached[0] is not None or "level" in run["manifest"]
             else bool(run["manifest"].get("hermetic"))
         ),
+        # What "score" is: scoring.METRICS.
+        "metric": metric,
+        # The share of answers judged right, whatever the metric (for a
+        # graded method, the share at or above its threshold).
+        "share_correct": sum(correct[0]) / items,
         # Token F1, ROUGE-L and BLEU: the mean of each answer's number from
         # 0 to 1 (the score above is the share at or above the threshold).
         "graded_mean": (
@@ -474,21 +583,40 @@ def compare(baseline: dict, run: dict, margin: float | None = None) -> dict[str,
     if any(x and y and x != y for x, y in hashes):
         raise ValueError(f"{run['name']} and {baseline['name']} are on different items")
     items = len(base)
+    metric = metric_of(baseline)
+    if metric_of(run) != metric:
+        raise ValueError(
+            f"{run['name']} is scored by {metric_of(run)}, {baseline['name']} by "
+            f"{metric}; their scores cannot be compared"
+        )
     a = [r["correct"] for r in base]
     b = [r["correct"] for r in other]
-    difference, low, high, p_value = stats.paired_difference(a, b)
+    difference, low, high, p_value = paired_test(base, other, metric)
     flips = sum(x != y for x, y in zip(a, b, strict=True)) / items
-    all_a = [[r["correct"] for r in one["records"]] for one in baseline["passes"]]
-    all_b = [[r["correct"] for r in one["records"]] for one in run["passes"]]
-    if len(all_a) > 1 or len(all_b) > 1:
-        mean_difference, mean_low, mean_high = stats.paired_mean_difference(
-            all_a, all_b
+    passes_a = [one["records"] for one in baseline["passes"]]
+    passes_b = [one["records"] for one in run["passes"]]
+    several = len(passes_a) > 1 or len(passes_b) > 1
+    if several:
+        mean_difference, mean_low, mean_high, p_value_mean = _paired_all_passes(
+            passes_a, passes_b, metric
         )
     else:
-        mean_difference, mean_low, mean_high = difference, low, high
+        mean_difference, mean_low, mean_high, p_value_mean = (
+            difference,
+            low,
+            high,
+            p_value,
+        )
     equivalence = {}
     if margin is not None:
-        _, low90, high90, _ = stats.paired_difference(a, b, level=0.90)
+        # Over every pass when either run has several: the first pass of a
+        # run whose answers change is one draw of it.
+        if several:
+            _, low90, high90, _ = _paired_all_passes(
+                passes_a, passes_b, metric, level=0.90
+            )
+        else:
+            _, low90, high90, _ = paired_test(base, other, metric, level=0.90)
         equivalence = {
             "equivalence_margin": margin,
             "equivalence_low": low90,
@@ -546,10 +674,19 @@ def compare(baseline: dict, run: dict, margin: float | None = None) -> dict[str,
         "difference_mean_low": mean_low,
         "difference_mean_high": mean_high,
         "p_value": p_value,
+        # The test over every pass (questions as clusters), the same as the
+        # first pass's for single passes.
+        "p_value_mean": p_value_mean,
+        "metric": metric,
         # The smallest difference a paired test on these questions would
         # detect with 80% power at the 5% level, given the share of
-        # verdicts that differ.
-        "minimum_detectable_difference": stats.minimum_detectable(flips, items),
+        # verdicts that differ (for a share right only; computed from the
+        # discordance observed, so it describes this comparison).
+        "minimum_detectable_difference": (
+            stats.minimum_detectable(flips, items)
+            if metric in ("accuracy", "acc_norm")
+            else None
+        ),
         **equivalence,
         # The share of questions whose extracted answers differ (None when the
         # two runs extract different kinds of value), and whose texts differ.
@@ -671,38 +808,57 @@ def variance_components(runs: list[dict]) -> dict[str, Any] | None:
     """How the verdicts' variation splits between runs and within them.
 
     For each question, its verdicts (1 right, 0 wrong) over every pass of
-    every run: the variance *within* runs is the mean, over runs, of the
-    variance of that question's verdicts across one run's passes; the
-    variance *between* runs is the variance, across runs, of each run's
-    share right on that question. Both are averaged over the questions. The
-    share between runs is the part of the variation that comes from what
-    differs between the runs (engine, precision, settings), against the
-    part each run shows on its own when repeated (a one-way decomposition,
-    as in reference 3's comparison of engines with their own variation;
-    not a fit of several crossed factors). None with fewer than two runs."""
+    every run. The variance *within* runs is the mean, over runs with
+    repeats, of the sample variance of that question's verdicts across one
+    run's passes. The variance *between* runs is the sample variance,
+    across runs, of each run's share right on that question, less the part
+    of it that within-run variation alone produces (the within variance
+    divided by the run's number of passes, for each run, averaged): a run's
+    mean over few passes varies by itself, and without the correction that
+    variation is counted as a difference between runs (the usual one-way
+    random-effects estimate; a negative estimate is reported as 0). Runs
+    without repeats are taken to vary within as the runs with repeats do,
+    on average; with no run repeated, the within variance is unknown and
+    nothing is subtracted. Both are averaged over the questions. The share
+    between runs is the part of the variation that comes from what differs
+    between the runs (engine, precision, settings), against the part each
+    run shows on its own when repeated (a one-way decomposition, as in
+    reference 3's comparison of engines with their own variation; not a fit
+    of several crossed factors). None with fewer than two runs."""
     if len(runs) < 2:
         return None
     items = len(runs[0]["passes"][0]["records"])
     if any(len(one["records"]) != items for run in runs for one in run["passes"]):
         return None
-    within, between = [], []
+    repeated = [run for run in runs if len(run["passes"]) > 1]
+    within, between, raw = [], [], []
     for i in range(items):
         means, variances = [], []
         for run in runs:
             verdicts = [float(one["records"][i]["correct"]) for one in run["passes"]]
             centre = sum(verdicts) / len(verdicts)
             means.append(centre)
-            variances.append(sum((v - centre) ** 2 for v in verdicts) / len(verdicts))
+            if len(verdicts) > 1:
+                variances.append(
+                    sum((v - centre) ** 2 for v in verdicts) / (len(verdicts) - 1)
+                )
+        pooled = sum(variances) / len(variances) if variances else 0.0
         overall = sum(means) / len(means)
-        between.append(sum((m - overall) ** 2 for m in means) / len(means))
-        within.append(sum(variances) / len(variances))
+        observed = sum((m - overall) ** 2 for m in means) / (len(means) - 1)
+        noise = sum(pooled / len(run["passes"]) for run in runs) / len(runs)
+        raw.append(observed)
+        between.append(max(0.0, observed - noise))
+        within.append(pooled)
     between_mean, within_mean = sum(between) / items, sum(within) / items
     total = between_mean + within_mean
     return {
         "variance_between_runs": between_mean,
+        # Before subtracting the within-run part: what earlier versions
+        # reported as the variance between runs.
+        "variance_between_runs_uncorrected": sum(raw) / items,
         "variance_within_runs": within_mean,
         "share_between_runs": between_mean / total if total else None,
-        "runs_with_repeats": sum(len(run["passes"]) > 1 for run in runs),
+        "runs_with_repeats": len(repeated),
     }
 
 

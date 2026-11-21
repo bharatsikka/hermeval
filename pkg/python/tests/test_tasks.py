@@ -99,6 +99,48 @@ def test_regex_and_graded_methods(engine, write_spec, tmp_path):
     assert found["rouge_l"][0]["graded"] < 1 and not found["rouge_l"][0]["correct"]
     assert found["bleu"][1]["graded_mean"] == found["bleu"][0]["graded"]
     assert found["regex"][1]["graded_mean"] is None
+    # The score is the metric the method reports: the mean of the graded
+    # numbers for token F1 and ROUGE-L, corpus BLEU for BLEU; the share at
+    # the threshold is kept beside it.
+    assert found["token_f1"][1]["metric"] == "mean"
+    assert found["token_f1"][1]["score"] == pytest.approx(0.75)
+    assert found["token_f1"][1]["share_correct"] == 1.0
+    assert found["rouge_l"][1]["score"] == pytest.approx(found["rouge_l"][0]["graded"])
+    assert found["bleu"][1]["metric"] == "corpus_bleu"
+    assert found["regex"][1]["metric"] == "accuracy"
+
+
+def test_scoring_metric_is_checked(write_spec):
+    from hermeval.spec import problems
+    import tomllib
+
+    spec = write_spec()
+    loaded = tomllib.loads(spec.read_text())
+    loaded["scoring"] = {"method": "token_f1", "metric": "acc_norm"}
+    assert any("does not apply" in p for p in problems(loaded)[0])
+    loaded["scoring"] = {"method": "token_f1", "metric": "median"}
+    assert any("is not one of" in p for p in problems(loaded)[0])
+    loaded["scoring"] = {"method": "token_f1", "metric": "accuracy"}
+    assert not any("metric" in p for p in problems(loaded)[0])
+
+
+def test_runs_scored_by_different_metrics_are_not_compared(
+    engine, write_spec, tmp_path
+):
+    write(tmp_path, [{"question": "q1", "answer": "the cat is on the mat"}])
+    engine.answer = lambda q, n: "the cat sat on the mat"
+    runs = []
+    for name, metric in (("a", "mean"), ("b", "accuracy")):
+        spec = write_spec(name=name)
+        spec.write_text(
+            spec.read_text()
+            + f'\n[scoring]\nmethod = "token_f1"\nmetric = "{metric}"\n'
+        )
+        runs.append(load(run(spec, tmp_path / name)))
+    from hermeval.metrics import compare
+
+    with pytest.raises(ValueError, match="cannot be compared"):
+        compare(runs[0], runs[1])
 
 
 def test_multiple_choice_by_letter(engine, write_spec, tmp_path):
@@ -152,6 +194,7 @@ def test_plain_render_sends_the_text_as_it_is(engine, write_spec, tmp_path):
         "source": "spec",
         "method": "last_number",
         "kind": "generate",
+        "metric": "accuracy",
     }
 
 

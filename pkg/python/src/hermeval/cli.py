@@ -170,6 +170,14 @@ def _main(arguments: list[str] | None = None) -> None:
         help="test whether each run's score is equivalent to the baseline's "
         "within this many points (two one-sided tests at the 5%% level)",
     )
+    table.add_argument(
+        "--adjust",
+        choices=["bh", "none"],
+        default="bh",
+        help="adjust p-values for several comparisons: bh (Benjamini-Hochberg "
+        "over the runs compared with the baseline in this report, the default) "
+        "or none",
+    )
 
     reference = commands.add_parser(
         "reference-server",
@@ -328,7 +336,7 @@ def _main(arguments: list[str] | None = None) -> None:
             raise SystemExit("hermeval: --margin is in points, above 0 and below 100")
         margin = None if options.margin is None else options.margin / 100
         print(
-            render(options.runs, margin),
+            render(options.runs, margin, options.adjust),
             end="" if options.format == "csv" else "\n",
         )
         if options.format == "markdown":

@@ -57,6 +57,9 @@ class Task:
     # reference) before it is compared: "strip", "lower", "lstrip".
     response_steps: list[str] = field(default_factory=list)
     threshold: float = 1.0
+    # What the score and the tests are computed on (scoring.METRICS); None
+    # for the method's default.
+    metric: str | None = None
     # A harness task: its file, what it asks of generation, and what the
     # manifest records about it.
     harness: dict[str, Any] | None = None
@@ -156,6 +159,7 @@ class Task:
             "source": self.source,
             "method": self.method,
             "kind": self.kind,
+            "metric": self.metric or scoring.default_metric(self.method),
         }
         if self.harness:
             found.update(
@@ -209,6 +213,7 @@ def from_spec(spec: dict[str, Any], spec_path: Path | None = None) -> Task:
         pattern=table.get("pattern"),
         match=table.get("match", "last"),
         threshold=float(table.get("threshold", 1.0)),
+        metric=table.get("metric"),
     )
     if task.multiple_choice and not (task.choices_field or task.choice_fields):
         raise TaskError(
@@ -513,6 +518,20 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
         "generation": generation or None,
     }
     task.notes = notes
+    metric = declared.get("metric")
+    if metric is not None:
+        if (
+            metric not in scoring.METRIC_APPLIES
+            or method not in scoring.METRIC_APPLIES[metric]
+        ):
+            raise TaskError(
+                f'task.metric "{metric}" does not apply to this task ({method}); '
+                "choose from "
+                + ", ".join(
+                    m for m, ms in scoring.METRIC_APPLIES.items() if method in ms
+                )
+            )
+        task.metric = metric
     name, version = declared.get("name"), declared.get("version")
     if name and config.get("task") and name != config["task"]:
         raise TaskError(

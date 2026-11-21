@@ -167,7 +167,11 @@ BUTTONS = {
 COLUMNS = {
     "Items": "Questions in the run.",
     "Passes": "Trips through the questions: seeds times repeats.",
-    "Score": "Share of right answers in the first pass, in percent.",
+    "Score": "The run's score in the first pass, under its metric: a share right "
+    "in percent (accuracy, acc_norm), or a mean or corpus BLEU times 100.",
+    "Metric": "What the score is: accuracy (share right), acc_norm (share right "
+    "by probability per character), mean (mean of each answer's 0-1 number, "
+    "token F1 or ROUGE-L) or corpus_bleu (BLEU over all answers).",
     "95% interval": "Bootstrap interval: where the score would probably fall with "
     "other questions of the same kind.",
     "Width": "Width of the interval, in points.",
@@ -221,7 +225,11 @@ COLUMNS = {
     "Models reported": "The model names the engine reported.",
     "Providers reported": "For a router: the providers it chose.",
     "Difference": "Score minus the baseline's, in points, on the same questions.",
-    "McNemar p": "Chance of a difference this large if the two runs were really the same.",
+    "p": "Chance of a difference this large if the two runs were really the same: "
+    "McNemar's exact test for a share right, Wilcoxon's signed-rank test for a "
+    "mean, a paired bootstrap for corpus BLEU.",
+    "Its p": "The same test over every pass, on each question's mean over its "
+    "passes.",
     "Adjusted p": "The p-value corrected for comparing several runs at once.",
     "Interval excludes 0": "Whether the paired 95% interval of the difference leaves "
     "out 0: a difference these questions can tell from chance.",

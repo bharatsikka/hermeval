@@ -129,10 +129,14 @@ def test_gsm8k_reader_edges(response, predicted):
 
 
 def test_intervals_at_the_extremes():
-    assert stats.accuracy_interval([True] * 10) == (1.0, 1.0, 1.0)
-    assert stats.accuracy_interval([False] * 10) == (0.0, 0.0, 0.0)
-    mean, low, high = stats.accuracy_interval([True])
-    assert mean == low == high == 1.0
+    # Wilson's interval does not collapse to a point at 0% or 100%.
+    mean, low, high = stats.accuracy_interval([True] * 10)
+    assert mean == 1.0 and high == 1.0 and 0.65 < low < 0.75
+    mean, low, high = stats.accuracy_interval([False] * 10)
+    assert mean == 0.0 and low == 0.0 and 0.25 < high < 0.35
+    # 3 right of 10: Wilson gives about 11% to 60%, not a 0% lower bound.
+    mean, low, high = stats.accuracy_interval([True] * 3 + [False] * 7)
+    assert round(low, 2) == 0.11 and round(high, 2) == 0.6
 
 
 def test_paired_difference_needs_the_same_items():

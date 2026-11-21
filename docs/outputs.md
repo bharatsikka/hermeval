@@ -127,6 +127,7 @@ A key that does not apply to the method is refused.
 | `pattern` | text | text methods: a regular expression that reads the answer out of the reply (its first group that matched, else the whole match); required by `regex` |
 | `match` | `last` or `first` | which match of `pattern` is read; `last` by default |
 | `threshold` | number from 0 to 1 | `token_f1`, `rouge_l`, `bleu`: an answer counts as right from this value; 1 by default |
+| `metric` | `accuracy`, `acc_norm`, `mean` or `corpus_bleu` | what the score, its interval and the paired tests are computed on; by default `mean` for `token_f1` and `rouge_l`, `corpus_bleu` for `bleu`, `accuracy` for the rest (`acc_norm` for `choice_logprob` only) |
 
 **`[task]`** (optional): an lm-evaluation-harness task file defines the
 task instead of `[scoring]`; see [Tasks](#tasks). Needs `local.task_path`.
@@ -621,8 +622,9 @@ the reasoning follows Miller (2024), "Adding Error Bars to Evals"
 
 | Column | Meaning |
 |---|---|
-| Score | share of right answers in the first pass |
-| 95% interval, Width | bootstrap interval for the score (first pass), and how wide it is |
+| Metric | what the score is: `accuracy` (share right), `acc_norm` (share right by probability per character), `mean` (the mean of each answer's 0-1 number: token F1, ROUGE-L) or `corpus_bleu` (BLEU over all answers, as sacrebleu and the harness report it). Set by `[scoring] metric` (or `[task] metric`), else the method's default: `mean` for `token_f1` and `rouge_l`, `corpus_bleu` for `bleu`, `accuracy` otherwise. Runs from before 0.6.0 are read as `accuracy` |
+| Score | the run's score in the first pass, under its metric: a percentage for a share right, the mean or BLEU times 100 otherwise |
+| 95% interval, Width | the score's interval (first pass), and how wide it is: Wilson's interval for a share right, which does not collapse to a point at 0% or 100% and covers well with few questions; a bootstrap over questions otherwise |
 | Mean over passes, Its 95% interval | the score averaged over every pass, with a bootstrap interval that resamples questions and keeps each question's passes together (a clustered interval); for a run whose answers change between passes, the first pass is only one draw |
 | Score range, Spread | lowest and highest score over all passes, and their standard deviation ("Std@Acc" in [2]) |
 | Repeats | the most repeats of one seed: the N of the next two columns |
@@ -634,8 +636,9 @@ the reasoning follows Miller (2024), "Adding Error Bars to Evals"
 | Output tokens, Length spread | average answer length, and how much each answer's length varies across passes ("Avg_Std@Output_Length" in [2]) |
 | Cut off | share of answers that hit the length limit |
 | No answer found | share of answers with no value to score |
-| Mean graded score | `token_f1`, `rouge_l`, `bleu`: the mean of each answer's value from 0 to 1 (the score is the share at or above `threshold`) |
-| Score by probability per character | `choice_logprob`: the share right when each choice's log-probability is divided by its length in characters (the harness's acc_norm; the score is its acc) |
+| Share judged right | the share of answers judged right: for `token_f1`, `rouge_l` and `bleu`, those at or above `threshold` |
+| Mean graded score | `token_f1`, `rouge_l`, `bleu`: the mean of each answer's value from 0 to 1 (by default the score for `token_f1` and `rouge_l`) |
+| Score by probability per character | `choice_logprob`: the share right when each choice's log-probability is divided by its length in characters (the harness's acc_norm; the score is its acc unless `metric = "acc_norm"`) |
 | Seconds per answer, 95th percentile, Tokens per second, per answer | timing as seen from hermeval: the latency of each answer, and answer tokens per second of each answer's own time (with several requests in flight, not the engine's throughput: see Throughput) |
 | Throughput (tokens/s) | answer tokens per second of wall-clock time over each pass (from the start of its first request to its last answer), averaged over passes: it counts answers produced in parallel, which seconds per answer does not. Needs each answer's arrival time (`finished_at`, recorded from 0.4.0). Only the time some request was in flight counts, so a pass that was stopped and continued does not count the pause |
 | First token, 95th percentile | streamed runs: seconds until the first token arrived ("TTFT" in [1]); `--format json` also gives the median and the 99th percentile |
@@ -651,12 +654,12 @@ The first table is about the score:
 
 | Column | Meaning |
 |---|---|
-| Difference, 95% interval | score minus the baseline's (first pass of each), with a paired bootstrap interval |
+| Difference, 95% interval | score minus the baseline's (first pass of each), under the runs' metric, with a paired bootstrap interval. Runs scored by different metrics are not compared |
 | Interval excludes 0 | whether that interval leaves out 0: a difference these questions can tell from chance |
-| McNemar p, Adjusted p | exact paired test of the verdicts; the second is corrected for making several comparisons at once (Benjamini-Hochberg, as in [3]). The family is every run in this report against the baseline, and the report says how many; a report over other runs gives other adjusted values |
-| Detectable difference | the smallest difference a paired test on these questions would detect with 80% power at the 5% level, given the share of verdicts that differ (normal approximation to McNemar's test). A non-significant difference smaller than this is not evidence that the scores are equal |
-| Equivalent within the margin, 90% interval | with `--margin POINTS`: whether the paired 90% interval of the difference lies inside plus and minus the margin, which is two one-sided tests at the 5% level (TOST). Only then are two scores shown to be equal within the margin |
-| Difference over all passes, Its 95% interval | the difference of the scores averaged over every pass, with an interval that resamples questions with their passes |
+| p, Adjusted p | a paired test of the score: McNemar's exact test for a share right, Wilcoxon's signed-rank test for a mean (as [3] does for continuous metrics), a paired bootstrap for corpus BLEU. The second is corrected for making several comparisons at once (Benjamini-Hochberg, as in [3]). The family is every run in this report against the baseline, and the report says how many; a report over other runs gives other adjusted values. `--adjust none` reports them unadjusted, for when the family you mean is not this report's runs |
+| Detectable difference | for a share right: the smallest difference a paired test on these questions would detect with 80% power at the 5% level, given the share of verdicts that differ here (normal approximation to McNemar's test). It is computed from the runs compared, so it describes this comparison after the fact; it is not a power calculation for choosing a margin. A non-significant difference smaller than this is not evidence that the scores are equal |
+| Equivalent within the margin, 90% interval | with `--margin POINTS`: whether the paired 90% interval of the difference lies inside plus and minus the margin, which is two one-sided tests at the 5% level (TOST); over every pass when either run has several. Only then are two scores shown to be equal within the margin. Choose the margin for what matters to you, before the runs: a margin chosen because it can be met makes equivalence nearly automatic |
+| Difference over all passes, Its 95% interval, Its p | the difference of the scores averaged over every pass, with an interval that resamples questions with their passes, and the test on each question's mean over its passes |
 
 The second, about answers and verdicts:
 

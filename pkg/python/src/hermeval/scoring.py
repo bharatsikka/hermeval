@@ -489,3 +489,27 @@ ALL_METHODS = (
 TEXT_METHODS = ("exact_match", "regex", "token_f1", "rouge_l", "bleu")
 GRADED_METHODS = ("token_f1", "rouge_l", "bleu")
 CHOICE_METHODS = ("multiple_choice", "choice_logprob")
+
+# What the headline score, its interval and the paired tests are computed
+# on: `accuracy` the share right; `acc_norm` the share right by probability
+# per character (choice_logprob); `mean` the mean of each answer's number
+# from 0 to 1 (token F1, ROUGE-L); `corpus_bleu` BLEU over all answers at
+# once (bleu). `share_at_threshold` keeps the share with a number at or
+# above `[scoring] threshold` for the graded methods.
+METRICS = ("accuracy", "acc_norm", "mean", "corpus_bleu")
+METRIC_APPLIES = {
+    "accuracy": ALL_METHODS,
+    "acc_norm": ("choice_logprob",),
+    "mean": GRADED_METHODS,
+    "corpus_bleu": ("bleu",),
+}
+
+
+def default_metric(method: str) -> str:
+    """The metric reported for a method when the spec names none: what
+    lm-evaluation-harness and the papers report for it."""
+    if method == "bleu":
+        return "corpus_bleu"
+    if method in GRADED_METHODS:
+        return "mean"
+    return "accuracy"

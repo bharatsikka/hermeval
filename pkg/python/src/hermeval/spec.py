@@ -118,6 +118,7 @@ SCHEMA: dict[str, dict[str, str]] = {
         "pattern": "text",
         "match": "text",
         "threshold": "number",
+        "metric": "text",
     },
     # A task defined by an lm-evaluation-harness task file (local.task_path).
     "task": {
@@ -127,6 +128,7 @@ SCHEMA: dict[str, dict[str, str]] = {
         "harness_version": "text",
         "sha256": "text",
         "num_fewshot": "whole",
+        "metric": "text",
     },
     "determinism": {
         "required": "flag",
@@ -353,6 +355,17 @@ def _task_problems(spec: dict[str, Any]) -> list[str]:
         "choice_continuation": ("choice_logprob",),
         "target_delimiter": ("choice_logprob",),
     }
+    metric = table.get("metric")
+    if isinstance(metric, str):
+        if metric not in scoring.METRICS:
+            errors.append(
+                f'scoring.metric "{metric}" is not one of {", ".join(scoring.METRICS)}'
+            )
+        elif method not in scoring.METRIC_APPLIES[metric]:
+            errors.append(
+                f'scoring.metric "{metric}" does not apply to method {method}; it is '
+                "for " + ", ".join(scoring.METRIC_APPLIES[metric])
+            )
     for key, methods in applies.items():
         if key in table and method not in methods:
             errors.append(

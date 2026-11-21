@@ -92,13 +92,21 @@ def _hardware(manifest: dict) -> tuple:
     return gpus, host.get("cpu"), host.get("memory_mib")
 
 
+def _unit(run: dict[str, Any]) -> str:
+    """A share right is shown with %, a mean or corpus BLEU as points."""
+    return "%" if run.get("metric", "accuracy") in ("accuracy", "acc_norm") else ""
+
+
 def analyse(
-    directories: list[str | Path], margin: float | None = None
+    directories: list[str | Path],
+    margin: float | None = None,
+    adjustment: str = "bh",
 ) -> dict[str, Any]:
     """Every measure for the runs in `directories`; the first is the baseline.
 
     `margin` (a share: 0.02 for 2 points) adds an equivalence test to each
-    comparison."""
+    comparison. `adjustment` is "bh" (Benjamini-Hochberg over the runs
+    compared with the baseline in this report) or "none"."""
     runs = [metrics.load(directory) for directory in directories]
     # The same spec run in two places has the same directory name.
     names = [run["name"] for run in runs]
@@ -109,7 +117,11 @@ def analyse(
     measured = [metrics.measure(run) for run in runs]
     _reproduced(runs, measured)
     compared = [metrics.compare(runs[0], run, margin) for run in runs[1:]]
-    adjusted = metrics.adjust([one["p_value"] for one in compared])
+    adjusted = (
+        metrics.adjust([one["p_value"] for one in compared])
+        if adjustment == "bh"
+        else [one["p_value"] for one in compared]
+    )
     for one, p_value in zip(compared, adjusted, strict=True):
         one["p_adjusted"] = p_value
     scores = [one["score"] for one in measured]
@@ -148,7 +160,7 @@ def analyse(
         # this report against the baseline, and nothing else. A different
         # set of runs gives different adjusted p-values.
         "p_adjustment": {
-            "method": "Benjamini-Hochberg",
+            "method": "Benjamini-Hochberg" if adjustment == "bh" else "none",
             "family": "each run against the baseline, in this report",
             "comparisons": len(compared),
         },
@@ -199,9 +211,11 @@ def _with_interval(value, low, high, digits: int = 1) -> str:
     return f"{value:.{digits}f} ({low:.{digits}f}–{high:.{digits}f})"
 
 
-def table(directories: list[str | Path], margin: float | None = None) -> str:
+def table(
+    directories: list[str | Path], margin: float | None = None, adjustment: str = "bh"
+) -> str:
     """The report as Markdown. Scores and shares are percentages."""
-    found = analyse(directories, margin)
+    found = analyse(directories, margin, adjustment)
     runs, compared = found["runs"], found["comparisons"]
     lines = [f"Warning: {text}" for text in found["warnings"]]
     if lines:
@@ -209,7 +223,10 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
     lines += [
         "Scores (score and its 95% interval from the first pass; mean and its "
         "interval over all passes, resampling questions with their passes; "
-        "range over all passes):",
+        "range over all passes). The metric is what the score is: accuracy "
+        "and acc_norm a share right (Wilson interval); mean the mean of each "
+        "answer's 0-1 number and corpus_bleu BLEU over all answers, both x100 "
+        "(bootstrap interval):",
         "",
     ]
     lines += _table(
@@ -217,6 +234,7 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
             "Run",
             "Items",
             "Passes",
+            "Metric",
             "Score",
             "95% interval",
             "Width",
@@ -231,8 +249,10 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
                 r["name"],
                 str(r["items"]),
                 str(r["passes"]),
-                _points(r["score"], "%"),
-                f"{_points(r['interval_low'], '%')} to {_points(r['interval_high'], '%')}",
+                r.get("metric", "accuracy"),
+                _points(r["score"], _unit(r)),
+                f"{_points(r['interval_low'], _unit(r))} to "
+                f"{_points(r['interval_high'], _unit(r))}",
                 _points(r["interval_width"]),
                 _points(r["score_mean"], "%"),
                 _range(r.get("score_mean_low"), r.get("score_mean_high")),
@@ -317,9 +337,19 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
     if any(r["graded_mean"] is not None or r["score_norm"] is not None for r in runs):
         lines += ["", "Task measures (first pass):", ""]
         lines += _table(
-            ["Run", "Mean graded score", "Score by probability per character"],
             [
-                [r["name"], _points(r["graded_mean"]), _points(r["score_norm"], "%")]
+                "Run",
+                "Share judged right",
+                "Mean graded score",
+                "Score by probability per character",
+            ],
+            [
+                [
+                    r["name"],
+                    _points(r.get("share_correct"), "%"),
+                    _points(r["graded_mean"]),
+                    _points(r["score_norm"], "%"),
+                ]
                 for r in runs
             ],
         )
@@ -397,13 +427,13 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
             "Difference",
             "95% interval",
             "Interval excludes 0",
-            "McNemar p",
+            "p",
             "Adjusted p",
             "Detectable difference",
         ]
         if margin is not None:
             header += ["Equivalent within the margin", "90% interval"]
-        header += ["Difference over all passes", "Its 95% interval"]
+        header += ["Difference over all passes", "Its 95% interval", "Its p"]
         rows = []
         for c in compared:
             row = [
@@ -423,6 +453,7 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
             row += [
                 _points(c["difference_mean"]),
                 _range(c["difference_mean_low"], c["difference_mean_high"]),
+                f"{c.get('p_value_mean', c['p_value']):.3f}",
             ]
             rows.append(row)
         lines += [
@@ -432,13 +463,24 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
         ]
         lines += _table(header, rows)
         family = found["p_adjustment"]
-        lines += [
-            "",
+        adjusted_text = (
             f"Adjusted p: {family['method']} over the {family['comparisons']} "
             f"comparison{'s' if family['comparisons'] != 1 else ''} in this report "
             "(each run against the baseline); another set of runs gives other "
-            "values. Detectable difference: the smallest difference a paired "
-            "test on these questions would find with 80% power at the 5% level. "
+            "values (`--adjust none` reports p unadjusted). "
+            if family["method"] != "none"
+            else "Adjusted p: not adjusted (`--adjust none`). "
+        )
+        lines += [
+            "",
+            "p: McNemar's exact test for a share right, Wilcoxon's signed-rank "
+            "test for a mean, a paired bootstrap for corpus BLEU; over all passes, "
+            "on each question's mean over its passes. "
+            + adjusted_text
+            + "Detectable difference (a share right only): the smallest difference "
+            "a paired test on these questions would find with 80% power at the 5% "
+            "level, for the share of verdicts that differ here (computed after the "
+            "runs, so it describes this comparison). "
             "A difference that is not significant is not shown to be zero"
             + (
                 f"; equivalence within the margin of ±{100 * margin:g} points holds "
@@ -625,15 +667,19 @@ def table(directories: list[str | Path], margin: float | None = None) -> str:
     return "\n".join(lines)
 
 
-def as_json(directories: list[str | Path], margin: float | None = None) -> str:
-    return json.dumps(analyse(directories, margin), indent=2)
+def as_json(
+    directories: list[str | Path], margin: float | None = None, adjustment: str = "bh"
+) -> str:
+    return json.dumps(analyse(directories, margin, adjustment), indent=2)
 
 
-def as_csv(directories: list[str | Path], margin: float | None = None) -> str:
+def as_csv(
+    directories: list[str | Path], margin: float | None = None, adjustment: str = "bh"
+) -> str:
     """Tables one after the other: the runs, the comparisons, and the
     measures across all runs.
     A list (the fingerprints a run saw) is joined with semicolons."""
-    found = analyse(directories, margin)
+    found = analyse(directories, margin, adjustment)
     output = io.StringIO()
     blocks = [found["runs"], found["comparisons"]]
     if found["across"]:
