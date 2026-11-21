@@ -49,7 +49,7 @@
   "model": {
     "served": {
       "source": "llama.cpp /props",
-      "path": "/Users/bharatsikka/Desktop/hermetic-eval/experiments/feasibility/models/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      "path": "~/Desktop/hermetic-eval/experiments/feasibility/models/qwen2.5-0.5b-instruct-q4_k_m.gguf",
       "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
       "weights_sha256": "26d1c3dbbfd7e24e78f224e82f816e2da12f826b5e339ee238d1082485086623"
     },
