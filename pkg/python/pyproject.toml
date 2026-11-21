@@ -35,7 +35,7 @@ ui = ["shiny>=1.5"]
 # and transformers (Apache-2.0).
 reference = ["torch", "transformers"]
 # `hermeval fetch-dataset` for splits stored as Parquet: pyarrow, Apache-2.0.
-hub = ["pyarrow==23.0.0"]
+hub = ["pyarrow==23.0.1"]
 
 [project.scripts]
 hermeval = "hermeval.cli:main"
