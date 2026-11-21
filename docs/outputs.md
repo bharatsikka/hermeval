@@ -61,7 +61,9 @@ relative to the spec file.
 |---|---|---|
 | `name`, `split` | text | recorded with the run |
 | `items` | whole number, at least 1 | use only the first N questions, in file order; leave it out to use them all |
-| `sha256` | text | pins the questions file; a different file stops the run |
+| `sha256` | text | pins the questions file's bytes; a different file stops the run, unless `content_sha256` matches |
+| `content_sha256` | text | pins the rows (canonical JSON per row, in order), whatever the file's format or escaping: the same rows in another file are accepted, other rows stop the run (or with `run --allow-mismatch`, mark it not comparable). See [Datasets, offline and air-gapped use](offline.md) |
+| `format` | `jsonl`, `json`, `parquet` or `csv` | the file's format; by default from its extension |
 | `licence` | text | the dataset's licence, from its card (for example `MIT`, `CC-BY-SA-4.0`); recorded with the run, and the checklist warns when it is missing or does not allow commercial use (a Creative Commons NC licence, "research only") |
 | `source` | text | where the file came from, recorded with the run; `hermeval fetch-dataset` prints it for a Hugging Face dataset at a commit (`hf://openai/gsm8k@<commit>`) |
 
