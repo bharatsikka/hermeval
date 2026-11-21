@@ -643,3 +643,54 @@ def test_a_harness_task_with_few_shot_examples(engine, write_spec, tmp_path):
     manifest = json.loads((directory / "manifest.json").read_text())
     assert manifest["task"]["num_fewshot"] == 2
     assert manifest["task"]["fewshot_seed"] == 1234
+
+
+def _fewshot_spec(write_spec, tmp_path, task_text, fewshot_file="train.jsonl"):
+    items = [{"question": f"{n} + 1?", "answer": f"#### {n + 1}"} for n in range(3)]
+    train = [
+        {"question": f"{n} + 2?", "answer": f"#### {n + 2}"} for n in range(10, 14)
+    ]
+    (tmp_path / "train.jsonl").write_text("".join(json.dumps(t) + "\n" for t in train))
+    spec = harness_spec(write_spec, tmp_path, "vllm", task_text, items)
+    spec.write_text(
+        spec.read_text()
+        .replace(
+            'task_path = "task.yaml"',
+            f'task_path = "task.yaml"\nfewshot_path = "{fewshot_file}"',
+        )
+        .replace("seed = 0\n", 'seed = 0\nstop = ["Question:"]\nmax_tokens = 256\n')
+    )
+    return spec, train
+
+
+def test_fewshot_config_fields_and_delimiters_are_honoured(
+    engine, write_spec, tmp_path
+):
+    engine.answer = lambda q, n: "#### 0"
+    task = GSM8K.replace(
+        "num_fewshot: 5",
+        "num_fewshot: 1\nfewshot_split: train\nfewshot_config:\n  sampler: first_n\n"
+        '  doc_to_text: "Q: {{question}}\\nA:"\n  fewshot_delimiter: "\\n###\\n"',
+    )
+    spec, train = _fewshot_spec(write_spec, tmp_path, task)
+    sent = answers(run(spec, tmp_path / "r"))[0]["request"]["prompt"]
+    assert sent.startswith(f"Q: {train[0]['question']}\nA: {train[0]['answer']}\n###\n")
+    assert sent.endswith("Question: 0 + 1?\nAnswer:")
+    (check,) = [c for c in preflight.preflight(spec) if c.name == "task"][:1]
+    assert "1 examples before each question" in check.message
+
+
+def test_an_unknown_fewshot_config_key_is_refused(engine, write_spec, tmp_path):
+    task = GSM8K.replace(
+        "num_fewshot: 5", "num_fewshot: 1\nfewshot_config:\n  gen_prefix: x"
+    )
+    spec, _ = _fewshot_spec(write_spec, tmp_path, task)
+    check = by_name(preflight.preflight(spec))["task"]
+    assert check.status == "blocked" and "gen_prefix" in check.message
+
+
+def test_the_dataset_as_its_own_fewshot_file_warns(engine, write_spec, tmp_path):
+    task = GSM8K.replace("num_fewshot: 5", "num_fewshot: 1\nfewshot_split: train")
+    spec, _ = _fewshot_spec(write_spec, tmp_path, task, fewshot_file="data.jsonl")
+    shots = [c for c in preflight.preflight(spec) if c.name == "few-shot"]
+    assert any("dataset file itself" in c.message for c in shots)

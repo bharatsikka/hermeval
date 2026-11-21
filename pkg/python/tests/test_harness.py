@@ -96,56 +96,127 @@ def test_the_engine_is_checked_before_the_harness_runs(engine, write_spec, tmp_p
     assert not preflight.blocked(checks)
     assert not any(c.name in ("dataset", "prompt", "task") for c in checks)
     out = tmp_path / "out"
+    args = f"base_url={engine.endpoint}/completions,model=fake-model"
     command = [sys.executable, "-c",
                f"import pathlib; p = pathlib.Path({str(out)!r}); p.mkdir(); "
                "(p / 'results.json').write_text('{}')",
-               "--output_path", str(out)]  # fmt: skip
+               "--model_args", args, "--output_path", str(out)]  # fmt: skip
     status = harness.run_harness(spec, command)
     assert status == 0
     written = json.loads((out / "hermeval-manifest.json").read_text())
     assert "results.json" in written["output_files"]
     assert written["exit_status"] == 0 and written["blocked"] is False
+    assert written["engine_changed_during_run"] is False
+
+    # Another engine in the command blocks, and so does no base_url.
+    other = [sys.executable, "-c", "pass", "--model_args",
+             "base_url=http://10.0.0.9:9999/v1/completions,model=fake-model"]  # fmt: skip
+    assert harness.run_harness(spec, other) == 1
+    assert harness.run_harness(spec, [sys.executable, "-c", "pass"]) == 1
+    wrong_model = [sys.executable, "-c", "pass", "--model_args",
+                   f"base_url={engine.endpoint}/completions,model=other"]  # fmt: skip
+    assert harness.run_harness(spec, wrong_model) == 1
 
     spec.write_text(spec.read_text().replace('version = "77"', 'version = "1"'))
-    assert harness.run_harness(spec, [sys.executable, "-c", "pass"]) == 1
+    assert harness.run_harness(spec, command) == 1
 
 
-def test_a_group_is_weighted_by_task_size(engine, write_spec, tmp_path):
-    engine.answer = lambda question, count: "5"
-    one = run(write_spec("a"), tmp_path / "a")
+def test_a_group_is_weighted_by_task_size(tmp_path):
+    one = harness.import_samples(
+        _samples(
+            tmp_path / "samples_a_2026-11-21T10-00-00.jsonl", DATASET, [1, 1, 1, 0]
+        ),
+        tmp_path / "r",
+    )
     two = harness.import_samples(
-        _samples(tmp_path / "samples_x_2026-11-21T10-00-00.jsonl", DATASET[:2], [0, 0]),
-        tmp_path / "b",
+        _samples(tmp_path / "samples_b_2026-11-21T10-00-00.jsonl", DATASET[:2], [0, 0]),
+        tmp_path / "r",
     )
     found = harness.group([one, two])
-    first = metrics.measure(metrics.load(one))["score"]
     assert found["items"] == 6
-    assert found["score"] == pytest.approx(first * 4 / 6)
-    assert found["macro_average"] == pytest.approx(first / 2)
-    assert found["interval_low"] <= found["score"] <= found["interval_high"]
+    assert found["score"] == pytest.approx(3 / 6)
+    assert found["macro_average"] == pytest.approx((0.75 + 0) / 2)
+    assert found["interval_low"] < found["score"] < found["interval_high"]
+    assert found["level"] == "imported"
+    with pytest.raises(ValueError, match="twice"):
+        harness.group([one, one])
+
+
+def test_a_group_refuses_runs_on_different_setups(engine, write_spec, tmp_path):
+    engine.answer = lambda question, count: "5"
+    one = run(write_spec("a"), tmp_path / "a")
+    two = run(write_spec("b", engine_version="2"), tmp_path / "b")
+    with pytest.raises(ValueError, match="differ"):
+        harness.group([one, two])
+
+
+def test_acc_norm_is_imported_under_its_own_name(tmp_path):
+    path = tmp_path / "samples_hs_2026-11-21T10-00-00.jsonl"
+    path.write_text(
+        "".join(
+            json.dumps(
+                {
+                    "doc_id": i,
+                    "doc": {"q": i},
+                    "target": 0,
+                    "resps": [[[-1.0, False]], [[-2.0, False]]],
+                    "filtered_resps": [[-1.0, False], [-2.0, False]],
+                    "filter": "none",
+                    "acc": float(i % 2),
+                    "acc_norm": 1.0,
+                }  # fmt: skip
+            )
+            + "\n"
+            for i in range(4)
+        )
+    )
+    acc = harness.import_samples(path, tmp_path / "r", metric="acc")
+    norm = harness.import_samples(path, tmp_path / "r", metric="acc_norm")
+    assert acc != norm
+    assert metrics.measure(metrics.load(norm))["metric"] == "acc_norm"
+    assert metrics.measure(metrics.load(norm))["score"] == 1.0
+    with pytest.raises(ValueError, match="cannot be compared"):
+        report.analyse([acc, norm])
+
+
+def _hub(monkeypatch, commit, paths, contents):
+    files = {
+        f"/api/datasets/openai/gsm8k/tree/{commit}?recursive=true": json.dumps(
+            [{"type": "file", "path": p} for p in paths]
+        ).encode(),
+        **{
+            f"/datasets/openai/gsm8k/resolve/{commit}/{k}": v
+            for k, v in contents.items()
+        },
+    }
+    monkeypatch.setattr(
+        harness, "_get", lambda url: files[url.removeprefix(harness._HUB)]
+    )
 
 
 def test_fetch_dataset_needs_a_commit_and_writes_jsonl(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="commit"):
         harness.fetch_dataset("openai/gsm8k", "main", "test", tmp_path / "x.jsonl")
     commit = "a" * 40
-    files = {
-        f"/api/datasets/openai/gsm8k/tree/{commit}?recursive=true": json.dumps(
-            [
-                {"type": "file", "path": "main/test-00000-of-00001.jsonl"},
-                {"type": "file", "path": "main/train-00000-of-00001.jsonl"},
-            ]  # fmt: skip
-        ).encode(),
-        f"/datasets/openai/gsm8k/resolve/{commit}/main/test-00000-of-00001.jsonl": (
-            b'{"question": "q", "answer": "#### 1"}\n'
-        ),
-    }
-    monkeypatch.setattr(
-        harness, "_get", lambda url: files[url.removeprefix(harness._HUB)]
+    paths = ["main/test-00000-of-00001.jsonl", "main/train-00000-of-00001.jsonl",
+             "main/train_sft-00000-of-00001.jsonl", "socratic/test-00000-of-00001.jsonl"]  # fmt: skip
+    _hub(monkeypatch, commit, paths, {
+        "main/test-00000-of-00001.jsonl": b'{"question": "q", "answer": "#### 1"}\n',
+        "main/train-00000-of-00001.jsonl": b'{"question": "t", "answer": "#### 2"}\n',
+    })  # fmt: skip
+    # Two configurations have a test split: one must be chosen.
+    with pytest.raises(ValueError, match="--config"):
+        harness.fetch_dataset("openai/gsm8k", commit, "test", tmp_path / "t.jsonl")
+    found = harness.fetch_dataset(
+        "openai/gsm8k", commit, "test", tmp_path / "t.jsonl", config="main"
     )
-    found = harness.fetch_dataset("openai/gsm8k", commit, "test", tmp_path / "t.jsonl")
     assert found["rows"] == 1 and found["files"] == ["main/test-00000-of-00001.jsonl"]
     assert (tmp_path / "t.jsonl").read_text().startswith('{"question": "q"')
+    # `train` is not `train_sft`.
+    found = harness.fetch_dataset(
+        "openai/gsm8k", commit, "train", tmp_path / "tr.jsonl", config="main"
+    )
+    assert found["files"] == ["main/train-00000-of-00001.jsonl"]
 
 
 def test_export_to_every_eval_ever(engine, write_spec, tmp_path):

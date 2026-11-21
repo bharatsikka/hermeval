@@ -370,7 +370,10 @@ def _main(arguments: list[str] | None = None) -> None:
     elif options.command == "group":
         from hermeval import harness
 
-        found = harness.group(options.runs)
+        try:
+            found = harness.group(options.runs)
+        except ValueError as error:
+            raise SystemExit(f"hermeval group: {error}") from None
         if options.json:
             print(json.dumps(found, indent=2))
         else:
@@ -383,7 +386,8 @@ def _main(arguments: list[str] | None = None) -> None:
                 f"group: {100 * found['score']:.1f}{unit} (95% interval "
                 f"{100 * found['interval_low']:.1f} to {100 * found['interval_high']:.1f}) "
                 f"on {found['items']} questions, weighted by size; macro average "
-                f"{100 * found['macro_average']:.1f}{unit}"
+                f"{100 * found['macro_average']:.1f}{unit}; "
+                f"level: {found['level']}"
             )
     elif options.command == "fetch-dataset":
         from hermeval import harness
@@ -401,7 +405,11 @@ def _main(arguments: list[str] | None = None) -> None:
         print("\nIn the spec:\n[dataset]")
         print(f'name = "{options.repository}"')
         print(f'split = "{options.split}"')
-        print(f'source = "hf://{options.repository}@{options.revision}"')
+        where = f"{options.config}/" if options.config else ""
+        print(
+            f'source = "hf://{options.repository}@{options.revision}/{where}'
+            f'{options.split}"  # {", ".join(found["files"])}'
+        )
         print(f'sha256 = "{found["sha256"]}"')
     elif options.command == "export-eee":
         from hermeval import harness
