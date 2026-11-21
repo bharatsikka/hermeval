@@ -135,7 +135,7 @@ is right ([more](outputs.md#hermetic)).
 |---|---|---|
 | `hermeval guide` | start here: the steps, what *hermetic* means and does not mean, why a run repeats its questions, and how to read a comparison | |
 | `hermeval check SPEC` | checks everything the run depends on, without sending a question | `--json` |
-| `hermeval pin SPEC` | writes every value the checklist offers into the spec (the dataset, weights and prompt hashes, the engine version, context length, repeats, hardware), changing only those lines and keeping comments: the UI's **Fill them in** on the command line | `--dry-run` |
+| `hermeval pin SPEC` | writes every value the checklist offers into the spec (the dataset, weights and prompt hashes, the engine version, context length, repeats, hardware), changing only those lines and keeping comments: the UI's **Fill them in** on the command line. A pin that no longer matches (a changed prompt, say) is only listed, not overwritten | `--dry-run`, `--accept` (overwrite such pins too, after reading what changed) |
 | `hermeval run SPEC` | runs the spec after the same checks as `check`; resumes if interrupted, on the same setup (hermeval revision, environment, engine configuration, weights, GPUs); prints the score and the results directory | `--out DIR` (default `results`), `--timeout SECONDS` per answer, `--resume-anyway` (continue a run another setup started; each difference recorded in its manifest) |
 | `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv`, `--margin POINTS` (equivalence test), `--adjust bh\|none` |
 | `hermeval ui [SPEC]` | edits, checks and runs a spec (default `run.toml`), and compares runs, in the browser | `--port` (default 8765), `--no-browser` |
@@ -146,7 +146,7 @@ is right ([more](outputs.md#hermetic)).
 | `hermeval import-harness SAMPLES` | turns the harness's `--log_samples` file into a run `hermeval report` reads | `--out DIR`, `--metric`, `--filter`, `--results FILE` |
 | `hermeval group RUN...` | one score for runs of a group's tasks, weighted by their size, with an interval | `--json` |
 | `hermeval fetch-dataset REPO` | downloads a Hugging Face dataset split at a commit into a JSONL file and prints the lines that pin it | `--revision COMMIT`, `--split`, `--config`, `--out FILE` |
-| `hermeval export-eee RUN` | writes a run in the Every Eval Ever schema | `--out DIR`, `--developer` |
+| `hermeval export-eee RUN` | writes a run in the Every Eval Ever schema | `--out DIR`, `--developer`, `--model-id` (the Hugging Face repository id) |
 | `hermeval hash SPEC` | prints the spec's hash and what it leaves unpinned | |
 | `hermeval --version` | prints the version | |
 

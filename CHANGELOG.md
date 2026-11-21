@@ -13,6 +13,70 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-11-21
+
+### Fixed
+
+After a second expert review (of 0.6.0):
+
+- A streamed answer cut off before the engine finished (no finish reason,
+  no `[DONE]`; on Ollama, no `done`) was stored and scored as a finished
+  one, which could show as answers changing between repeats, and a resume
+  never asked it again. It is now asked again (twice at most, counted as
+  `retries` and warned about in the report); if it is cut off every time,
+  the run stops without storing it and a resume asks it again. Answers
+  0.6.0 stored cut off are read as unanswered and asked again.
+- `hermeval pin` and the UI's **Fill them in** overwrote a prompt pin that
+  no longer matched, which defeated the pin. They now leave pins of
+  blocking checks alone; `hermeval pin --accept` overwrites them, after
+  listing what changed.
+- Multiple choice by letter read "A is correct." (four labels) as no
+  answer since 0.6.0: "A" and "I" are read as words only before a word
+  that makes them one ("A good guess", "I believe"), not before a verb.
+- The test over every pass changed with the number of passes on the same
+  data: it is McNemar's exact test when every pass gave each question the
+  same verdict (so it equals the single pass's), a sign-flip permutation
+  test otherwise (Wilcoxon's for a mean). The interval over passes is
+  Wilson's in the first case. The report adds *Its adjusted p*.
+- A harness task's `fewshot_config` other than `sampler` was ignored: its
+  `doc_to_text`, `doc_to_target`, `doc_to_choice`, `target_delimiter` and
+  `fewshot_delimiter` are honoured, and any other key is refused. The
+  checklist warns when the few-shot file is the dataset itself or shares
+  rows with the questions, and the task check no longer says "zero-shot"
+  for a few-shot task.
+- `hermeval harness` blocks when the harness's `--model_args base_url` or
+  `model` is not the engine the spec checks, and records the engine before
+  and after the run (`engine_changed_during_run`).
+- `hermeval import-harness --metric acc_norm` labelled the run `accuracy`;
+  it is `acc_norm` (and not compared with an `acc` run), the metric and
+  filter are in the run's directory name, and `export-eee` keeps the
+  metric's own id.
+- `hermeval group` pooled any runs: it refuses the same run or task twice
+  and runs that differ in model, weights, engine or settings, gives
+  Wilson's interval for a share right, and reports the lowest level.
+- `hermeval fetch-dataset` joined every configuration's files and matched
+  `train` to `train_sft`: the split is matched exactly, `--config` is
+  required when several configurations have the split, the printed source
+  names the configuration and files, and Parquet is read through `uv`
+  with pyarrow's wheel when pyarrow is not installed (hermeval's shell).
+- `[hardware] cpu` matched part of the name ("Apple M2" matched "Apple M2
+  Pro"); it now matches the whole name, apart from spacing, case and a
+  trailing "CPU @ ...GHz".
+- ROUGE-L and BLEU read Lao, Khmer and Myanmar per character, and keep
+  Thai combining marks with the character before them.
+- A spec without a temperature now gets a *hidden defaults* warning (the
+  engine's own applies; vLLM's from `generation_config.json`).
+- vLLM's neutral top-k is −1, which every vLLM release accepts.
+- The UI's scoring menu no longer calls `last_number` the default, the
+  Compare tab no longer mentions command-line options, and the guide's
+  steps say which inputs are checked.
+
+### Added
+
+- `hermeval export-eee --model-id`: the model's Hugging Face repository id.
+- Whole-file prompt pins are cached, so `check` does not render a large
+  dataset file again each time.
+
 ## [0.6.0] - 2026-11-21
 
 ### Added
@@ -763,7 +827,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/bharatsikka/hermeval/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/bharatsikka/hermeval/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/bharatsikka/hermeval/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/bharatsikka/hermeval/compare/v0.4.0...v0.4.1

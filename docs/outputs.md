@@ -90,7 +90,7 @@ sampler an engine turns on by default):
 | llama.cpp | `top_k` 0, `top_p` 1, `min_p` 0, `typical_p` 1, `repeat_penalty` 1, `presence_penalty` 0, `frequency_penalty` 0, `mirostat` 0, `dry_multiplier` 0, `xtc_probability` 0, `top_n_sigma` −1 |
 | Ollama, finished text (`render = "hermeval"` or `"plain"`) | `top_k` 0, `top_p` 1, `min_p` 0, `typical_p` 1, `repeat_penalty` 1, `presence_penalty` 0, `frequency_penalty` 0 |
 | Ollama, its own template (`render = "engine"`) | `top_p` 1, `presence_penalty` 0, `frequency_penalty` 0: its OpenAI-compatible route takes no repetition penalty, so the checklist checks the Modelfile's |
-| vLLM | `top_k` 0, `top_p` 1, `min_p` 0, `repetition_penalty` 1, `presence_penalty` 0, `frequency_penalty` 0 |
+| vLLM | `top_k` −1 (which every vLLM release accepts), `top_p` 1, `min_p` 0, `repetition_penalty` 1, `presence_penalty` 0, `frequency_penalty` 0 |
 | SGLang | `top_k` −1, `top_p` 1, `min_p` 0, `repetition_penalty` 1, `presence_penalty` 0, `frequency_penalty` 0 |
 | transformers reference | nothing: it decodes greedily with no sampler |
 | hosted | nothing: a service's defaults are its own, and some reject sampling keys |
@@ -172,7 +172,7 @@ sees.
 | `gpu` | text | part of every GPU's name as `nvidia-smi` gives it (`"RTX 4090"`) |
 | `gpu_count` | whole number, 0 or more | how many GPUs; 0 for a machine without an NVIDIA GPU |
 | `driver` | text | the NVIDIA driver version, exactly |
-| `cpu` | text | part of the processor's name; needed for *hermetic* when no GPU is used |
+| `cpu` | text | the processor's name, matched whole (apart from spacing, case and a trailing "CPU @ 1.40GHz"; the checklist offers this machine's); needed for *hermetic* when no GPU is used |
 | `cpu_features` | list of text | the processor's instruction sets among those that decide a CPU engine's kernels (`avx2`, `avx512f`, `neon`, ...), compared exactly; the checklist offers this machine's. The manifest records them for every run (`host.cpu_features`), with the number of logical processors |
 
 ### The dataset
@@ -583,6 +583,14 @@ The engine then sends the answer token by token. hermeval puts it back
 together, so a streamed answer is stored and scored exactly like a whole
 one; only the timing is added. On llama.cpp and Ollama, streamed and whole
 answers were checked to be identical.
+
+A stream that ends before the engine says it is done (no finish reason, no
+`[DONE]`; on Ollama's native API, no `done`) is not an answer: hermeval asks
+the question again, twice at most, and records how often (`retries`; the
+report warns when any were). If it is cut off every time, the run stops
+without storing it, and running the spec again asks it again. Answers
+hermeval 0.6.0 stored cut off are read as unanswered and asked again on the
+next run of the spec.
 
 ## Seeds, repeats and passes
 
