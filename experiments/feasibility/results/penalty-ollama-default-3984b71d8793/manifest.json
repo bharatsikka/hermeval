@@ -49,7 +49,7 @@
   "model": {
     "served": {
       "source": "ollama /api/show",
-      "path": "/Users/bharatsikka/.ollama/models/blobs/sha256-969a560cd5d289a304ed169d293a9c6687c088ac5390077690d7e567cc938ee7",
+      "path": "~/.ollama/models/blobs/sha256-969a560cd5d289a304ed169d293a9c6687c088ac5390077690d7e567cc938ee7",
       "sha256": "969a560cd5d289a304ed169d293a9c6687c088ac5390077690d7e567cc938ee7",
       "weights_sha256": "26d1c3dbbfd7e24e78f224e82f816e2da12f826b5e339ee238d1082485086623"
     },

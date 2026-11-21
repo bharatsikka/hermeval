@@ -24,6 +24,8 @@ and runbook: [GPU-PLAN.md](GPU-PLAN.md)).
 
 - `specs/`: one TOML file per configuration (`example.toml` shows the format)
 - `results/`: raw responses and the environment manifest of each run, as JSON
+  (in the laptop runs' manifests the home folder in file paths is shortened
+  to `~/`; nothing else was changed)
 - `fetch-dataset.sh`: downloads the GSM8K test set into `data/` (not committed) and prints its hash
 
 ## Smoke test (2026-11-13)

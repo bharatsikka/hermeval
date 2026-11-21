@@ -31,6 +31,8 @@ that produced it.
   engine among the engines.
 - The 28 UI screenshots in the README and `docs/ui.md` (light and dark)
   retaken from 0.5.0, so they show the logo in the header.
+- The first experiment's laptop manifests give file paths under the home
+  folder as `~/`.
 
 ### Fixed
 

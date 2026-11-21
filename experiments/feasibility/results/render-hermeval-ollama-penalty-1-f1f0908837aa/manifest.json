@@ -51,7 +51,7 @@
   "model": {
     "served": {
       "source": "ollama /api/show",
-      "path": "/Users/bharatsikka/.ollama/models/blobs/sha256-969a560cd5d289a304ed169d293a9c6687c088ac5390077690d7e567cc938ee7",
+      "path": "~/.ollama/models/blobs/sha256-969a560cd5d289a304ed169d293a9c6687c088ac5390077690d7e567cc938ee7",
       "sha256": "969a560cd5d289a304ed169d293a9c6687c088ac5390077690d7e567cc938ee7",
       "weights_sha256": "26d1c3dbbfd7e24e78f224e82f816e2da12f826b5e339ee238d1082485086623"
     },
@@ -136,7 +136,7 @@
     "text_sha256": "8d43ba7b4b310d8c330f00705d79023cb0c5f821b9cd5e60216b611d00660de0",
     "render": "hermeval",
     "template": {
-      "source": "gguf /Users/bharatsikka/Desktop/hermetic-eval/experiments/feasibility/models/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      "source": "gguf ~/Desktop/hermetic-eval/experiments/feasibility/models/qwen2.5-0.5b-instruct-q4_k_m.gguf",
       "sha256": "d5495a1e5db0611132a97e46a65dbb64a642a499421228b9c8b93229097fa9a4"
     }
   }
