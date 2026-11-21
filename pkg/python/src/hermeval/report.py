@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from hermeval import metrics
+from hermeval.spec import spec_hash
 
 
 def _answers(run: dict) -> dict[tuple, str]:
@@ -24,15 +25,39 @@ def _answers(run: dict) -> dict[tuple, str]:
     }
 
 
+def _identity(manifest: dict) -> str | None:
+    """What two runs must share to reproduce each other: the spec without
+    its [hardware], so that the same evaluation on another GPU type can be
+    a reproduction (the strongest kind). Runs without the spec recorded
+    fall back to the spec hash."""
+    spec = manifest.get("spec")
+    if not isinstance(spec, dict):
+        return manifest.get("spec_hash")
+    return spec_hash({k: v for k, v in spec.items() if k != "hardware"})
+
+
+def _gpu_models(manifest: dict) -> tuple:
+    return tuple(
+        sorted({line.split(",")[0].strip() for line in manifest.get("gpus") or []})
+    )
+
+
 def _reproduced(runs: list[dict], measured: list[dict]) -> None:
-    """Award *reproduced* to hermetic runs of the same spec, made by two
-    installations of hermeval (their random ids differ), that gave
-    byte-identical answers in every pass. Two installations can be on one
-    machine (another cache folder, another user), so what the manifests show
-    decides the words: "on another machine" when the recorded hardware
-    differs (GPU model, driver, processor, memory), otherwise "on another
-    installation (same hardware type)". Also note, for each run, whether its
-    hardware differs from the baseline's."""
+    """Award *reproduced* to hermetic runs of the same spec (apart from its
+    [hardware]), made by two installations of hermeval (their random ids
+    differ), that gave byte-identical answers in every pass. What the
+    manifests show decides the words: "on other hardware (A40 and RTX
+    4090)" when the GPU models (or, without GPUs, the processors) differ,
+    the strongest kind; "on another machine" when other recorded hardware
+    differs (driver, processor, memory); otherwise "on another installation
+    (same hardware type)", since two installations can be on one machine.
+    Also note, for each run, whether its hardware differs from the
+    baseline's."""
+    rank = {
+        None: 0,
+        "another installation (same hardware type)": 1,
+        "another machine": 2,
+    }
     for one in measured:
         one["reproduced_with"] = []
         one["reproduced_on"] = None
@@ -43,24 +68,37 @@ def _reproduced(runs: list[dict], measured: list[dict]) -> None:
             if (
                 measured[i]["level"] in ("hermetic", "reproduced")
                 and measured[j]["level"] in ("hermetic", "reproduced")
-                and a.get("spec_hash") == b.get("spec_hash")
+                and _identity(a) == _identity(b)
                 and a.get("machine")
                 and b.get("machine")
                 and a["machine"] != b["machine"]
                 and _answers(first) == _answers(second)
             ):
-                where = (
-                    "another machine"
-                    if _hardware(a) != _hardware(b)
-                    else "another installation (same hardware type)"
-                )
+                models_a, models_b = _gpu_models(a), _gpu_models(b)
+                cpu_a = (a.get("host") or {}).get("cpu")
+                cpu_b = (b.get("host") or {}).get("cpu")
+                if models_a != models_b or (not models_a and cpu_a != cpu_b):
+                    where = (
+                        "other hardware ("
+                        + " and ".join(
+                            ", ".join(m) or c or "unknown"
+                            for m, c in ((models_a, cpu_a), (models_b, cpu_b))
+                        )
+                        + ")"
+                    )
+                elif _hardware(a) != _hardware(b):
+                    where = "another machine"
+                else:
+                    where = "another installation (same hardware type)"
                 for one, other in ((i, j), (j, i)):
                     measured[one]["level"] = "reproduced"
                     measured[one]["hermetic"] = True
                     measured[one]["reproduced_with"].append(measured[other]["name"])
-                    # Another machine wins over another installation when a
-                    # run is reproduced by several.
-                    if measured[one]["reproduced_on"] != "another machine":
+                    # Other hardware wins over another machine, which wins
+                    # over another installation, when a run is reproduced
+                    # by several.
+                    current = measured[one]["reproduced_on"]
+                    if rank.get(where, 3) > rank.get(current, 3 if current else 0):
                         measured[one]["reproduced_on"] = where
     base = runs[0]["manifest"]
     for run, one in zip(runs, measured, strict=True):

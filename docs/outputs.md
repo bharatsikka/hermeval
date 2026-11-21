@@ -43,6 +43,7 @@ relative to the spec file.
 | `flags` | text | how the engine was started, recorded so others can start it the same way; the options the engine reports are compared with what it reports (see [Engine configuration](#engine-configuration)) |
 | `chat_template` | text | a note on the engine's templating, recorded only |
 | `provider`, `router`, `fallbacks` | text, text, true/false | hosted services; see [below](#hosted-services-and-routers) |
+| `image` | text | the container image the engine runs from, by digest (`vllm/vllm-openai@sha256:...`); verified with docker or podman as the image of the container publishing the endpoint's port, which identifies the engine's build for *hermetic*. A tag can move, so a tag alone is not enough |
 
 **`[model]`** (required)
 
@@ -168,7 +169,8 @@ sees.
 | `gpu` | text | part of every GPU's name as `nvidia-smi` gives it (`"RTX 4090"`) |
 | `gpu_count` | whole number, 0 or more | how many GPUs; 0 for a machine without an NVIDIA GPU |
 | `driver` | text | the NVIDIA driver version, exactly |
-| `cpu` | text | part of the processor's name |
+| `cpu` | text | part of the processor's name; needed for *hermetic* when no GPU is used |
+| `cpu_features` | list of text | the processor's instruction sets among those that decide a CPU engine's kernels (`avx2`, `avx512f`, `neon`, ...), compared exactly; the checklist offers this machine's. The manifest records them for every run (`host.cpu_features`), with the number of logical processors |
 
 ### The dataset
 
@@ -208,8 +210,8 @@ status box says the same; every manifest records `level`.
 |---|---|
 | **declared** | the spec is complete and nothing in the checklist blocks the run |
 | **verified** | also: the dataset, the weights the engine reports it loaded, and the prompt as rendered (`prompt.text_sha256` or `prompt.tokens_sha256`) are pinned by hash and match |
-| **hermetic** | also: the hardware is pinned (`[hardware]`) and matches; the engine's build is identified (it runs from the Nix store, or from the environment installed from hermeval's lock file); hermeval's own environment is pinned (its Nix shell); nothing in the settings makes answers unrepeatable; a deterministic mode needed for batching is seen running, not only declared in `engine.flags`; each seed is asked at least twice (`determinism.repeats = 2` or more), and, once the run is finished, its repeats gave identical answers |
-| **reproduced** | awarded by `hermeval report`: two hermetic runs of the same spec, from two installations of hermeval (their random ids differ; see `machine` in [manifest.json](#manifestjson)), gave byte-identical answers in every pass. Two installations can share a machine (another cache folder, another user, a container made again), so the report says *on another machine* only when the manifests record different hardware (GPU model or driver, processor model, memory) and *on another installation (same hardware type)* otherwise, with both runs' hardware beside it. None of those fields identifies a machine |
+| **hermetic** | also: the hardware is pinned (`[hardware]`) and matches: GPU names match by their last words (`RTX 4090` is not an `RTX 4090 D`), and without a GPU the processor must be named (`cpu`, and best `cpu_features`, its instruction sets), since on a CPU they decide the engine's kernels; the engine's build is identified and verified: a container image pinned by digest (`engine.image`, seen with docker or podman), the environment installed from hermeval's lock file with its packages matching the lock, or, in hermeval's shell, that shell's own Nix build of llama.cpp or Ollama (any Nix store path outside it); hermeval's own environment is pinned: its Nix shell at a clean commit, with hermeval running from the Nix store; nothing in the settings makes answers unrepeatable; a deterministic mode needed for batching is seen running, not only declared in `engine.flags`; each seed is asked at least twice (`determinism.repeats = 2` or more), and, once the run is finished, its repeats gave identical answers |
+| **reproduced** | awarded by `hermeval report`: two hermetic runs of the same spec, apart from its `[hardware]` (each run pins its own), from two installations of hermeval (their random ids differ; see `machine` in [manifest.json](#manifestjson)), gave byte-identical answers in every pass. The report says *on other hardware (A40 and RTX 4090)* when the GPU models differ (or, without GPUs, the processors), the strongest kind; *on another machine* when other recorded hardware differs (driver, processor, memory); and *on another installation (same hardware type)* otherwise, since two installations can share a machine (another cache folder, another user, a container made again). Both runs' hardware is shown beside it. None of those fields identifies a machine |
 
 A finished run's level is in `summary.json` (`level`, and `level_reason`
 when it is lower than its checklist's: no seed was repeated, or the

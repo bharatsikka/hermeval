@@ -1596,14 +1596,26 @@ def _kernels(spec, add, configuration, process) -> None:
 
 
 def _engine_build(spec, spec_path, add, process) -> None:
-    """Which build of the engine is running: its executable, found from the
-    process listening on the endpoint's port. Identified when it runs from
-    the Nix store (llama.cpp, Ollama from hermeval's shell) or from the
-    environment installed from hermeval's lock file (vLLM, SGLang, the
-    reference engine): for those, the interpreter it was started as, since
-    the environment's Python links to one from the Nix store."""
+    """Which build of the engine is running. Identified, in order:
+
+    - a container image by digest (`engine.image`), seen with docker or
+      podman as the image of the container publishing the endpoint's port;
+    - the environment installed from hermeval's lock file (vLLM, SGLang,
+      the reference engine), when its installed packages match the lock;
+    - the Nix store: in hermeval's shell, this flake's own store path of
+      llama.cpp or Ollama (`HERMEVAL_NIX_ENGINES`); outside it, any store
+      path, which pins the build only if it is the one you meant.
+    """
     name = spec["engine"]["name"]
     if name == "hosted":
+        return
+    endpoint = spec["local"]["endpoint"].rstrip("/")
+    declared_image = spec["engine"].get("image")
+    container = (
+        machine.container_image(endpoint) if machine.is_local(endpoint) else None
+    )
+    if declared_image or container:
+        _container_build(declared_image, container, add)
         return
     if process is None or not process.get("executable"):
         add(
@@ -1612,7 +1624,8 @@ def _engine_build(spec, spec_path, add, process) -> None:
             "the engine's process was not found on this machine, so which "
             "build is running is not checked",
             "Run the engine on this machine; hermeval finds it with lsof as the "
-            "process listening on the endpoint's port.",
+            "process listening on the endpoint's port (or, in a container, with "
+            "docker or podman: declare engine.image by digest).",
         )
         return
     executable = process["executable"]
@@ -1626,12 +1639,27 @@ def _engine_build(spec, spec_path, add, process) -> None:
         environment = Path(lock["path"]).parent / ".venv"
         prefixes = (str(environment) + "/", str(environment.resolve()) + "/")
         if any(path.startswith(prefixes) for path in (started, executable) if path):
+            differ = machine.lock_mismatches(lock["path"], environment)
+            where = f"{Path(lock['path']).parent.name}/uv.lock"
+            if differ:
+                add(
+                    "engine build",
+                    WARNING,
+                    f"the engine runs from the environment beside {where}, but "
+                    f"{len(differ)} installed package"
+                    f"{'s differ' if len(differ) != 1 else ' differs'} from the "
+                    f"lock ({', '.join(differ[:3])}"
+                    + (", ..." if len(differ) > 3 else "")
+                    + ")",
+                    f"Run `uv sync --locked` in {Path(lock['path']).parent}.",
+                )
+                return
             add(
                 "engine build",
                 OK,
-                f"the engine runs from the environment installed from "
-                f"{Path(lock['path']).parent.name}/uv.lock (sha256 "
-                f"{lock['sha256'][:12]})",
+                f"the engine runs from the environment installed from {where} "
+                f"(sha256 {lock['sha256'][:12]})"
+                + (", its packages match the lock" if differ == [] else ""),
                 basis="verified",
             )
             return
@@ -1639,23 +1667,111 @@ def _engine_build(spec, spec_path, add, process) -> None:
         not python_engine or started.startswith("/nix/store/")
     ):
         store = "/".join((started if python_engine else executable).split("/")[:4])
+        expected = os.environ.get("HERMEVAL_NIX_ENGINES", "").split()
+        if expected and not python_engine:
+            if store in expected:
+                add(
+                    "engine build",
+                    OK,
+                    f"the engine runs this flake's build from the Nix store ({store})",
+                    basis="verified",
+                )
+            else:
+                add(
+                    "engine build",
+                    WARNING,
+                    f"the engine runs from the Nix store ({store}), but not this "
+                    "shell's build of it ("
+                    + ", ".join(p.split("/")[-1] for p in expected)
+                    + "): another Nix build, perhaps patched",
+                    "Start the engine from this shell (its llama-server or ollama), "
+                    "or from the hermeval commit whose build you mean.",
+                )
+            return
         add(
             "engine build",
             OK,
-            f"the engine runs from the Nix store ({store})",
+            f"the engine runs from the Nix store ({store}); outside hermeval's "
+            "shell it is not compared with a known build",
             basis="verified",
         )
         return
     add(
         "engine build",
         WARNING,
-        f"the engine runs {started}, which is not from the Nix store or "
-        "hermeval's lock file, so its build is not pinned",
+        f"the engine runs {started}, which is not from the Nix store, "
+        "hermeval's lock file or a container image pinned by digest, so its "
+        "build is not pinned",
         (
             "Run llama.cpp or Ollama from `nix develop github:bharatsikka/hermeval` "
-            "(on a Linux machine with an NVIDIA GPU, `#gpu`), or vLLM and SGLang "
-            "from engines/<engine> after `uv sync --locked`."
+            "(on a Linux machine with an NVIDIA GPU, `#gpu`), vLLM and SGLang "
+            "from engines/<engine> after `uv sync --locked`, or the engine's "
+            "container image by digest (declare engine.image)."
         ),
+    )
+
+
+def _container_build(declared: str | None, container: dict | None, add) -> None:
+    """The engine in a container: verified when the container publishing
+    the endpoint's port runs the declared image digest."""
+    if container is None:
+        add(
+            "engine build",
+            WARNING,
+            f"engine.image is {declared}, but no container publishing the "
+            "endpoint's port was found with docker or podman, so it is not "
+            "verified",
+            "Run the engine's container on this machine with its port "
+            "published, where docker or podman can see it.",
+            basis="declared",
+        )
+        return
+    digests = container.get("digests") or []
+    image_id = container.get("image_id") or ""
+    if not declared:
+        apply = [("engine", "image", digests[0])] if digests else []
+        add(
+            "engine build",
+            WARNING,
+            f"the engine runs in a {container['tool']} container "
+            f"({container.get('image') or image_id[:19]}), but engine.image does "
+            "not pin its image by digest",
+            (
+                f'Add to [engine]: image = "{digests[0]}"'
+                if digests
+                else "Pull the image by digest and declare engine.image."
+            ),
+            apply,
+        )
+        return
+    wanted = declared.split("@", 1)[1] if "@" in declared else None
+    if wanted is None:
+        add(
+            "engine build",
+            WARNING,
+            f"engine.image {declared} names a tag, which can move; pin it by digest",
+            (
+                f'Use the digest: image = "{digests[0]}"'
+                if digests
+                else 'Use image = "name@sha256:...".'
+            ),
+            [("engine", "image", digests[0])] if digests else [],
+        )
+        return
+    if any(d.endswith("@" + wanted) for d in digests) or image_id == wanted:
+        add(
+            "engine build",
+            OK,
+            f"the engine's container runs {declared} (seen with {container['tool']})",
+            basis="verified",
+        )
+        return
+    add(
+        "engine build",
+        BLOCKED,
+        f"the engine's container runs {container.get('image')} "
+        f"({', '.join(digests) or image_id}), not {declared}",
+        "Run the declared image, or correct engine.image.",
     )
 
 
@@ -1669,11 +1785,22 @@ def observed_hardware() -> dict[str, Any]:
         names.append(parts[0])
         if len(parts) > 1:
             drivers.append(parts[1])
+    found_host = manifest.host()
     return {
         "gpus": names,
         "drivers": drivers,
-        "cpu": manifest.host().get("cpu"),
+        "cpu": found_host.get("cpu"),
+        "cpu_features": found_host.get("cpu_features"),
     }
+
+
+def gpu_matches(declared: str, seen: str) -> bool:
+    """Whether the GPU nvidia-smi names is the declared one: the declared
+    words must be the last words of its name ("RTX 4090" is "NVIDIA GeForce
+    RTX 4090", but not "NVIDIA GeForce RTX 4090 D"; "A40" is not "NVIDIA
+    RTX A400")."""
+    want, have = declared.lower().split(), seen.lower().split()
+    return bool(want) and have[-len(want) :] == want
 
 
 def _hardware(spec, add) -> None:
@@ -1690,8 +1817,14 @@ def _hardware(spec, add) -> None:
             ]
             what = f"{len(seen['gpus'])} × {seen['gpus'][0]}"
         else:
-            apply = [("hardware", "gpu_count", 0)] + (
-                [("hardware", "cpu", seen["cpu"])] if seen["cpu"] else []
+            apply = (
+                [("hardware", "gpu_count", 0)]
+                + ([("hardware", "cpu", seen["cpu"])] if seen["cpu"] else [])
+                + (
+                    [("hardware", "cpu_features", seen["cpu_features"])]
+                    if seen.get("cpu_features")
+                    else []
+                )
             )
             what = f"no NVIDIA GPU; {seen['cpu'] or 'processor unknown'}"
         add(
@@ -1707,7 +1840,7 @@ def _hardware(spec, add) -> None:
         return
     problems = []
     if "gpu" in declared and not all(
-        declared["gpu"] in g for g in seen["gpus"] or [""]
+        gpu_matches(declared["gpu"], g) for g in seen["gpus"] or [""]
     ):
         problems.append(
             f"the GPUs are {', '.join(seen['gpus']) or 'none'}, not {declared['gpu']}"
@@ -1722,6 +1855,14 @@ def _hardware(spec, add) -> None:
         )
     if "cpu" in declared and declared["cpu"] not in (seen["cpu"] or ""):
         problems.append(f"the processor is {seen['cpu']}, not {declared['cpu']}")
+    if "cpu_features" in declared and seen.get("cpu_features") is not None:
+        wanted = sorted(set(declared["cpu_features"]))
+        if wanted != sorted(set(seen["cpu_features"])):
+            problems.append(
+                f"the processor's instruction sets are "
+                f"{', '.join(seen['cpu_features']) or 'none known'}, not "
+                f"{', '.join(wanted)}"
+            )
     if problems:
         add(
             "hardware",
@@ -1731,6 +1872,24 @@ def _hardware(spec, add) -> None:
             "Answers can differ on other hardware: in hermeval's GPU runs only "
             "setups with a deterministic mode gave identical answers on two GPU "
             "architectures; the others differed on 0.4-7.4% of verdicts.",
+        )
+    elif not seen["gpus"] and "cpu" not in declared:
+        # gpu_count = 0 matches any machine without an NVIDIA GPU, yet on a
+        # CPU the processor's instruction sets decide the kernels.
+        apply = [("hardware", "cpu", seen["cpu"])] if seen["cpu"] else []
+        if seen.get("cpu_features"):
+            apply.append(("hardware", "cpu_features", seen["cpu_features"]))
+        add(
+            "hardware",
+            WARNING,
+            "no GPU is used, and [hardware] does not name the processor; on a "
+            "CPU the processor's instruction sets (AVX2, AVX-512, NEON) decide "
+            "which kernels the engine runs, which can change answers",
+            "Add to [hardware]: "
+            + ", ".join(f"{key} = {value!r}" for _, key, value in apply).replace(
+                "'", '"'
+            ),
+            apply,
         )
     else:
         add(
@@ -1840,8 +1999,18 @@ def _token_detail(spec, add, task=None) -> None:
         )
 
 
+def runs_from_store() -> bool:
+    """Whether hermeval's own code runs from the Nix store."""
+    return Path(__file__).resolve().as_posix().startswith("/nix/store/")
+
+
 def _environment(add) -> None:
+    """hermeval's own environment: pinned when hermeval runs from the Nix
+    store at a clean commit of its flake. The revision alone is an
+    environment variable anyone can set, so the place hermeval's code runs
+    from is checked too."""
     revision = os.environ.get("HERMEVAL_NIX_REVISION")
+    from_store = runs_from_store()
     if not revision:
         add(
             "environment",
@@ -1857,8 +2026,24 @@ def _environment(add) -> None:
             "the Nix shell is from uncommitted changes",
             "Commit the changes, or use a released commit.",
         )
+    elif not from_store:
+        add(
+            "environment",
+            WARNING,
+            f"HERMEVAL_NIX_REVISION says commit {revision[:12]}, but hermeval "
+            f"runs from {Path(__file__).resolve().parent}, not from the Nix "
+            "store, so the environment is not the one that commit pins",
+            "Run hermeval from `nix develop github:bharatsikka/hermeval` or `nix "
+            "run`, not from a checkout or another installation.",
+            basis="declared",
+        )
     else:
-        add("environment", OK, f"pinned by commit {revision[:12]}")
+        add(
+            "environment",
+            OK,
+            f"pinned by commit {revision[:12]}; hermeval runs from the Nix store",
+            basis="verified",
+        )
 
 
 def as_text(checks: list[Check]) -> str:

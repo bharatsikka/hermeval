@@ -121,6 +121,12 @@ def test_environment_check(engine, write_spec, monkeypatch):
     checks = by_name(preflight.preflight(write_spec()))
     assert "nix develop" in checks["environment"].fix
     monkeypatch.setenv("HERMEVAL_NIX_REVISION", "0123456789abcdef")
+    # The variable alone is not enough: hermeval must run from the store.
+    monkeypatch.setattr(preflight, "runs_from_store", lambda: False)
+    checks = by_name(preflight.preflight(write_spec()))
+    assert checks["environment"].status == "warning"
+    assert "not from the Nix" in checks["environment"].message
+    monkeypatch.setattr(preflight, "runs_from_store", lambda: True)
     checks = by_name(preflight.preflight(write_spec()))
     assert checks["environment"].status == "ok"
 

@@ -363,3 +363,83 @@ def _gguf_precision(file: Path) -> dict[str, Any] | None:
         found["main"] = FILE_TYPES.get(kind, f"file type {kind}")
         found["file_type"] = kind
     return found
+
+
+def container_image(endpoint: str) -> dict[str, Any] | None:
+    """The container publishing the endpoint's port, as docker or podman
+    reports it: its image as named, the image's id and its repository
+    digests. None when neither tool is here or no container publishes it."""
+    port = _port(endpoint)
+    if port is None:
+        return None
+    for tool in ("docker", "podman"):
+        found = _run(tool, "ps", "--filter", f"publish={port}", "--format", "{{.ID}}")
+        if not found or not found.strip():
+            continue
+        container = found.split()[0]
+        named = _run(tool, "inspect", "--format", "{{.Config.Image}}", container)
+        image = _run(tool, "inspect", "--format", "{{.Image}}", container)
+        digests = None
+        if image:
+            digests = _run(
+                tool,
+                "image",
+                "inspect",
+                "--format",
+                "{{json .RepoDigests}}",
+                image.strip(),
+            )
+        try:
+            listed = json.loads(digests) if digests else []
+        except ValueError:
+            listed = []
+        return {
+            "tool": tool,
+            "container": container,
+            "image": (named or "").strip() or None,
+            "image_id": (image or "").strip() or None,
+            "digests": [d for d in listed if isinstance(d, str)],
+        }
+    return None
+
+
+def _distributions(environment: Path) -> dict[str, str]:
+    """Installed packages in a virtual environment, name to version, from
+    its .dist-info folders (names normalised as uv.lock writes them)."""
+    found = {}
+    for info in environment.glob("lib/python*/site-packages/*.dist-info"):
+        stem = info.name[: -len(".dist-info")]
+        name, _, version = stem.rpartition("-")
+        if name:
+            found[re.sub(r"[-_.]+", "-", name).lower()] = version
+    return found
+
+
+def lock_mismatches(lock_path: str | Path, environment: Path) -> list[str] | None:
+    """Packages whose installed version in `environment` differs from the
+    version uv.lock pins (or that are missing), as "name lock -> installed";
+    None when the lock or the environment cannot be read."""
+    try:
+        import tomllib
+
+        lock = tomllib.loads(Path(lock_path).read_text())
+    except (OSError, ValueError):
+        return None
+    installed = _distributions(environment)
+    if not installed:
+        return None
+    pinned = {}
+    for package in lock.get("package", []):
+        source = package.get("source") or {}
+        if "editable" in source or "virtual" in source:
+            continue  # the project itself
+        name = re.sub(r"[-_.]+", "-", str(package.get("name", ""))).lower()
+        pinned[name] = str(package.get("version", ""))
+    differ = []
+    for name, version in sorted(pinned.items()):
+        have = installed.get(name)
+        # A lock covers every platform; a package for another one is not
+        # installed here, so only installed packages are compared.
+        if have is not None and have != version:
+            differ.append(f"{name} {version} -> {have}")
+    return differ

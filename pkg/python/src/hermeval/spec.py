@@ -51,6 +51,9 @@ SCHEMA: dict[str, dict[str, str]] = {
         "provider": "text",
         "router": "any",
         "fallbacks": "flag",
+        # A container image the engine runs from, by digest
+        # (vllm/vllm-openai@sha256:...): verified with docker or podman.
+        "image": "text",
     },
     "model": {
         "name": "text",
@@ -148,6 +151,7 @@ SCHEMA: dict[str, dict[str, str]] = {
         "gpu_count": "whole",
         "driver": "text",
         "cpu": "text",
+        "cpu_features": "texts",
     },
 }
 

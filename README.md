@@ -116,8 +116,8 @@ Each run gets a level, and the checklist says what the next one needs:
 |---|---|
 | declared | the spec is complete and nothing blocks the run |
 | verified | the dataset, the weights the engine reports it loaded, and the rendered prompt are pinned by hash and match |
-| hermetic | also the hardware is pinned, the engine's build identified, hermeval's environment pinned, the settings ask for repeatable answers, a deterministic mode needed for batching is seen running, and the run's repeats (2 or more) gave identical answers |
-| reproduced | `hermeval report` found the same spec, run hermetically by another installation of hermeval, with byte-identical answers; "on another machine" when the recorded hardware differs, "on another installation (same hardware type)" when it does not |
+| hermetic | also the hardware is pinned (on a CPU, the processor), the engine's build verified (a container image by digest, hermeval's lock file, or its Nix build), hermeval's environment pinned, the settings ask for repeatable answers, a deterministic mode needed for batching is seen running, and the run's repeats (2 or more) gave identical answers |
+| reproduced | `hermeval report` found the same spec (apart from its hardware), run hermetically by another installation of hermeval, with byte-identical answers; "on other hardware" when the GPU models differ, "on another machine" when other recorded hardware differs, "on another installation (same hardware type)" when nothing does |
 
 No level says the score is right ([more](docs/outputs.md#hermetic)).
 
