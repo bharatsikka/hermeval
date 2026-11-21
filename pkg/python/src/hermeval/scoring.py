@@ -389,6 +389,29 @@ def reference_index(answer: Any, choices: list[str], labels: list[str]) -> int |
     return None
 
 
+def _named_choices(response: str, choices: list[str]) -> list[int]:
+    """The choices whose text the response names: as a whole word or number
+    ("16" is not in "160" or "3.16", "he" not in "they"), case-folded. When
+    several are named, one contained in another named choice's text gives
+    way to it ("16" to "160"). Two separate choices named ("Paris or Rome")
+    are left ambiguous."""
+    text = response.casefold()
+    found = []
+    for index, choice in enumerate(choices):
+        wanted = choice.strip().casefold()
+        if not wanted:
+            continue
+        pattern = rf"(?<!\w)(?<!\d\.){re.escape(wanted)}(?!\w)(?!\.\d)"
+        hit = re.search(pattern, text)
+        if hit:
+            found.append((index, wanted))
+    if len(found) > 1:
+        found = [
+            f for f in found if not any(f[1] != g[1] and f[1] in g[1] for g in found)
+        ]
+    return [f[0] for f in found]
+
+
 def _word_not_label(label: str, after: str) -> bool:
     """True when a label that is also an English word is used as the word:
     "I" followed by a lower-case word ("I believe"), and "A" as an article
@@ -423,7 +446,8 @@ def chosen_letter(response: str, labels: list[str], choices: list[str]) -> str |
     `B) ...`); the last label in parentheses or bold; then the one label
     standing alone as a word, if exactly one label does ("I" and "A" followed
     by a lower-case word are read as words, not labels); then the one choice
-    whose text the response contains, if exactly one is; and last, an "A"
+    whose text the response names as a whole word or number, the most
+    specific if several are (`_named_choices`); and last, an "A"
     read as the article, when nothing else was found.
     """
     labels = labels[: len(choices)]
@@ -457,10 +481,7 @@ def chosen_letter(response: str, labels: list[str], choices: list[str]) -> str |
     }
     if len(alone) == 1:
         return alone.pop()
-    lowered = response.lower()
-    named = [
-        i for i, c in enumerate(choices) if c.strip() and c.strip().lower() in lowered
-    ]
+    named = _named_choices(response, choices)
     if len(named) == 1:
         return labels[named[0]]
     # Last, and only when no choice is named in words either: an "A" read as

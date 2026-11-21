@@ -401,3 +401,23 @@ PHRASINGS_TEN = [
 @pytest.mark.parametrize(("response", "expected"), PHRASINGS_TEN)
 def test_letter_phrasings_with_ten_labels(response, expected):
     assert scoring.chosen_letter(response, list("ABCDEFGHIJ"), TEN) == expected
+
+
+# A choice's text is named as a whole word or number, most specific first.
+@pytest.mark.parametrize(
+    ("choices", "response", "expected"),
+    [
+        (["1", "6", "16", "61"], "The answer is 16.", "C"),
+        (["2", "12", "20", "22"], "It equals 12.", "B"),
+        (["cat", "category", "dog", "bird"], "The word is category.", "B"),
+        (["he", "she", "they", "it"], "The pronoun is they.", "C"),
+        # Two whole choices named: ambiguous, so no answer, as "Paris or Rome".
+        (["Art", "Science", "History", "Math"],
+         "Science, clearly; the art of it is secondary.", None),
+        (["4", "8", "16", "32"], "A best fits, because 16/4 = 4.", None),
+        (["3", "16", "5", "7"], "Pi is about 3.16, so 16.", "B"),
+        (["Paris", "London", "Rome", "Berlin"], "Paris or Rome.", None),
+    ],
+)  # fmt: skip
+def test_choice_texts_are_named_as_whole_words(choices, response, expected):
+    assert scoring.chosen_letter(response, list("ABCD"), choices) == expected

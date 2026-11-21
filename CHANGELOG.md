@@ -13,6 +13,24 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-11-22
+
+### Fixed
+
+After a fifth expert review (of 0.6.3):
+
+- Multiple choice by letter matched a choice's text anywhere in the
+  answer, so with choices 1, 6, 16 and 61 "The answer is 16." was no
+  answer, and so was "The pronoun is they." with he, she, they. A choice's
+  text is now matched as a whole word or number, and one contained in
+  another named choice's text gives way to it; two separate choices named
+  ("Paris or Rome") stay ambiguous.
+- The `dev` shell found hermeval's source only when entered at the
+  repository's root; it now finds the checkout from any folder in it.
+- The UI's hint and tooltip for **Apply the settings** name what it covers
+  (the scoring method, repeats, caches, concurrency), not only
+  repeatability.
+
 ## [0.6.3] - 2026-11-21
 
 ### Fixed
@@ -896,7 +914,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.3...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.4...HEAD
+[0.6.4]: https://github.com/bharatsikka/hermeval/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/bharatsikka/hermeval/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/bharatsikka/hermeval/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/bharatsikka/hermeval/compare/v0.6.0...v0.6.1

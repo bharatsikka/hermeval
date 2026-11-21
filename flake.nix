@@ -207,7 +207,9 @@
                 pkgs.ruff
               ];
               shellHook = ''
-                export PYTHONPATH="$PWD/pkg/python/src''${PYTHONPATH:+:$PYTHONPATH}"
+                # The checkout's source, wherever in it the shell is entered.
+                root="$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")"
+                export PYTHONPATH="$root/pkg/python/src''${PYTHONPATH:+:$PYTHONPATH}"
               '';
             };
           };
