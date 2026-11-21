@@ -105,6 +105,12 @@ def _main(arguments: list[str] | None = None) -> None:
         "--timeout", type=float, default=600.0, help="seconds per item (default: 600)"
     )
     run.add_argument(
+        "--allow-mismatch",
+        action="store_true",
+        help="run on a dataset whose rows differ from the pinned content; the "
+        "results are marked not comparable",
+    )
+    run.add_argument(
         "--resume-anyway",
         action="store_true",
         help="continue a stopped run that another setup started: another "
@@ -351,6 +357,7 @@ def _main(arguments: list[str] | None = None) -> None:
             show,
             on_start=started,
             resume_anyway=options.resume_anyway,
+            allow_mismatch=options.allow_mismatch,
         )
         summary = json.loads((directory / "summary.json").read_text())
         print(_summary_line(summary), file=sys.stderr)

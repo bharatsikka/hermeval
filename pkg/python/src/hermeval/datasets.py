@@ -1,0 +1,120 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
+"""Datasets as the user provides them: reading a local file, and pinning
+its content.
+
+A dataset is a file the user brings (`local.dataset_path`); hermeval never
+downloads one during a run. It reads JSON Lines, JSON (a list of objects,
+or an object with a `data` list), Parquet (with pyarrow) and CSV (every
+value as text, for the user's own datasets).
+
+Two hashes pin a dataset:
+
+- `dataset.sha256`, the file's bytes: what the user's copy is.
+- `dataset.content_sha256`, its rows: each row as canonical JSON (sorted
+  keys, no spacing, characters as they are), one per line, in order. It
+  does not change when the same rows are stored in another format, split
+  into other files, or written with other escaping, so it decides whether
+  two runs used the same data.
+"""
+
+import csv
+import json
+from pathlib import Path
+from typing import Any
+
+from hermeval.spec import canonical_json, sha256_text
+
+FORMATS = ("jsonl", "json", "parquet", "csv")
+
+
+def format_of(path: Path, declared: str | None = None) -> str:
+    """The file's format: as declared (`dataset.format`), else by its
+    extension (.jsonl and .ndjson, .json, .parquet, .csv); JSON Lines when
+    neither says."""
+    if declared:
+        if declared not in FORMATS:
+            raise ValueError(
+                f'dataset.format "{declared}" is not one of {", ".join(FORMATS)}'
+            )
+        return declared
+    suffix = path.suffix.lower()
+    return {".json": "json", ".parquet": "parquet", ".csv": "csv"}.get(suffix, "jsonl")
+
+
+def read_rows(path: Path, declared: str | None = None) -> list[dict[str, Any]]:
+    """Every row of a dataset file, in order, as objects."""
+    kind = format_of(path, declared)
+    if kind == "parquet":
+        return _parquet(path)
+    if kind == "csv":
+        with open(path, encoding="utf-8", newline="") as file:
+            return [dict(row) for row in csv.DictReader(file)]
+    if kind == "json":
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError as error:
+            raise ValueError(f"{path}: not JSON ({error})") from error
+        rows = loaded.get("data") if isinstance(loaded, dict) else loaded
+        if not isinstance(rows, list):
+            raise ValueError(f"{path}: a JSON dataset is a list of objects")
+        bad = next((i for i, row in enumerate(rows) if not isinstance(row, dict)), None)
+        if bad is not None:
+            raise ValueError(f"{path}: item {bad + 1} is not a JSON object")
+        return rows
+    rows = []
+    with open(path, encoding="utf-8") as file:
+        for number, line in enumerate(file, start=1):
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except ValueError as error:
+                raise ValueError(
+                    f"{path}, line {number}: not JSON ({error})"
+                ) from error
+            if not isinstance(row, dict):
+                raise ValueError(f"{path}, line {number}: not a JSON object")
+            rows.append(row)
+    return rows
+
+
+def _parquet(path: Path) -> list[dict[str, Any]]:
+    try:
+        import pyarrow.parquet as parquet
+    except ImportError as error:
+        raise ValueError(
+            f"{path} is Parquet, which needs pyarrow (pip install "
+            '"hermeval[hub]"). Without it, convert the file to JSON Lines on a '
+            "machine that has it or a network: `hermeval convert-dataset "
+            f"{path.name} --out {path.stem}.jsonl` (which uses uv to install "
+            "pyarrow when needed)"
+        ) from error
+    return parquet.read_table(path).to_pylist()
+
+
+def content_sha256(rows: list[dict[str, Any]]) -> str:
+    """The rows' content hash: canonical JSON per row, one per line, in
+    order. Values Parquet stores as numpy or date types are written as
+    their JSON or text form first."""
+    return sha256_text("\n".join(canonical_json(_plain(row)) for row in rows))
+
+
+def _plain(value: Any) -> Any:
+    """A value as JSON has it: tuples as lists, other types (dates,
+    decimals) as text."""
+    if isinstance(value, dict):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_plain(v) for v in value]
+    if value is None or isinstance(value, bool | int | float | str):
+        return value
+    return str(value)
+
+
+def write_jsonl(rows: list[dict[str, Any]], out: Path) -> None:
+    """Rows as a JSON Lines file, characters as they are."""
+    with open(out, "w", encoding="utf-8") as file:
+        for row in rows:
+            file.write(json.dumps(_plain(row), ensure_ascii=False) + "\n")

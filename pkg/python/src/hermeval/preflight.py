@@ -162,7 +162,9 @@ def hermetic(checks: list[Check]) -> bool:
     return level(checks) == "hermetic"
 
 
-def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
+def preflight(
+    spec_path: str | Path, keep: dict | None = None, allow_mismatch: bool = False
+) -> list[Check]:
     """Every check for the spec at `spec_path`, in the order a user fixes them.
 
     `keep`, if given, receives the prompts as rendered for the checks (with
@@ -222,7 +224,7 @@ def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
         return checks
 
     task = _task(spec, spec_path, add)
-    _dataset(spec, spec_path, add, task)
+    _dataset(spec, spec_path, add, task, allow_mismatch)
     _fewshot(spec, spec_path, add, task)
     _licence(spec, add)
     _ignored_settings(spec, add)
@@ -324,6 +326,34 @@ def engine_checks(spec_path: str | Path) -> list[Check]:
     _hosted(spec, add)
     _environment(add)
     return checks
+
+
+def _mismatch(add, allow: bool, message: str) -> None:
+    """Other data than the pin: blocked, or with `--allow-mismatch` run but
+    marked not comparable (never only warned)."""
+    if allow:
+        add(
+            "dataset",
+            WARNING,
+            message + "; run anyway (--allow-mismatch): the results are marked not "
+            "comparable",
+            "Use the pinned data to make the results comparable.",
+        )
+        add(
+            "comparability",
+            WARNING,
+            "not comparable: the dataset is not the pinned one",
+            "",
+        )
+    else:
+        add(
+            "dataset",
+            BLOCKED,
+            message,
+            "Use the pinned data, or if this data is intended, pin it (a new "
+            "evaluation), or run with --allow-mismatch to mark the results not "
+            "comparable.",
+        )
 
 
 def _task(spec, spec_path, add):
@@ -532,7 +562,9 @@ def _fewshot(spec, spec_path, add, task) -> None:
         )
     try:
         dataset = (Path(spec_path).parent / spec["local"]["dataset_path"]).resolve()
-        items = runner.load_items(dataset, spec["dataset"].get("items"))
+        items = runner.load_items(
+            dataset, spec["dataset"].get("items"), spec["dataset"].get("format")
+        )
         asked = {task.question(item) for item in items}
     except (OSError, ValueError, KeyError):
         return
@@ -607,30 +639,82 @@ def _licence(spec, add) -> None:
         add("dataset licence", OK, f"{licence}, recorded with the run")
 
 
-def _dataset(spec, spec_path, add, task=None) -> None:
+def _dataset(spec, spec_path, add, task=None, allow_mismatch=False) -> None:
+    """The dataset file against its pins: its rows' content hash
+    (`dataset.content_sha256`), which decides comparability whatever the
+    format, and its bytes (`dataset.sha256`). The same rows in another file
+    are accepted, with a note. Other rows block the run, unless
+    `allow_mismatch`: it then runs, marked not comparable."""
+    from hermeval import datasets
+
     path = (spec_path.parent / spec["local"]["dataset_path"]).resolve()
     if not path.is_file():
         add("dataset", BLOCKED, f"{path} does not exist", "Correct local.dataset_path.")
         return
     observed = sha256_file(path)
+    try:
+        rows = datasets.read_rows(path, spec["dataset"].get("format"))
+    except (OSError, ValueError) as error:
+        add(
+            "dataset format", BLOCKED, str(error), "Correct the file or dataset.format."
+        )
+        return
+    content = datasets.content_sha256(rows)
     declared = spec["dataset"].get("sha256")
+    declared_content = spec["dataset"].get("content_sha256")
+    pins = []
     if not declared:
+        pins.append(("dataset", "sha256", observed))
+    if not declared_content:
+        pins.append(("dataset", "content_sha256", content))
+    if declared_content and declared_content != content:
+        _mismatch(
+            add,
+            allow_mismatch,
+            f"the file's rows hash to {content}, the spec pins content_sha256 "
+            f"{declared_content}: other data",
+        )
+    elif declared_content:
+        note = (
+            ""
+            if not declared or declared == observed
+            else f" (the file itself differs, {observed[:12]}, but its rows are the "
+            "pinned ones: another copy, format or escaping)"
+        )
+        add(
+            "dataset",
+            OK,
+            f"the rows match the pinned content hash{note}",
+            "",
+            pins,
+            basis="verified",
+        )
+    elif declared and declared != observed:
+        _mismatch(
+            add,
+            allow_mismatch,
+            f"the file's hash is {observed}, the spec declares {declared}; pin "
+            f'content_sha256 = "{content}" to accept the same rows in another '
+            "file",
+        )
+    elif declared:
+        add(
+            "dataset",
+            OK,
+            "the file matches the declared hash",
+            f'Add to [dataset]: content_sha256 = "{content}", which also accepts '
+            "the same rows in another file or format",
+            pins,
+            basis="verified",
+        )
+    else:
         add(
             "dataset",
             WARNING,
             "the dataset is not pinned",
-            f'Add to [dataset]: sha256 = "{observed}"',
-            [("dataset", "sha256", observed)],
+            f'Add to [dataset]: sha256 = "{observed}" and content_sha256 = "{content}"',
+            pins,
         )
-    elif declared != observed:
-        add(
-            "dataset",
-            BLOCKED,
-            f"the file's hash is {observed}, the spec declares {declared}",
-            "Use the declared file, or update dataset.sha256 if this file is intended.",
-        )
-    else:
-        add("dataset", OK, "the file matches the declared hash")
 
     if task is not None:
         fields = task.fields()
@@ -640,10 +724,7 @@ def _dataset(spec, spec_path, add, task=None) -> None:
             scoring.get(k, d)
             for k, d in (("question_field", "question"), ("answer_field", "answer"))
         ]
-    try:
-        with open(path, encoding="utf-8") as file:
-            first = json.loads(next(line for line in file if line.strip()))
-    except StopIteration:
+    if not rows:
         add(
             "dataset format",
             BLOCKED,
@@ -651,9 +732,7 @@ def _dataset(spec, spec_path, add, task=None) -> None:
             "Add one JSON object per line.",
         )
         return
-    except ValueError:
-        add("dataset format", BLOCKED, "not JSON Lines", "One JSON object per line.")
-        return
+    first = rows[0]
     absent = [field for field in fields if field not in first]
     if absent:
         add(
@@ -1298,7 +1377,9 @@ def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
     dataset = (spec_path.parent / spec["local"]["dataset_path"]).resolve()
     try:
         dataset_sha256 = sha256_file(dataset)
-        items = runner.load_items(dataset, spec["dataset"].get("items"))
+        items = runner.load_items(
+            dataset, spec["dataset"].get("items"), spec["dataset"].get("format")
+        )
         found = runner.render_all(spec, spec_path, endpoint, items)
     except (OSError, ValueError, KeyError) as error:
         status = BLOCKED if mode == "hermeval" else WARNING

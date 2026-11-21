@@ -543,6 +543,9 @@ def measure(run: dict) -> dict[str, Any]:
             if reached[0] is not None or "level" in run["manifest"]
             else bool(run["manifest"].get("hermetic"))
         ),
+        # False for a run made with --allow-mismatch on other data than
+        # its pin.
+        "comparable": run["manifest"].get("comparable", True),
         # Streamed answers asked again because the stream was cut off.
         "retried": sum(1 for one in passes for r in one["records"] if r.get("retries")),
         # What "score" is: scoring.METRICS.

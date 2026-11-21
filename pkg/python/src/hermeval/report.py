@@ -187,12 +187,27 @@ def analyse(
                 f"{one['expected_passes'] or '?'} passes complete; it is measured "
                 "on those, and its comparisons are not final."
             )
+    for run in runs:
+        if run["manifest"].get("comparable") is False:
+            reasons = "; ".join(run["manifest"].get("not_comparable_because") or [])
+            warnings.append(
+                f"{run['name']} is not comparable: it ran with --allow-mismatch on "
+                f"other data than its pin ({reasons}). Its differences from other "
+                "runs say nothing about the pinned data."
+            )
     base = runs[0]["manifest"]
     for run in runs[1:]:
         other = run["manifest"]
-        if (base.get("dataset") or {}).get("sha256_observed") != (
-            other.get("dataset") or {}
-        ).get("sha256_observed"):
+        a, b = base.get("dataset") or {}, other.get("dataset") or {}
+        same_rows = a.get("content_sha256_observed") and a.get(
+            "content_sha256_observed"
+        ) == b.get("content_sha256_observed")
+        if same_rows and a.get("sha256_observed") != b.get("sha256_observed"):
+            warnings.append(
+                f"{run['name']} read another file than the baseline with the same "
+                "rows (their content hashes match): the same data."
+            )
+        elif not same_rows and a.get("sha256_observed") != b.get("sha256_observed"):
             warnings.append(
                 f"{run['name']} read another dataset file than the baseline "
                 "(their hashes differ)."
