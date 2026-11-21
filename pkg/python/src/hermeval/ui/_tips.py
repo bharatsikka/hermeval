@@ -148,8 +148,12 @@ BUTTONS = {
     "save": "Write the spec file and check everything it depends on.",
     "recheck": "Check again without changing the file, for example after starting the "
     "engine.",
-    "apply": "Put every value the checklist observed (hashes, settings for repeatable "
-    "answers) into the spec, save it and check again.",
+    "apply": "Put every value the checklist observed (hashes, versions, hardware) "
+    "into the spec and save it. Settings, which change the experiment, have a "
+    "button of their own.",
+    "apply_settings": "Apply the settings the checklist suggests for repeatable "
+    "answers (repeats, turning caches off) and save. They change what is "
+    "measured, so they are never applied by Fill them in.",
     "hash_model": "Compute the model's fingerprint from the path above. Large files "
     "take a while.",
     "hash_dataset": "Compute the questions file's fingerprint.",

@@ -962,6 +962,13 @@ def final_level(run: dict) -> tuple[str | None, str | None]:
         return None, None
     if started != "hermetic":
         return started, None
+    if run["manifest"].get("resumed_anyway"):
+        # Its answers come from more than one revision or setup.
+        return (
+            "verified",
+            "continued on another hermeval revision, environment or setup "
+            "(resumed_anyway)",
+        )
     groups = _repeat_groups(run)
     if not groups:
         return (

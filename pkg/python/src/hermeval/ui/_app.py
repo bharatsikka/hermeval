@@ -1047,14 +1047,13 @@ def make_app(path: str | Path) -> App:
                 return
             run_checks()
 
-        @reactive.effect
-        @reactive.event(input.apply)
-        def _apply() -> None:
-            spec, count = L.apply_fixes(current(), checks())
+        def fill(settings: bool) -> None:
+            spec, count = L.apply_fixes(current(), checks(), settings)
             if not count:
                 return
-            for check in L.offered(checks()):
-                for table, key, value in check.apply:
+            chosen = (L.offered_settings if settings else L.offered)(checks())
+            for _, values in chosen:
+                for table, key, value in values:
                     target = L.field_id(table, key)
                     if target not in L.FORM_IDS:
                         continue
@@ -1065,10 +1064,22 @@ def make_app(path: str | Path) -> App:
             write(spec)
             run_checks()
             ui.notification_show(
-                f"Filled in {count} value{'s' if count != 1 else ''} and saved.",
+                f"{'Applied' if settings else 'Filled in'} {count} "
+                f"{'setting' if settings else 'value'}{'s' if count != 1 else ''} "
+                "and saved.",
                 type="message",
                 duration=4,
             )
+
+        @reactive.effect
+        @reactive.event(input.apply)
+        def _apply() -> None:
+            fill(settings=False)
+
+        @reactive.effect
+        @reactive.event(input.apply_settings)
+        def _apply_settings() -> None:
+            fill(settings=True)
 
         @reactive.effect
         @reactive.event(input.hash_dataset)
@@ -1227,24 +1238,47 @@ def make_app(path: str | Path) -> App:
             # A value that would overwrite a pin that no longer matches is
             # not offered here: the change must be accepted on purpose
             # (`hermeval pin --accept`, or the field itself).
-            count = sum(len(check.apply) for check in L.offered(checks()))
-            if not count or unsaved():
+            count = sum(len(values) for _, values in L.offered(checks()))
+            settings = sum(len(values) for _, values in L.offered_settings(checks()))
+            if not (count or settings) or unsaved():
                 return None
-            return tags.div(
-                tags.div("Suggested values", class_="hv-section"),
-                tags.p(
-                    f"The checklist offers {count} value{'s' if count != 1 else ''} "
-                    "(hashes it observed, settings for repeatable answers).",
-                    class_="hv-hint",
-                    style="margin:0 0 .5rem",
-                ),
-                _button_tip(
-                    "apply",
-                    ui.input_action_button(
-                        "apply", "Fill them in", class_="btn-outline-primary"
+            parts = [tags.div("Suggested values", class_="hv-section")]
+            if count:
+                parts += [
+                    tags.p(
+                        f"The checklist observed {count} value"
+                        f"{'s' if count != 1 else ''} to pin (hashes, versions, "
+                        "hardware).",
+                        class_="hv-hint",
+                        style="margin:0 0 .5rem",
                     ),
-                ),
-            )
+                    _button_tip(
+                        "apply",
+                        ui.input_action_button(
+                            "apply", "Fill them in", class_="btn-outline-primary"
+                        ),
+                    ),
+                ]
+            if settings:
+                parts += [
+                    tags.p(
+                        f"It also suggests {settings} setting"
+                        f"{'s' if settings != 1 else ''} for repeatable answers "
+                        "(repeats, caches). They change the experiment, so they "
+                        "are applied only on purpose.",
+                        class_="hv-hint",
+                        style="margin:.6rem 0 .5rem",
+                    ),
+                    _button_tip(
+                        "apply_settings",
+                        ui.input_action_button(
+                            "apply_settings",
+                            "Apply the settings",
+                            class_="btn-outline-secondary",
+                        ),
+                    ),
+                ]
+            return tags.div(*parts)
 
         # ---- checks
 

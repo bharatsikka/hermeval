@@ -203,3 +203,18 @@ def test_pin_does_not_overwrite_a_pin_that_no_longer_matches(
     assert tomllib.loads(spec.read_text())["prompt"]["tokens_sha256"] == pinned
     main(["pin", str(spec), "--accept"])
     assert tomllib.loads(spec.read_text())["prompt"]["tokens_sha256"] != pinned
+
+
+def test_pin_writes_observations_not_settings(write_spec, engine, capsys):
+    spec = write_spec(engine_name="llama.cpp", model_sha256="")
+    spec.write_text(spec.read_text().replace("temperature = 0.0\n", ""))
+    main(["pin", str(spec)])
+    out = capsys.readouterr().out
+    written = tomllib.loads(spec.read_text())
+    assert "temperature" not in written["settings"]
+    assert "cache_prompt" not in written["settings"]
+    assert written["dataset"]["sha256"]
+    assert "suggested settings, not set" in out and "cache_prompt" in out
+    main(["pin", str(spec), "--settings"])
+    assert tomllib.loads(spec.read_text())["settings"]["cache_prompt"] is False
+    assert "temperature" not in tomllib.loads(spec.read_text())["settings"]

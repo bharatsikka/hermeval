@@ -462,6 +462,14 @@ def test_resuming_in_another_environment_is_refused(
     recorded = json.loads((directory / "manifest.json").read_text())
     assert recorded["environment"] == {"nix_revision": "aaaa"}
     assert recorded["resumed_anyway"][0]["environment"] == {"nix_revision": "bbbb"}
+    # The change is listed, and a run continued elsewhere is not hermetic.
+    assert any("environment" in d for d in recorded["resumed_anyway"][0]["differences"])
+    from hermeval import metrics
+
+    found = metrics.final_level(
+        {"manifest": {**recorded, "level": "hermetic"}, "passes": []}
+    )
+    assert found[0] == "verified" and "resumed_anyway" in found[1]
 
 
 def test_resuming_with_the_same_build_needs_nothing(engine, write_spec, tmp_path):

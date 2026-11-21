@@ -123,17 +123,24 @@ def _main(arguments: list[str] | None = None) -> None:
 
     pin = commands.add_parser(
         "pin",
-        help="fill in the values the checklist offers (hashes, version, ...)",
-        description="Check the spec and write every value the checklist offers "
-        "into it: the dataset, weights and prompt hashes, the engine version, "
-        "the context length, repeats, hardware. The same as the UI's Fill them "
-        "in. Only the lines for those keys change; comments are kept. Run it "
+        help="fill in the values the checklist observed (hashes, versions, hardware)",
+        description="Check the spec and write what the checklist observed into "
+        "it: the dataset, weights and prompt hashes, the engine version, the "
+        "context length the engine reports, the hardware. The same as the UI's "
+        "Fill them in. Suggested settings (repeats, cache_prompt) change the "
+        "experiment and are only listed, unless --settings. Only the lines for those keys change; comments are kept. Run it "
         "again after a change: a value can depend on another (the prompt on "
         "the template).",
     )
     pin.add_argument("spec", help="the spec file (TOML)")
     pin.add_argument(
         "--dry-run", action="store_true", help="print what would change, write nothing"
+    )
+    pin.add_argument(
+        "--settings",
+        action="store_true",
+        help="also set the suggested settings (repeats, cache_prompt, ...), which "
+        "change the experiment; without it they are only listed",
     )
     pin.add_argument(
         "--accept",
@@ -176,6 +183,11 @@ def _main(arguments: list[str] | None = None) -> None:
     )
     grouped.add_argument("runs", nargs="+", help="result directories, one per task")
     grouped.add_argument("--json", action="store_true", help="print JSON")
+    grouped.add_argument(
+        "--allow-overlap",
+        action="store_true",
+        help="pool runs that share questions (refused by default)",
+    )
 
     fetch = commands.add_parser(
         "fetch-dataset",
@@ -376,7 +388,7 @@ def _main(arguments: list[str] | None = None) -> None:
         from hermeval import harness
 
         try:
-            found = harness.group(options.runs)
+            found = harness.group(options.runs, options.allow_overlap)
         except ValueError as error:
             raise SystemExit(f"hermeval group: {error}") from None
         if options.json:
@@ -430,26 +442,35 @@ def _main(arguments: list[str] | None = None) -> None:
         path = Path(options.spec)
         checks = preflight.preflight(path)
         text = path.read_text()
-        changed = []
+        changed, held, listed = [], [], []
         for item in checks:
             if item.status == preflight.BLOCKED and item.apply and not options.accept:
-                print(
+                held.append(
                     f"not set: {item.name}: {item.message}\n  (a pin that no longer "
                     "matches; if the change is intended, run again with --accept)"
                 )
                 continue
             for table, key, value in item.apply:
+                if preflight.is_setting(table, key) and not options.settings:
+                    listed.append(f"[{table}] {key} = {value!r}")
+                    continue
                 text = set_in_text(text, table, key, value)
                 changed.append(f"[{table}] {key} = {value!r}")
-        if not changed:
+        for line in held:
+            print(line)
+        for line in changed:
+            print(("would set " if options.dry_run else "set ") + line)
+        if listed:
+            print(
+                "suggested settings, not set (they change the experiment; "
+                "--settings sets them): " + "; ".join(listed)
+            )
+        if not (changed or held or listed):
             print("nothing to fill in: the checklist offers no values")
-        else:
-            for line in changed:
-                print(("would set " if options.dry_run else "set ") + line)
-            if not options.dry_run:
-                path.write_text(text)
-                checks = preflight.preflight(path)
-                print("\n" + preflight.as_text(checks))
+        if changed and not options.dry_run:
+            path.write_text(text)
+            checks = preflight.preflight(path)
+            print("\n" + preflight.as_text(checks))
         if preflight.blocked(checks):
             sys.exit(1)
     elif options.command == "ui":

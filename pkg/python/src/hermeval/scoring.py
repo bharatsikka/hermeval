@@ -448,13 +448,20 @@ def chosen_letter(response: str, labels: list[str], choices: list[str]) -> str |
     marked = [a or b for a, b in marked]
     if marked:
         return marked[-1]
+    hits = list(re.finditer(rf"(?<![\w'])({alternatives})(?![\w'])", response))
     alone = {
         hit.group(1)
-        for hit in re.finditer(rf"(?<![\w'])({alternatives})(?![\w'])", response)
+        for hit in hits
         if not _word_not_label(hit.group(1), response[hit.end() :])
     }
     if len(alone) == 1:
         return alone.pop()
+    # The article reading of "A" only breaks ties: when no other label
+    # stands alone, an "A" read as the article is the label after all ("A
+    # best describes it."). "I" is not, since "I think so" is far more often
+    # the pronoun than the tenth label.
+    if not alone and "A" in labels and any(hit.group(1) == "A" for hit in hits):
+        return "A"
     lowered = response.lower()
     named = [
         i for i, c in enumerate(choices) if c.strip() and c.strip().lower() in lowered

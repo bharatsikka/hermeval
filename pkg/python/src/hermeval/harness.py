@@ -353,7 +353,7 @@ def run_harness(spec_path: str | Path, command: list[str], anyway: bool = False)
         "engine_reported": before,
         "engine_reported_after": after,
         # A change means the engine was restarted or swapped during the run.
-        "engine_changed_during_run": before != after
+        "engine_changed_during_run": _stable(before) != _stable(after)
         or configuration_before != configuration_after,
         "engine_configuration": configuration_before,
         "output_files": _hashes(folder, started) if folder else {},
@@ -365,6 +365,24 @@ def run_harness(spec_path: str | Path, command: list[str], anyway: bool = False)
     )
     print(f"\nhermeval: wrote {target / 'hermeval-manifest.json'}")
     return status
+
+
+_CLOCK_KEYS = {"created", "time", "timestamp", "uptime", "now", "date"}
+
+
+def _stable(value: Any) -> Any:
+    """What an engine reports, without its clocks: llama.cpp's and vLLM's
+    `/v1/models` give `created` as the current time on every call, which is
+    not a change of engine."""
+    if isinstance(value, dict):
+        return {
+            key: _stable(item)
+            for key, item in value.items()
+            if key not in _CLOCK_KEYS and not str(key).endswith(("_at", "_time"))
+        }
+    if isinstance(value, list):
+        return [_stable(item) for item in value]
+    return value
 
 
 def _configuration(spec: dict[str, Any]) -> Any:
@@ -381,7 +399,7 @@ def _configuration(spec: dict[str, Any]) -> Any:
     for key in list(reported):
         if "prefix_cache" in key or key.endswith(("_total", "_count")):
             reported.pop(key)
-    return {**found, "reported": reported}
+    return _stable({**found, "reported": reported})
 
 
 def _setup(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -411,7 +429,7 @@ def _setup(manifest: dict[str, Any]) -> dict[str, Any]:
 # ---- groups of tasks
 
 
-def group(directories: list[str | Path]) -> dict[str, Any]:
+def group(directories: list[str | Path], allow_overlap: bool = False) -> dict[str, Any]:
     """Runs of a group's tasks as one score: each task's first-pass score
     weighted by its number of questions (the harness's default for groups
     such as MMLU, `weight_by_size`), with a 95% interval from a bootstrap
@@ -438,6 +456,20 @@ def group(directories: list[str | Path]) -> dict[str, Any]:
     named = [t for t in tasks_seen if t]
     if len(set(named)) != len(named):
         raise ValueError(f"a task appears twice: {tasks_seen}")
+    # Tasks are told apart by their questions, not only their names.
+    seen: dict[str, str] = {}
+    for run in runs:
+        for record in run["passes"][0]["records"]:
+            key = record.get("item_sha256")
+            if key is None:
+                continue
+            if key in seen and seen[key] != run["name"] and not allow_overlap:
+                raise ValueError(
+                    f"{run['name']} and {seen[key]} share questions (the same "
+                    "item, by its hash); a group pools distinct tasks. Use "
+                    "--allow-overlap if that is intended"
+                )
+            seen.setdefault(key, run["name"])
     values = []
     rows = []
     for run in runs:
@@ -497,6 +529,20 @@ def group(directories: list[str | Path]) -> dict[str, Any]:
 _HUB = "https://huggingface.co"
 
 
+def _tree(url: str) -> list[dict]:
+    """Every entry of a Hub tree listing, following its pages (the `Link`
+    header's `rel="next"`)."""
+    entries: list[dict] = []
+    while url:
+        request = urllib.request.Request(url, headers={"User-Agent": "hermeval"})
+        with urllib.request.urlopen(request, timeout=120) as response:
+            entries += json.loads(response.read())
+            link = response.headers.get("Link") or ""
+        found = re.search(r'<([^>]+)>;\s*rel="next"', link)
+        url = found.group(1) if found else ""
+    return entries
+
+
 def _get(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "hermeval"})
     with urllib.request.urlopen(request, timeout=120) as response:
@@ -520,11 +566,9 @@ def fetch_dataset(
             "--revision must be a commit (40 hexadecimal characters), not a branch "
             "or tag, which can move"
         )
-    listing = json.loads(
-        _get(
-            f"{_HUB}/api/datasets/{urllib.parse.quote(repository, safe='/')}"
-            f"/tree/{revision}?recursive=true"
-        )
+    listing = _tree(
+        f"{_HUB}/api/datasets/{urllib.parse.quote(repository, safe='/')}"
+        f"/tree/{revision}?recursive=true"
     )
     paths = [entry["path"] for entry in listing if entry.get("type") == "file"]
 
@@ -536,7 +580,7 @@ def fetch_dataset(
         found = re.match(r"(.+?)(?:-\d{5}-of-\d{5})?\.(parquet|jsonl|json)$", parts[-1])
         if found and found.group(1) == split:
             return split
-        if split in parts[:-1]:
+        if split in parts[:-1] and parts[-1].endswith((".parquet", ".jsonl", ".json")):
             return split
         return None
 
@@ -677,9 +721,18 @@ def export_eee(
     engine = spec.get("engine") or {}
     dataset = spec.get("dataset") or {}
     task = manifest.get("task") or {}
+    imported = manifest.get("source") == "lm-evaluation-harness"
+    harness_run = manifest.get("harness") or {}
+    harness_args = _harness_model_args(
+        (harness_run.get("config") or {}).get("model_args")
+    )
     # The Hugging Face repository id when given; the served name otherwise,
-    # which may not be one.
-    model_id = model_id or model.get("name") or "unknown"
+    # which may not be one; for an imported harness run, the model in its
+    # configuration.
+    model_name = (
+        model.get("name") or harness_args.get("pretrained") or harness_args.get("model")
+    )
+    model_id = model_id or model_name or "unknown"
     developer = developer or (model_id.split("/")[0] if "/" in model_id else "unknown")
     benchmark = _slug(task.get("name") or dataset.get("name") or "evaluation")
     model_slug = _slug(model_id.split("/")[-1])
@@ -718,14 +771,18 @@ def export_eee(
                     "interaction_type": "single_turn",
                     "input": {
                         "raw": str(record.get("question") or ""),
-                        "reference": [str(record.get("expected"))],
+                        "reference": []
+                        if record.get("expected") is None
+                        else [str(record.get("expected"))],
                     },
                     "output": {"raw": [str(record.get("text", ""))]},
                     "answer_attribution": [
                         {
                             "turn_idx": 0,
                             "source": "output.raw",
-                            "extracted_value": str(record.get("predicted")),
+                            "extracted_value": ""
+                            if record.get("predicted") is None
+                            else str(record.get("predicted")),
                             "extraction_method": str(task.get("method") or "unknown"),
                             "is_terminal": True,
                         }
@@ -768,24 +825,39 @@ def export_eee(
             "evaluator_relationship": "third_party",
             "additional_details": details,
         },
+        # An imported run was evaluated by lm-evaluation-harness.
         "eval_library": {
-            "name": "hermeval",
-            "version": str(manifest.get("hermeval_version")),
+            "name": "lm_eval" if imported else "hermeval",
+            "version": str(
+                (harness_run.get("version") if imported else None)
+                or manifest.get("hermeval_version")
+                or "unknown"
+            ),
         },
         "model_info": {
-            "name": str(model.get("name")),
+            "name": str(model_name or "unknown"),
             "id": model_id,
-            "inference_engine": {
-                "name": str(engine.get("name")),
-                "version": str(engine.get("version")),
-            },
+            **(
+                {
+                    "inference_engine": {
+                        "name": str(engine["name"]),
+                        **(
+                            {"version": str(engine["version"])}
+                            if engine.get("version")
+                            else {}
+                        ),
+                    }
+                }
+                if engine.get("name")
+                else {}
+            ),
             "additional_details": {
                 "deployment_type": "externally_managed"
                 if engine.get("name") == "hosted"
-                else "self_deployed",
+                else ("unknown" if imported else "self_deployed"),
                 "model_availability": "closed_weights"
                 if engine.get("name") == "hosted"
-                else "open_weights",
+                else ("unknown" if imported else "open_weights"),
                 "quantisation": str(model.get("quantisation")),
                 "weights_sha256": str(
                     model.get("weights_sha256") or model.get("sha256")
@@ -857,8 +929,38 @@ def export_eee(
         },
     }
     path = folder / f"{run_id}.json"
-    path.write_text(json.dumps(aggregate, indent=2))
+    path.write_text(json.dumps(_known(aggregate), indent=2))
     return path
+
+
+def _known(value: Any) -> Any:
+    """The record without the values hermeval does not know: a key whose
+    value is None (or was written as "None") is left out, rather than
+    written as a model or engine called "None"."""
+    if isinstance(value, dict):
+        return {
+            key: _known(item)
+            for key, item in value.items()
+            if item is not None and item != "None"
+        }
+    if isinstance(value, list):
+        return [_known(item) for item in value]
+    return value
+
+
+def _harness_model_args(text: Any) -> dict[str, str]:
+    """The harness's model_args as recorded in its results (text or a
+    mapping)."""
+    if isinstance(text, dict):
+        return {str(k): str(v) for k, v in text.items()}
+    if not isinstance(text, str):
+        return {}
+    found = {}
+    for part in text.split(","):
+        key, _, value = part.partition("=")
+        if key.strip():
+            found[key.strip()] = value.strip()
+    return found
 
 
 def _slug(text: str) -> str:

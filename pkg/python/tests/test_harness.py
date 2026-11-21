@@ -132,7 +132,7 @@ def test_a_group_is_weighted_by_task_size(tmp_path):
         _samples(tmp_path / "samples_b_2026-11-21T10-00-00.jsonl", DATASET[:2], [0, 0]),
         tmp_path / "r",
     )
-    found = harness.group([one, two])
+    found = harness.group([one, two], allow_overlap=True)
     assert found["items"] == 6
     assert found["score"] == pytest.approx(3 / 6)
     assert found["macro_average"] == pytest.approx((0.75 + 0) / 2)
@@ -192,6 +192,9 @@ def _hub(monkeypatch, commit, paths, contents):
     monkeypatch.setattr(
         harness, "_get", lambda url: files[url.removeprefix(harness._HUB)]
     )
+    monkeypatch.setattr(
+        harness, "_tree", lambda url: json.loads(files[url.removeprefix(harness._HUB)])
+    )
 
 
 def test_fetch_dataset_needs_a_commit_and_writes_jsonl(tmp_path, monkeypatch):
@@ -248,3 +251,110 @@ def test_the_cli_commands(engine, write_spec, tmp_path, capsys):
     directory = capsys.readouterr().out.strip()
     main(["group", directory])
     assert "group: 100.0%" in capsys.readouterr().out
+
+
+def test_an_engine_clock_is_not_a_change_of_engine(
+    engine, write_spec, tmp_path, monkeypatch
+):
+    from hermeval import manifest
+
+    calls = iter(range(100))
+
+    def reported(endpoint):
+        # llama.cpp and vLLM give `created` as the current time on every call.
+        return {"data": [{"id": "fake-model", "created": 1795279429 + next(calls)}]}
+
+    monkeypatch.setattr(manifest, "engine_reported", reported)
+    spec = tmp_path / "engine.toml"
+    spec.write_text(
+        f'[local]\nendpoint = "{engine.endpoint}"\n[engine]\nname = "llama.cpp"\n'
+        'version = "77"\n[model]\nname = "fake-model"\n'
+    )
+    out = tmp_path / "out"
+    args = f"base_url={engine.endpoint}/completions,model=fake-model"
+    command = [sys.executable, "-c", f"import pathlib; pathlib.Path({str(out)!r}).mkdir()",
+               "--model_args", args, "--output_path", str(out)]  # fmt: skip
+    assert harness.run_harness(spec, command) == 0
+    written = json.loads((out / "hermeval-manifest.json").read_text())
+    assert written["engine_changed_during_run"] is False
+    # A different model afterwards is a change.
+    monkeypatch.setattr(
+        manifest, "engine_reported", lambda endpoint: {"data": [{"id": next(calls)}]}
+    )
+    out2 = tmp_path / "out2"
+    command[2] = f"import pathlib; pathlib.Path({str(out2)!r}).mkdir()"
+    command[-1] = str(out2)
+    assert harness.run_harness(spec, command) == 0
+    written = json.loads((out2 / "hermeval-manifest.json").read_text())
+    assert written["engine_changed_during_run"] is True
+
+
+def test_an_imported_run_exports_without_none(tmp_path):
+    samples = _samples(
+        tmp_path / "samples_sums_2026-11-21T10-00-00.jsonl", DATASET, [1, 0, 1, 1]
+    )
+    results = tmp_path / "results.json"
+    results.write_text(
+        json.dumps(
+            {
+                "lm_eval_version": "0.4.13",
+                "config": {
+                    "model": "local-completions",
+                    "model_args": "base_url=http://x/v1/completions,model=Qwen/Qwen2.5-0.5B-Instruct",
+                },
+            }  # fmt: skip
+        )
+    )
+    directory = harness.import_samples(samples, tmp_path / "r", results_path=results)
+    path = harness.export_eee(directory, tmp_path / "eee")
+    text = path.read_text() + path.with_name(path.stem + "_samples.jsonl").read_text()
+    assert '"None"' not in text
+    aggregate = json.loads(path.read_text())
+    assert aggregate["model_info"]["name"] == "Qwen/Qwen2.5-0.5B-Instruct"
+    assert aggregate["eval_library"] == {"name": "lm_eval", "version": "0.4.13"}
+    assert "inference_engine" not in aggregate["model_info"]
+    assert aggregate["model_info"]["additional_details"]["deployment_type"] == "unknown"
+
+
+def test_a_group_refuses_tasks_that_share_questions(tmp_path):
+    one = harness.import_samples(
+        _samples(
+            tmp_path / "samples_a_2026-11-21T10-00-00.jsonl", DATASET, [1, 1, 1, 0]
+        ),
+        tmp_path / "r",
+    )
+    two = harness.import_samples(
+        _samples(tmp_path / "samples_b_2026-11-21T10-00-00.jsonl", DATASET[:2], [0, 0]),
+        tmp_path / "r",
+    )
+    with pytest.raises(ValueError, match="share questions"):
+        harness.group([one, two])
+    assert harness.group([one, two], allow_overlap=True)["items"] == 6
+
+
+def test_the_hub_listing_follows_its_pages(monkeypatch):
+    pages = {
+        "https://huggingface.co/api/x?page=1": (b'[{"type": "file", "path": "a"}]',
+                                                '<https://huggingface.co/api/x?page=2>; rel="next"'),
+        "https://huggingface.co/api/x?page=2": (b'[{"type": "file", "path": "b"}]', ""),
+    }  # fmt: skip
+
+    class Reply:
+        def __init__(self, url):
+            self.body, link = pages[url]
+            self.headers = {"Link": link}
+
+        def read(self):
+            return self.body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(
+        harness.urllib.request, "urlopen", lambda r, timeout: Reply(r.full_url)
+    )
+    entries = harness._tree("https://huggingface.co/api/x?page=1")
+    assert [e["path"] for e in entries] == ["a", "b"]

@@ -249,7 +249,11 @@ Compare or with `hermeval report`.
 Many fixes are a value hermeval has already observed: the hash of your
 dataset, of the weights the engine loaded, of the rendered prompts. **Fill
 them in**, on the left, puts all of those into the spec, saves it and checks
-again:
+again. Suggested settings (two repeats, a cache turned off) change what is
+measured, so they have a button of their own, **Apply the settings**. Neither
+overwrites a pin that no longer matches, such as a changed prompt: the
+checklist says what changed, and you set the new value yourself (or with
+`hermeval pin --accept`):
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-8-checklist-hermetic-dark.png">

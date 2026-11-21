@@ -99,7 +99,9 @@ minutes.
 `hermeval check` prints a checklist and exits with status 1 when something
 blocks the run; `hermeval run` goes through the same checklist first and
 will not start until nothing is blocked. Each warning comes with the line
-to add, and in the UI **Fill them in** adds them all:
+to add, and in the UI **Fill them in** adds the values hermeval observed
+(**Apply the settings** adds the suggested settings, which change the
+experiment):
 
 ```text
 ok       dataset: the file matches the declared hash
@@ -135,7 +137,7 @@ is right ([more](outputs.md#hermetic)).
 |---|---|---|
 | `hermeval guide` | start here: the steps, what *hermetic* means and does not mean, why a run repeats its questions, and how to read a comparison | |
 | `hermeval check SPEC` | checks everything the run depends on, without sending a question | `--json` |
-| `hermeval pin SPEC` | writes every value the checklist offers into the spec (the dataset, weights and prompt hashes, the engine version, context length, repeats, hardware), changing only those lines and keeping comments: the UI's **Fill them in** on the command line. A pin that no longer matches (a changed prompt, say) is only listed, not overwritten | `--dry-run`, `--accept` (overwrite such pins too, after reading what changed) |
+| `hermeval pin SPEC` | writes what the checklist observed into the spec (the dataset, weights and prompt hashes, the engine version, the context length the engine reports, the hardware), changing only those lines and keeping comments: the UI's **Fill them in** on the command line. Suggested settings (repeats, `cache_prompt`) change the experiment and are only listed; a pin that no longer matches (a changed prompt, say) is only listed, not overwritten | `--dry-run`, `--settings` (also set the suggested settings), `--accept` (overwrite pins that no longer match, after reading what changed) |
 | `hermeval run SPEC` | runs the spec after the same checks as `check`; resumes if interrupted, on the same setup (hermeval revision, environment, engine configuration, weights, GPUs); prints the score and the results directory | `--out DIR` (default `results`), `--timeout SECONDS` per answer, `--resume-anyway` (continue a run another setup started; each difference recorded in its manifest) |
 | `hermeval report RUN...` | compares result directories; the first is the baseline | `--format markdown\|json\|csv`, `--margin POINTS` (equivalence test), `--adjust bh\|none` |
 | `hermeval ui [SPEC]` | edits, checks and runs a spec (default `run.toml`), and compares runs, in the browser | `--port` (default 8765), `--no-browser` |

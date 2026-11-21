@@ -58,6 +58,15 @@ class Check:
         return asdict(self)
 
 
+def is_setting(table: str, key: str) -> bool:
+    """Whether a suggested value is a choice about the experiment (a setting
+    in [settings] or [determinism], other than the context length the engine
+    reports) rather than something hermeval observed (a hash, a version, the
+    hardware). `hermeval pin` and the UI fill in observations; settings only
+    when asked."""
+    return table in ("settings", "determinism") and key != "context_length"
+
+
 def blocked(checks: list[Check]) -> bool:
     """True when at least one check stops the run."""
     return any(check.status == BLOCKED for check in checks)
@@ -1006,8 +1015,10 @@ def _hidden_defaults(spec, add, task=None) -> None:
             "no temperature is declared, so the engine's own applies (vLLM's from "
             "the model's generation_config.json, 0.7 for Qwen2.5); it has no "
             "neutral value hermeval could send",
-            "Add to [settings]: temperature = 0.0 (or the temperature you intend)",
-            [("settings", "temperature", 0.0)],
+            # Advice only: a temperature is the experiment's choice, so it is
+            # not offered as a value to fill in.
+            "Add to [settings] the temperature you intend (temperature = 0.0 "
+            "for repeatable answers).",
         )
     if "max_tokens" not in settings and generates:
         add(

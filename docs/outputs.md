@@ -508,8 +508,10 @@ It continues only on the setup that started it:
 Otherwise `hermeval run` refuses, naming each difference, so a manifest
 never describes answers from two setups. `--resume-anyway` (in the UI,
 **Continue a run started on another setup**) continues regardless
-and records each such continuation, with its differences, in the manifest
-under `resumed_anyway`.
+and records each such continuation, with its differences (a different
+hermeval revision or environment among them), in the manifest under
+`resumed_anyway`. Such a run's answers come from more than one setup, so it
+keeps at most the *verified* level.
 
 **Ctrl-C** stops a run at once: questions are sent at most
 `batching.concurrency` at a time, so nothing more is sent after the stop,

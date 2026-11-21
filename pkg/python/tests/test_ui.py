@@ -76,6 +76,10 @@ def test_fill_in_suggested_values(engine, write_spec, tmp_path):
     spec, count = L.apply_fixes(load_spec(path), checks)
     assert count >= 2
     assert len(spec["dataset"]["sha256"]) == 64
+    # Settings change the experiment: Fill them in leaves them alone, and
+    # the settings button applies them.
+    assert "cache_prompt" not in spec["settings"]
+    spec, count = L.apply_fixes(spec, checks, settings=True)
     assert spec["settings"]["cache_prompt"] is False
     assert len(spec["prompt"]["tokens_sha256"]) == 64
 
@@ -233,7 +237,10 @@ def test_every_field_button_and_report_column_has_a_tooltip(
     assert L.FORM_IDS <= set(TIPS.FIELDS), L.FORM_IDS - set(TIPS.FIELDS)
     # ... and every tip belongs to something on the page.
     assert set(TIPS.FIELDS) <= ids, set(TIPS.FIELDS) - ids
-    assert set(TIPS.BUTTONS) - {"apply"} <= ids, set(TIPS.BUTTONS) - ids
+    # The two fill-in buttons appear only when the checklist offers values.
+    assert set(TIPS.BUTTONS) - {"apply", "apply_settings"} <= ids, (
+        set(TIPS.BUTTONS) - ids
+    )
     assert page.count('class="hv-tip"') >= len(TIPS.FIELDS)
 
     # Every column heading the report can produce is explained.
