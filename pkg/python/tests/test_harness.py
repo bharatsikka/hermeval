@@ -248,3 +248,39 @@ def test_the_cli_commands(engine, write_spec, tmp_path, capsys):
     directory = capsys.readouterr().out.strip()
     main(["group", directory])
     assert "group: 100.0%" in capsys.readouterr().out
+
+
+def test_an_engine_clock_is_not_a_change_of_engine(
+    engine, write_spec, tmp_path, monkeypatch
+):
+    from hermeval import manifest
+
+    calls = iter(range(100))
+
+    def reported(endpoint):
+        # llama.cpp and vLLM give `created` as the current time on every call.
+        return {"data": [{"id": "fake-model", "created": 1795279429 + next(calls)}]}
+
+    monkeypatch.setattr(manifest, "engine_reported", reported)
+    spec = tmp_path / "engine.toml"
+    spec.write_text(
+        f'[local]\nendpoint = "{engine.endpoint}"\n[engine]\nname = "llama.cpp"\n'
+        'version = "77"\n[model]\nname = "fake-model"\n'
+    )
+    out = tmp_path / "out"
+    args = f"base_url={engine.endpoint}/completions,model=fake-model"
+    command = [sys.executable, "-c", f"import pathlib; pathlib.Path({str(out)!r}).mkdir()",
+               "--model_args", args, "--output_path", str(out)]  # fmt: skip
+    assert harness.run_harness(spec, command) == 0
+    written = json.loads((out / "hermeval-manifest.json").read_text())
+    assert written["engine_changed_during_run"] is False
+    # A different model afterwards is a change.
+    monkeypatch.setattr(
+        manifest, "engine_reported", lambda endpoint: {"data": [{"id": next(calls)}]}
+    )
+    out2 = tmp_path / "out2"
+    command[2] = f"import pathlib; pathlib.Path({str(out2)!r}).mkdir()"
+    command[-1] = str(out2)
+    assert harness.run_harness(spec, command) == 0
+    written = json.loads((out2 / "hermeval-manifest.json").read_text())
+    assert written["engine_changed_during_run"] is True
