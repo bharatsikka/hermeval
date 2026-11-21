@@ -74,7 +74,7 @@ def test_rouge_l_uses_the_longest_common_subsequence():
     ) == pytest.approx(0.75)
     assert scoring.rouge_l("a b c d", "a b c d") == 1.0
     assert scoring.rouge_l("x", "y") == 0.0
-    assert scoring.rouge_l("", "") == 1.0
+    assert scoring.rouge_l("", "") == 0.0
 
 
 def test_bleu():
@@ -259,3 +259,73 @@ def test_a_harness_task_decides_scoring():
     spec["task"]["sorce"] = "x"
     errors, _ = problems(spec)
     assert any("Did you mean source?" in e for e in errors), errors
+
+
+@pytest.mark.parametrize(
+    ("wrong", "right"),
+    [
+        ("完全错误的回答", "正确答案是北京"),  # Chinese
+        ("पेरिस", "बर्लिन"),  # Hindi
+        ("Париж", "Берлин"),  # Russian
+        ("باريس", "برلين"),  # Arabic
+    ],
+)
+def test_rouge_l_scores_other_scripts(wrong, right):
+    # A wrong answer in a script outside a-z once scored 1.0 (no words on
+    # either side counted as equal).
+    assert scoring.rouge_l(wrong, right) < 0.5
+    assert scoring.rouge_l(right, right) == 1.0
+    found = scoring.judge_text(wrong, right, "rouge_l", [], threshold=0.5)
+    assert not found["correct"]
+
+
+def test_rouge_l_with_no_words_scores_zero():
+    assert scoring.rouge_l("...", "Paris") == 0.0
+    assert scoring.rouge_l("Paris", "") == 0.0
+
+
+def test_words_keep_indic_vowel_signs_and_split_unspaced_scripts():
+    assert scoring.words("पेरिस") == ["पेरिस"]
+    assert scoring.words("東京") == ["東", "京"]
+    assert scoring.words("Don't panic") == ["don", "t", "panic"]
+
+
+def test_corpus_bleu_sums_counts_before_the_precisions():
+    counts = [
+        scoring.bleu_counts("the cat sat on the mat", ["the cat is on the mat"]),
+        scoring.bleu_counts("the cat is on the mat", ["the cat is on the mat"]),
+    ]
+    corpus = scoring.corpus_bleu(counts)
+    sentences = [
+        scoring.bleu("the cat sat on the mat", ["the cat is on the mat"]),
+        1.0,
+    ]
+    assert 0 < corpus < 1
+    assert corpus != pytest.approx(sum(sentences) / 2)
+    assert scoring.corpus_bleu([]) is None
+    # Corpus BLEU is not smoothed: no 4-gram in common anywhere gives 0.
+    assert scoring.corpus_bleu([scoring.bleu_counts("a dog", ["a dog runs"])]) == 0.0
+
+
+def test_judge_text_records_bleu_counts():
+    found = scoring.judge_text("the cat", "the cat sat", "bleu", [], threshold=0.1)
+    assert found["bleu_counts"]["length"] == 2
+    missing = scoring.judge_text("x", "the cat", "bleu", [], pattern=r"(\d+)")
+    assert missing["bleu_counts"]["length"] == 0
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        ("I believe it is B", "B"),
+        ("I think the answer is J", "J"),
+        ("A good guess would be C", "C"),
+        ("I", "I"),
+        ("A", "A"),
+        ("(I)", "I"),
+    ],
+)
+def test_ten_option_letters(response, expected):
+    labels = list("ABCDEFGHIJ")
+    choices = [f"choice {n}" for n in range(10)]
+    assert scoring.chosen_letter(response, labels, choices) == expected

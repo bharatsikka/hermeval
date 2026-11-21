@@ -206,6 +206,7 @@ def preflight(spec_path: str | Path, keep: dict | None = None) -> list[Check]:
     _dataset(spec, spec_path, add, task)
     _fewshot(spec, spec_path, add, task)
     _licence(spec, add)
+    _ignored_settings(spec, add)
     reachable = _engine(spec, add)
     configuration = None
     if reachable:
@@ -321,8 +322,10 @@ def _task(spec, spec_path, add):
                 "task",
                 BLOCKED,
                 engines.NO_PROMPT_LOGPROBS[name],
-                "Use vLLM or SGLang, which report the log-probabilities of "
-                "prompt tokens, or a task where the model writes its answer "
+                "Use vLLM, SGLang or the transformers reference engine "
+                "(`hermeval reference-server`, which runs on a CPU too), which "
+                "report the log-probabilities of prompt tokens, or a task where "
+                "the model writes its answer "
                 '(scoring.method = "multiple_choice").',
             )
         if render == "engine":
@@ -891,7 +894,20 @@ def _hidden_defaults(spec, add, task=None) -> None:
             "no answer length limit is declared, so the engine's own applies",
             "Add to [settings]: max_tokens = 512 (or the limit you intend)",
         )
-    if spec["engine"]["name"] == "ollama":
+    if (
+        spec["engine"]["name"] == "ollama"
+        and spec["prompt"].get("render", "engine") != "engine"
+        and "repeat_penalty" in engines.sampling(spec, "ollama-generate")
+    ):
+        add(
+            "hidden defaults",
+            OK,
+            "finished prompt text goes to Ollama's native API, and every request "
+            "sets the repetition penalty "
+            f"({engines.sampling(spec, 'ollama-generate')['repeat_penalty']}), "
+            "so Ollama's default does not apply",
+        )
+    elif spec["engine"]["name"] == "ollama":
         defaults = _observed(spec).get("generation_defaults") or {}
         if "repeat_penalty" not in defaults:
             add(
@@ -901,7 +917,9 @@ def _hidden_defaults(spec, add, task=None) -> None:
                 "its own default (1.1 in the versions studied), which changes "
                 "answers",
                 "Add `PARAMETER repeat_penalty 1.0` to the model's Modelfile "
-                "and run `ollama create` again.",
+                "and run `ollama create` again, or let hermeval apply the chat "
+                'template (`[prompt] render = "hermeval"`): requests through '
+                "Ollama's native API then set the penalty themselves.",
             )
         else:
             add(
@@ -909,6 +927,23 @@ def _hidden_defaults(spec, add, task=None) -> None:
                 OK,
                 f"the model sets repeat_penalty {defaults['repeat_penalty']}",
             )
+
+
+def _ignored_settings(spec, add) -> None:
+    """A declared sampling setting the engine does not take under that name
+    is ignored by it, and the run's record would claim a setting that had
+    no effect."""
+    ignored = engines.ignored_settings(spec)
+    if ignored:
+        name = spec["engine"]["name"]
+        accepted = ", ".join(sorted(engines.NEUTRAL_SAMPLING[name]))
+        add(
+            "settings",
+            BLOCKED,
+            f"{name} does not take {', '.join(ignored)} in a request, so it "
+            "would ignore the declared value",
+            f"Use {name}'s name for the setting ({accepted}).",
+        )
 
 
 # Sampling settings vLLM takes from the model's generation_config.json
@@ -969,6 +1004,17 @@ def _vllm_sampling_defaults(spec, spec_path, add, process, task=None) -> None:
             basis=basis,
         )
         return
+    sent = engines.sampling(spec, "chat")
+    unsent = [key for key in _VLLM_SAMPLING if key not in sent]
+    if not unsent:
+        add(
+            "hidden defaults",
+            OK,
+            "every sampling setting vLLM would take from the model's "
+            "generation_config.json is sent with each request (its neutral "
+            "value unless the spec sets one), so the file changes none",
+        )
+        return
     model = _model_location(spec, spec_path)
     config_path = model / "generation_config.json" if model else None
     if config_path is None or not config_path.is_file():
@@ -998,7 +1044,7 @@ def _vllm_sampling_defaults(spec, spec_path, add, process, task=None) -> None:
     applied = {}
     for key, neutral in _VLLM_SAMPLING.items():
         value = config.get(key)
-        if value is None or key in settings or value == neutral:
+        if value is None or key in sent or value == neutral:
             continue
         if key == "top_k" and _number(value) is not None and _number(value) < 1:
             continue

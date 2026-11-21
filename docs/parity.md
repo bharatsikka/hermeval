@@ -6,9 +6,12 @@ claim on a task you care about: run the same task, model and engine
 through both tools, then compare them question by question with
 `hermeval parity`.
 
-It needs a GPU for the engine (vLLM or SGLang, which report the
-probabilities of prompt tokens); the comparison itself runs anywhere. No
-result is recorded here yet: the first run is part of the GPU plan.
+It needs an engine that reports the probabilities of prompt tokens: vLLM
+or SGLang on a GPU, or the transformers reference engine (on a CPU for
+small models); the comparison itself runs anywhere. One result is
+recorded: on 378 MMLU elementary mathematics questions against the same
+vLLM server, the two tools picked the same choice on every one
+([the review's GPU results, E9](../experiments/review-gpu/RESULTS.md)).
 
 ## What is compared
 

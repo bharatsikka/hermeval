@@ -163,7 +163,8 @@ token F1, ROUGE-L or BLEU, with **Right from** as the threshold), the
 letter of a choice, or multiple choice by probability, where nothing is
 generated and each choice is scored by how probable the model finds it.
 The fields below the method apply to some methods only; each one's (i)
-says which. Multiple choice by probability needs vLLM or SGLang and the
+says which. Multiple choice by probability needs vLLM, SGLang or the
+transformers reference engine, and the
 prompt sent as text (**Who applies the model's chat template** on the
 Prompt tab: nobody, or hermeval); on another engine the tab's checklist
 says why it cannot run.

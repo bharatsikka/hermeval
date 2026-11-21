@@ -238,7 +238,7 @@ def test_engines_without_prompt_log_probabilities_are_refused(
     checks = preflight.preflight(spec)
     refused = [c for c in checks if c.name == "task" and c.status == "blocked"]
     assert refused and "prompt" in refused[0].message
-    assert "vLLM or SGLang" in refused[0].fix
+    assert "vLLM, SGLang or the transformers reference engine" in refused[0].fix
     with pytest.raises(ValueError, match="checklist"):
         run(spec, tmp_path / "r")
 

@@ -114,20 +114,25 @@ def test_the_run_records_how_many_prompts_repeat_their_start(
 # ---- vLLM's sampling defaults from generation_config.json
 
 
-def test_vllm_applies_the_models_repetition_penalty(
+def test_every_request_overrides_the_models_repetition_penalty(
     engine, write_spec, model_directory
 ):
+    # vLLM applied Qwen2.5's penalty because requests left it out. From 0.6.0
+    # every request sends the neutral value of every sampling setting.
     model_directory(generation=QWEN_DEFAULTS)
-    checks = preflight.preflight(spec_for(write_spec, render=False, engine_name="vllm"))
-    hidden = [c for c in named(checks, "hidden defaults") if "vLLM" in c.message]
-    (penalty,) = hidden
-    assert penalty.status == "warning"
-    # Temperature 0: of the file's settings, only the penalty changes answers.
-    assert "repetition_penalty 1.1" in penalty.message
-    assert "top_k" not in penalty.message
-    assert "--generation-config vllm" in penalty.fix
-    assert penalty.apply == [("settings", "repetition_penalty", 1.0)]
-    assert "hidden defaults" in preflight.missing_for(checks, "hermetic")
+    spec = spec_for(write_spec, render=False, engine_name="vllm")
+    checks = preflight.preflight(spec)
+    (vllm,) = [c for c in named(checks, "hidden defaults") if "vLLM" in c.message]
+    assert vllm.status == "ok"
+    assert "sent with each request" in vllm.message
+    from hermeval import engines, runner
+    import tomllib
+
+    loaded = tomllib.loads(spec.read_text())
+    body = runner.request_body(loaded, [{"role": "user", "content": "q"}])
+    assert body["repetition_penalty"] == 1.0
+    assert body["top_k"] == 0 and body["top_p"] == 1.0 and body["min_p"] == 0.0
+    assert engines.sampling(loaded)["temperature"] == 0.0
 
 
 def test_vllm_started_with_its_own_defaults(engine, write_spec, model_directory):
@@ -162,34 +167,59 @@ def test_a_penalty_set_in_the_spec_overrides_the_file(
     assert [c.status for c in vllm] == ["ok"]
 
 
-def test_sampling_above_temperature_zero_lists_every_default(
+def test_a_setting_the_requests_leave_out_is_listed(
     engine, write_spec, model_directory
 ):
+    # Temperature has no neutral value: a spec without it leaves the file's.
     model_directory(generation=QWEN_DEFAULTS)
     path = write_spec(
         "warm",
         engine_name="vllm",
         local_extra='model_path = "model"',
         model_sha256="",
-        settings="top_p = 1.0",
     )
-    path.write_text(path.read_text().replace("temperature = 0.0", "temperature = 0.7"))
+    path.write_text(path.read_text().replace("temperature = 0.0\n", ""))
     (defaults,) = [
         c
         for c in named(preflight.preflight(path), "hidden defaults")
         if "vLLM" in c.message
     ]
-    assert "repetition_penalty 1.1" in defaults.message
-    assert "top_k 20" in defaults.message
-    assert "top_p" not in defaults.message  # the spec sets it
-    assert "temperature" not in defaults.message  # likewise
+    assert defaults.status == "warning"
+    assert "temperature 0.7" in defaults.message
+    assert "repetition_penalty" not in defaults.message  # sent as 1.0
+    assert "top_k" not in defaults.message
 
 
-def test_vllm_without_a_readable_file(engine, write_spec):
+def test_vllm_needs_no_readable_file_when_everything_is_sent(engine, write_spec):
     checks = preflight.preflight(write_spec(engine_name="vllm"))
     vllm = [c for c in named(checks, "hidden defaults") if "vLLM" in c.message]
-    assert [c.status for c in vllm] == ["warning"]
-    assert "no local.model_path" in vllm[0].message
+    assert [c.status for c in vllm] == ["ok"]
+
+
+def test_the_neutral_block_per_engine(write_spec):
+    from hermeval import engines
+
+    def spec(name, **settings):
+        return {"engine": {"name": name}, "settings": {"temperature": 0, **settings}}
+
+    assert engines.sampling(spec("llama.cpp"))["repeat_penalty"] == 1.0
+    assert "repetition_penalty" not in engines.sampling(spec("llama.cpp"))
+    assert engines.sampling(spec("sglang"))["top_k"] == -1
+    assert engines.sampling(spec("hosted")) == {"temperature": 0}
+    assert engines.sampling(spec("transformers")) == {"temperature": 0}
+    # Ollama's chat route takes only the OpenAI keys; its native one all.
+    assert "repeat_penalty" not in engines.sampling(spec("ollama"), "chat")
+    assert engines.sampling(spec("ollama"), "ollama-generate")["repeat_penalty"] == 1.0
+    # A declared value wins, and the context length is never sent.
+    found = engines.sampling(spec("vllm", top_p=0.9, context_length=4096))
+    assert found["top_p"] == 0.9 and "context_length" not in found
+
+
+def test_a_setting_under_another_engines_name_blocks(engine, write_spec):
+    path = write_spec(engine_name="llama.cpp", settings="repetition_penalty = 1.0")
+    (found,) = named(preflight.preflight(path), "settings")
+    assert found.status == "blocked"
+    assert "repeat_penalty" in found.fix
 
 
 def test_a_generation_config_flag_the_command_line_contradicts_blocks(

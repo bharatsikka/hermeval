@@ -78,7 +78,25 @@ relative to the spec file.
 | `fewshot_sha256` | text | pins the examples file; a different file stops the run |
 
 **`[settings]`** (required): sent with every request, except
-`context_length`.
+`context_length`. With them, every request sends the neutral value of each
+other sampling setting the engine takes, so the engine has no default of
+its own left to apply (a model's `generation_config.json` in vLLM, a
+sampler an engine turns on by default):
+
+| Engine | Sent unless the spec sets it |
+|---|---|
+| llama.cpp | `top_k` 0, `top_p` 1, `min_p` 0, `typical_p` 1, `repeat_penalty` 1, `presence_penalty` 0, `frequency_penalty` 0, `mirostat` 0, `dry_multiplier` 0, `xtc_probability` 0, `top_n_sigma` −1 |
+| Ollama, finished text (`render = "hermeval"` or `"plain"`) | `top_k` 0, `top_p` 1, `min_p` 0, `typical_p` 1, `repeat_penalty` 1, `presence_penalty` 0, `frequency_penalty` 0 |
+| Ollama, its own template (`render = "engine"`) | `top_p` 1, `presence_penalty` 0, `frequency_penalty` 0: its OpenAI-compatible route takes no repetition penalty, so the checklist checks the Modelfile's |
+| vLLM | `top_k` 0, `top_p` 1, `min_p` 0, `repetition_penalty` 1, `presence_penalty` 0, `frequency_penalty` 0 |
+| SGLang | `top_k` −1, `top_p` 1, `min_p` 0, `repetition_penalty` 1, `presence_penalty` 0, `frequency_penalty` 0 |
+| transformers reference | nothing: it decodes greedily with no sampler |
+| hosted | nothing: a service's defaults are its own, and some reject sampling keys |
+
+`temperature`, `seed` and `max_tokens` have no neutral value and are the
+spec's to declare. The manifest records what was sent (`settings_sent`).
+A setting declared under another engine's name (`repetition_penalty` on
+llama.cpp) stops the run, since the engine would ignore it.
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -86,7 +104,7 @@ relative to the spec file.
 | `seed` | whole number | fixes the engine's random choices |
 | `max_tokens` | whole number | the longest answer; without it each engine uses its own limit |
 | `top_p`, `top_k`, `min_p` | number | sampling limits; they matter only above temperature 0 |
-| `repeat_penalty` (llama.cpp, Ollama), `repetition_penalty` (vLLM, SGLang), `presence_penalty`, `frequency_penalty`, `stop` | number, or text for `stop` | passed to the engine as given |
+| `repeat_penalty` (llama.cpp, Ollama), `repetition_penalty` (vLLM, SGLang), `presence_penalty`, `frequency_penalty`, `stop` | number, or text for `stop` | passed to the engine as given; the name must be the engine's |
 | `cache_prompt` | true/false | llama.cpp: `false` stops reuse of work between requests, which changes answers |
 | `logprobs`, `top_logprobs` | true/false, whole number | record token probabilities (and the 5 most likely alternatives) for token-level comparison; much slower on llama.cpp and Ollama (see [Recording token probabilities](#responsesjsonl)) |
 | `stream` | true/false | receive answers token by token, to time them; see [Streaming](#streaming-for-timing) |
@@ -279,6 +297,7 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 | `checklist` | what `hermeval check` left open when the run started (its warnings), its level, and the items only declared (`declared`) |
 | `model` | the hashes of the weights the engine loaded (`served`; for GGUF both `weights_sha256` and `weights_sha256_legacy`), whether they match the spec (`verified`), and which hash matched (`matched`: `weights_sha256`, `weights_sha256_legacy` or `sha256`) |
 | `dataset` | the dataset file's hash |
+| `settings_sent` | every setting each request carried: the declared ones and the neutral value of every other sampling setting the engine takes |
 | `prompts` | who applied the chat template (`render`), the template's source and hash, and the hashes and number of tokens of all rendered prompts |
 | `task` | how answers were scored: `source` (`spec` or `lm-evaluation-harness`), `method`, `kind` (`generate`, or `loglikelihood` for multiple choice by probability); for a harness task also its `name`, `version`, file and `sha256`, `metrics`, the dataset it names, its generation settings, and `notes` on what was not computed (such as a second filter pipeline) |
 | `engine_observed.version` | the version the engine reports about itself |

@@ -26,7 +26,8 @@ The quick start in full, the command line, the spec file and what a run writes. 
   normalisation), a regular expression, token F1, ROUGE-L or BLEU; multiple
   choice where the model writes a letter; and multiple choice by answer
   probability (acc and acc_norm, as lm-evaluation-harness scores MMLU, ARC
-  and HellaSwag) on vLLM and SGLang, refused with the reason on engines
+  and HellaSwag) on vLLM, SGLang and the transformers reference engine
+  (which runs on a CPU too), refused with the reason on engines
   that cannot report prompt probabilities. lm-evaluation-harness task files
   can define the task, pinned by hash, for the subset of their features
   hermeval supports. Each dataset's licence is recorded, with a warning
@@ -230,7 +231,8 @@ method = "multiple_choice"
 choices_field = "choices"      # the field holding the list of choices
 ```
 
-Multiple choice by probability (vLLM and SGLang), or an
+Multiple choice by probability (vLLM, SGLang, or on a CPU the
+transformers reference engine), or an
 lm-evaluation-harness task file as the task:
 
 ```toml

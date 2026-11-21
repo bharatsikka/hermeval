@@ -119,13 +119,15 @@ def render_messages(
 
 
 def request_body(spec: dict[str, Any], messages: list[dict[str, str]]) -> dict:
-    """The request sent to the engine: the messages and every setting.
+    """The request sent to the engine: the messages, every declared setting
+    and the neutral value of every other sampling setting the engine takes
+    (`engines.sampling`).
 
     `context_length` is set when the engine starts, not per request, so it is
     declared in the spec but not sent. A streamed request also asks for the
     token counts, which an engine sends last only when asked.
     """
-    settings = {k: v for k, v in spec["settings"].items() if k != "context_length"}
+    settings = engines.sampling(spec, "chat")
     served_name = spec["model"].get("served_name", spec["model"]["name"])
     body = {"model": served_name, "messages": messages, **settings}
     if settings.get("stream"):
@@ -304,6 +306,12 @@ def prepare(spec_path: str | Path, checked: dict | None = None) -> dict[str, Any
     record["prompts"]["render"] = spec["prompt"].get("render", "engine")
     record["prompts"]["template"] = rendered["template"]
     record["task"] = tasks.from_spec(spec, spec_path).describe()
+    # Every setting each request carries: the declared ones and the neutral
+    # value of every other sampling setting the engine takes.
+    mode = spec["prompt"].get("render", "engine")
+    record["settings_sent"] = engines.sampling(
+        spec, "chat" if mode == "engine" else engines.raw_route(spec["engine"]["name"])
+    )
     return {
         "spec": spec,
         "endpoint": endpoint,

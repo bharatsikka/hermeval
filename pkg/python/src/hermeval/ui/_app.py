@@ -58,6 +58,7 @@ TAB_CHECKS = {
     "Task": ("task", "prompt log-probabilities"),
     "Prompt": ("prompt", "chat template", "start token"),
     "Settings": (
+        "settings",
         "repeatability",
         "context length",
         "hidden defaults",
@@ -478,7 +479,8 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
             class_="hv-grid",
         ),
         _hint(
-            "Multiple choice by probability needs vLLM or SGLang, which report "
+            "Multiple choice by probability needs vLLM, SGLang or the "
+            "transformers reference engine, which report "
             "the probability of every prompt token, and the prompt sent as "
             "text (Prompt tab: plain, or hermeval). Choices in several fields, "
             "labels other than A, B, C, and the other keys in the spec "

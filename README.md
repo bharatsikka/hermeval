@@ -91,7 +91,10 @@ curl -L -o questions.jsonl https://raw.githubusercontent.com/openai/grade-school
 llama-server -m "$PWD/model.gguf" --port 8080 -c 4096 -np 1 --alias my-model
 ```
 
-Write the spec in the browser (`hermeval ui`), then check, run and compare:
+Write the spec in the browser (`nix run github:bharatsikka/hermeval#ui`, or
+`hermeval ui` in the shell with the UI, `nix develop
+github:bharatsikka/hermeval#ui`), or by hand from the annotated example in
+[Using hermeval](docs/usage.md); then check, run and compare:
 
 ```sh
 hermeval check run.toml
@@ -125,8 +128,10 @@ On an RTX 4090 with four engines, two model sizes and 500 GSM8K questions:
 - Batching without a deterministic mode changed 78–91% of answers between
   identical runs; vLLM's and SGLang's deterministic modes made ten repeats
   byte-identical.
-- Engines and precisions gave scores no test could tell apart, while 2–21%
-  of verdicts differed: equal scores, different questions right.
+- Engines and precisions gave scores no test could tell apart on 500
+  questions, while 2–17% of verdicts differed: similar scores, different
+  questions right. (vLLM's runs here had a hidden repetition penalty,
+  found in the second round; with it, vLLM differed on 21%.)
 - Run again on a second machine, five of six setups gave byte-identical
   answers.
 
@@ -135,7 +140,8 @@ Qwen2.5, Mistral and DeepSeek-R1-Distill models:
 
 - The deterministic setups (vLLM's and SGLang's modes, and a transformers
   reference engine) gave byte-identical answers on both GPU architectures;
-  the others differed on 0.4–7.4% of verdicts, with equivalent scores.
+  the others differed on 0.4–7.4% of verdicts, with no score difference
+  detected (differences up to about 5 points could not be ruled out).
 - vLLM had applied the repetition penalty in Qwen2.5's
   `generation_config.json`, which cost up to 4.2 points; and llama.cpp and
   Ollama added a second start token to Mistral's and DeepSeek's prompts.

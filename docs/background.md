@@ -8,21 +8,21 @@ The studies hermeval builds on, what our own runs found, which inputs hermeval v
 |---|---|
 | With weights, decoding settings and hardware fixed, the choice among five engines moved scores by up to 16.6 points (DeepSeek-R1-Distill-Qwen-7B on GSM8K). Almost all of it was Ollama's defaults: the other engines were within 0.2 points of each other, except LMDeploy, which added its own start token | [1] Table 1, §6.1 |
 | Setting Ollama's repetition penalty to 1.0 recovered 11.7 points on that model (1.7 on Llama 3.1 8B); removing the start token Ollama adds even in raw mode recovered 7–8 points | [1] §6.1 |
-| In bf16 under greedy decoding, batch size and the number and type of GPUs changed DeepSeek-R1-Distill-Qwen-7B's accuracy by up to 9%; fp16 varied less, fp32 least | [2] |
-| In a study of three ~1B models on one GPU, the variance between engines under deterministic decoding was roughly 39% of the variance seen with each engine's own defaults; the authors call this an approximation, not a causal decomposition | [3] §3.6 |
+| In bf16 under greedy decoding, batch size and the number and type of GPUs changed DeepSeek-R1-Distill-Qwen-7B's accuracy by up to 9% on AIME 2024 (30 questions, so a small-sample maximum); fp16 varied less, fp32 least. The authors propose LayerCast, which keeps weights in 16 bits and computes in fp32 | [2] |
+| In a study of three ~1B models on one GPU, the variance between engines under deterministic decoding was roughly 39% of the variance seen with each engine's own defaults; the authors call this an approximation, not a causal decomposition | [3] §4.2 |
 | Among 2,257 papers that ran models and released no code, 820 (36%) named the inference engine | [1] §7 |
 | With 32 questions in flight, vLLM and SGLang changed 78–91% of answers and 6–20% of verdicts between repeats of the same run; their deterministic modes made ten repeats byte-identical, and gave the same answers at 1, 8 and 32 in flight (0 of 500 differed) | ours, GPU; review E4 |
 | With one question at a time, only reused work (llama.cpp's prompt cache, vLLM's prefix cache at 1.5B, an Ollama model kept loaded) made answers change between repeats; turning it off made every answer repeat | ours, GPU |
 | Ollama's default repetition penalty changed a third of its answers and a fifth of its verdicts against llama.cpp on the same weights (score −3.0 points, not significant on 500 questions; [1] found 11.7 on a reasoning model); set to 1.0 and reloaded per question, Ollama gave llama.cpp's answers byte for byte | ours, GPU |
-| Across engines and precisions, no score difference was distinguishable on 500 questions after correction for several comparisons (paired 95% intervals up to −6.6 to +1.4 points; a difference needed about 4 points to be significant here, and about 6 to be found reliably), while 2–21% of verdicts differed. Before correction, batch-invariant vLLM was 4.8 points below llama.cpp at 1.5B (interval −8.8 to −0.8, p = 0.025; 0.150 adjusted). The first runs used bf16 on vLLM and SGLang and fp16 on llama.cpp; with precision matched (review E1), llama.cpp in fp16 still differed from every other setup, its own bf16 included, on 12.6–13.0% of verdicts, while among vLLM, SGLang and the reference precision explained the differences (fp16 against fp32 0.4–1.2%, bf16 5.6–5.8%) | ours, GPU; review E1, E2 |
+| Across engines and precisions, no score difference was distinguishable on 500 questions after correction for several comparisons (paired 95% intervals up to −6.6 to +1.4 points; a difference needed about 4 points to be significant here, and about 6 to be found reliably), while 2–21% of verdicts differed; the upper end is vLLM with the hidden repetition penalty found in the second round (below), and without it vLLM differed from llama.cpp on 13.0%. The first runs used bf16 on vLLM and SGLang and fp16 on llama.cpp; with precision matched (review E1), llama.cpp in fp16 still differed from every other setup, its own bf16 included, on 12.6–13.0% of verdicts, while among vLLM, SGLang and the reference precision explained the differences (fp16 against fp32 0.4–1.2%, bf16 5.6–5.8%) | ours, GPU; review E1, E2 |
 | The same chat template, applied by hermeval, gave the same 46,328 prompt tokens on all four engines | ours, GPU |
 | Run again on a second RTX 4090 (another data center, driver and CPU) from the 0.3.0 tag, five of six setups gave byte-identical answers (13,500 answers); batching without a deterministic mode reproduced its disagreement rate (91%), not its answers | ours, GPU |
-| On an A40 (Ampere) against an RTX 4090 (Ada), the transformers reference engine and vLLM's and SGLang's deterministic modes gave byte-identical answers; llama.cpp, Ollama and vLLM in fp16 differed on 0.4–1.4% of verdicts, vLLM in bf16 on 2.2–7.4%, every score equivalent within ±5 points. vLLM in bf16 also differed on 2.4% of verdicts between two A40 machines, where only its KV cache size differed | review E6 |
+| On an A40 (Ampere) against an RTX 4090 (Ada), the transformers reference engine and vLLM's and SGLang's deterministic modes gave byte-identical answers; llama.cpp, Ollama and vLLM in fp16 differed on 0.4–1.4% of verdicts, vLLM in bf16 on 2.2–7.4%, every score equivalent within ±5 points (the margin is explained below). vLLM in bf16 also differed on 2.4% of verdicts between two A40 machines, where only its KV cache size differed | review E6 |
 | vLLM applied the repetition penalty in Qwen2.5's `generation_config.json` (1.1 at 1.5B, 1.05 at 7B) unless started with `--generation-config vllm`, which cost 0.6–4.2 points; nothing but its log said so | review |
 | llama.cpp and Ollama added a second start token to Mistral's and DeepSeek's prompts when given finished text; removing it moved the scores +3.8 and +2.7 points (not significant after correction) | review E3 |
 | With a cache reusing work between requests, the order of the questions changed 17% of vLLM's answers (1.4% of llama.cpp's), but so did running the same order twice (60% for vLLM); with reuse off, order changed nothing | review E5 |
 | On one engine, changing the prompt's format changed 17.4–21.6% of verdicts, and dropping "step by step" cost 5.0 and 8.4 points (significant); changing the engine on one format changed 12.6–13.0% | review E8 |
-| Of five misconfigurations (wrong weights, short context, changed dataset, Ollama's default penalty, vLLM's prefix cache), `hermeval check` stopped or warned on each, and lm-evaluation-harness reported a score for each without a warning, a higher one for the wrong weights | review E7 |
+| Of five misconfigurations (wrong weights, short context, changed dataset, Ollama's default penalty, vLLM's prefix cache), `hermeval check` stopped or warned on each. lm-evaluation-harness, run against the same OpenAI-compatible server (`local-completions`, a mode in which it cannot see the weights), reported a score for each without a warning. Its `hf` and `vllm` modes load the weights themselves and record the model's revision; hermeval's check adds most in server modes | review E7 |
 | On 378 MMLU questions against the same vLLM server, hermeval and lm-evaluation-harness picked the same choice on every one | review E9 |
 
 Our findings come from two rounds. The first: 30 runs on one RTX 4090 and
@@ -38,6 +38,26 @@ stated each hypothesis before the runs). They show the tool working on
 real engines; with two GPU types, three model families and two benchmarks,
 they are still not general findings. See also the earlier [CPU
 feasibility runs](../experiments/feasibility/README.md).
+
+**"Equivalent" means within ±5 points, and that margin is wide.** The
+second round's plan chose ±5 points because, with 500 questions and the
+disagreement seen between engines, a paired test can reliably detect a
+difference of about 6 points; a narrower margin could not have been met.
+It was chosen for what the sample could show, not because 5 points is
+negligible: on GSM8K most effects worth arguing about are smaller, [1]
+found llama.cpp, SGLang and vLLM within 0.1 points of each other, and here
+the doubled start token (+3.8) and llama.cpp's fp16 against bf16 at 7B
+(+2.2, interval 0.2 to 4.4) would both count as "equivalent". Read every
+"equivalent" in these results as "no difference detected; differences up
+to about 5 points could not be ruled out". Showing equivalence within ±2
+points would take all 1,319 GSM8K questions and more than one benchmark.
+
+**[1]'s largest effects are on a reasoning model with long answers**,
+where a repetition penalty and an extra start token compound over
+thousands of tokens. Our runs use short GSM8K answers from small instruct
+models (and one reasoning model), so smaller effects than [1]'s (the
+DeepSeek penalty cost 3.7 points here against 11.7 there) are expected,
+not a contradiction.
 
 ### What is verified and what is only declared
 
@@ -59,7 +79,7 @@ to compare with. *Not covered* means neither.
 | Rendered prompt | verified | as tokens where the engine reports them (llama.cpp, vLLM); as finished text with `render = "hermeval"` on every engine; prompt token counts compared between runs |
 | Engine version | verified | against the version the engine reports about itself |
 | Engine build | verified when the engine runs on this machine | the executable of the process on the endpoint's port: a Nix store path (llama.cpp, Ollama), or the environment installed from hermeval's uv lock file (vLLM, SGLang) |
-| Sampling settings | sent | sent with every request, so the engine cannot use its own |
+| Sampling settings | sent | every request sends the declared settings and the neutral value of every other sampling setting the engine takes, so it has no default left to apply; a hosted service gets only the declared ones (see [the settings](outputs.md)) |
 | Engine defaults | recorded | what the engine would apply; Ollama's repetition penalty is checked, and vLLM's sampling defaults (`--generation-config` on its command line, the model's `generation_config.json`) |
 | Start token | verified on llama.cpp and vLLM, else inferred | a prompt whose first two tokens are the same; on Ollama, a chat template whose text starts with the start token |
 | Context length, slots, prefix cache | verified where reported | llama.cpp `/props`, vLLM `/v1/models` and `/metrics`, SGLang `/server_info` |
@@ -144,8 +164,8 @@ experiments rather than a general tool.
 ## References
 
 1. D. Pape, J. Evertz, L. Schönherr. "The Silent Hyperparameter: Quantifying
-   the Impact of Inference Backends on LLM Reproducibility." arXiv:2605.19537,
-   2026.
+   the Impact of Inference Backends on LLM Reproducibility." arXiv:2605.19537
+   (version 4, 18 November 2026; the figures quoted here are from it), 2026.
 2. J. Yuan, H. Li, X. Ding, W. Xie, Y.-J. Li, W. Zhao, K. Wan, J. Shi, X. Hu,
    Z. Liu. "Understanding and Mitigating Numerical Sources of
    Nondeterminism in LLM Inference." arXiv:2506.09501, 2025.
