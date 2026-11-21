@@ -42,6 +42,7 @@ FIELDS = [
     ("dataset", "items", "int"),
     ("dataset", "sha256", "text"),
     ("dataset", "content_sha256", "text"),
+    ("dataset", "source", "text"),
     ("dataset", "format", "text"),
     ("dataset", "licence", "text"),
     ("prompt", "system", "area"),

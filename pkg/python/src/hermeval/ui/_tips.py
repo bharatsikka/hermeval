@@ -40,8 +40,22 @@ FIELDS = {
     "other formats.",
     # Dataset
     "dataset__name": "A name for the question set, recorded with the run.",
-    "local__dataset_path": "The questions file: JSON Lines, one JSON object per line. "
-    "Not part of the spec's hash.",
+    "local__dataset_path": "Where your questions file is: a path relative to the "
+    "spec file's folder (questions.jsonl), or absolute (/data/gsm8k/test.jsonl). "
+    "JSON Lines, JSON, Parquet or CSV. The path is not pinned, the file's hashes "
+    "are, so the file can move. Don't have it? Get it from the Hugging Face Hub, "
+    "below.",
+    "dataset__source": "Where the file came from, recorded with the run, e.g. "
+    "hf://openai/gsm8k@<commit>/main/test. Download it fills it in; for a file "
+    "you got another way, write its origin here.",
+    "hub_repository": "The dataset's name on the Hugging Face Hub, as in its "
+    "address: openai/gsm8k for huggingface.co/datasets/openai/gsm8k.",
+    "hub_revision": "The commit to download, so that everyone gets the same data: "
+    "the full id from the dataset's Files and versions history (a branch name "
+    "such as main can move, so it is refused).",
+    "hub_config": "Some datasets have several configurations (GSM8K: main and "
+    "socratic). Leave empty if there is only one; hermeval says when one is needed.",
+    "hub_split": "Which part to download: usually test (or validation, train).",
     "dataset__items": "Use only the first N questions, in file order. 0 uses them all.",
     "scoring__question_field": "The field in each line that holds the question.",
     "scoring__answer_field": "The field that holds the reference answer: for the "
@@ -166,6 +180,8 @@ BUTTONS = {
     "what is measured, so they are never applied by Fill them in.",
     "hash_model": "Compute the model's fingerprint from the path above. Large files "
     "take a while.",
+    "hub_fetch": "Download that split once, as a JSON Lines file next to the spec, "
+    "and fill in the path, both hashes and where it came from. Disabled offline.",
     "hash_dataset": "Compute the questions file's fingerprints: its bytes and its "
     "rows.",
     "render": "Ask the engine, or apply the template here, and show the exact text the "

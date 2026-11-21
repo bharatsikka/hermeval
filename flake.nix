@@ -112,6 +112,14 @@
           # wheel through uv.
           linuxPyarrow = ps: pkgs.lib.optional pkgs.stdenv.isLinux ps.pyarrow;
           runShell = package: runShellWith package [ pkgs.llama-cpp pkgs.ollama ] linuxPyarrow;
+          # `nix run` apps get uv too, at this flake's Python, so that
+          # `fetch-dataset` (and the UI's Hub download) can read Parquet with
+          # pyarrow's wheel where hermeval's environment has no pyarrow.
+          uvForApps = ''
+            export PATH="${pkgs.uv}/bin:$PATH"
+            export UV_PYTHON_DOWNLOADS=never
+            export UV_PYTHON="${python}/bin/python3"
+          '';
           runShellWith = package: engines: extra:
             let runPython = python.withPackages (ps: [ package ] ++ extra ps);
             in pkgs.mkShell {
@@ -157,6 +165,7 @@
               type = "app";
               program = "${pkgs.writeShellScript "hermeval" ''
                 export HERMEVAL_NIX_REVISION="${revision}"
+                ${uvForApps}
                 exec ${hermeval}/bin/hermeval "$@"
               ''}";
               meta.description = "hermeval: check, run and compare LLM evaluations";
@@ -165,6 +174,7 @@
               type = "app";
               program = "${pkgs.writeShellScript "hermeval-ui" ''
                 export HERMEVAL_NIX_REVISION="${revision}"
+                ${uvForApps}
                 exec ${hermeval-with-ui}/bin/hermeval ui "$@"
               ''}";
               meta.description = "hermeval's browser UI";

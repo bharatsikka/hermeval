@@ -415,7 +415,15 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
         ),
         tags.div(
             text("dataset", "name", "Name", "my-questions"),
-            text("local", "dataset_path", "File", "questions.jsonl"),
+            tags.div(
+                text(
+                    "local",
+                    "dataset_path",
+                    "Dataset file (path)",
+                    "questions.jsonl, or /data/gsm8k/test.jsonl",
+                ),
+                ui.output_ui("dataset_where"),
+            ),
             number("dataset", "items", "Use the first (0 for all)", min=0),
             tags.div(),
             text("scoring", "question_field", "Question field", "question"),
@@ -445,6 +453,51 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
                 ),
             ),
             class_="hv-row",
+        ),
+        tags.details(
+            tags.summary("Don't have the file? Get it from the Hugging Face Hub"),
+            _hint(
+                "Downloads one split of a dataset once, at a fixed commit, as a "
+                "JSON Lines file next to the spec, and fills in the path, both "
+                "hashes and where it came from. Nothing is downloaded during a "
+                "run. On a machine with no network, copy the file in instead."
+            ),
+            tags.div(
+                ui.input_text(
+                    "hub_repository",
+                    _label("hub_repository", "Repository"),
+                    placeholder="for example openai/gsm8k",
+                ),
+                ui.input_text(
+                    "hub_revision",
+                    _label("hub_revision", "Commit"),
+                    placeholder="40 hexadecimal characters, from the dataset's history",
+                ),
+                ui.input_text(
+                    "hub_config",
+                    _label("hub_config", "Configuration (if it has several)"),
+                    placeholder="for example main",
+                ),
+                ui.input_text(
+                    "hub_split",
+                    _label("hub_split", "Split"),
+                    placeholder="for example test",
+                ),
+                class_="hv-grid",
+            ),
+            _button_tip(
+                "hub_fetch",
+                ui.input_action_button(
+                    "hub_fetch", "Download it", class_="btn-outline-secondary"
+                ),
+            ),
+            text(
+                "dataset",
+                "source",
+                "Where the file came from",
+                "filled in by Download it",
+            ),
+            class_="hv-details",
         ),
         ui.output_ui("dataset_preview"),
         ui.output_ui("checks_dataset"),
@@ -1365,6 +1418,87 @@ def make_app(path: str | Path) -> App:
             return _level_view(L.level_groups(checks()))
 
         # ---- previews
+
+        @render.ui
+        def dataset_where() -> Tag | None:
+            """Where the path points, and whether a file is there."""
+            from hermeval import datasets
+
+            typed = input.local__dataset_path().strip()
+            if not typed:
+                return None
+            target = resolve(typed)
+            if not target.is_file():
+                return tags.div(
+                    f"Not found: {target}",
+                    class_="hv-hint",
+                    style="color:var(--hv-bad)",
+                )
+            try:
+                kind = datasets.format_of(target, input.dataset__format() or None)
+            except ValueError:
+                kind = "?"
+            names = {
+                "jsonl": "JSON Lines",
+                "json": "JSON",
+                "parquet": "Parquet",
+                "csv": "CSV",
+            }
+            return tags.div(
+                f"Found: {target} ({names.get(kind, kind)})", class_="hv-hint"
+            )
+
+        @reactive.effect
+        @reactive.event(input.hub_fetch)
+        def _hub_fetch() -> None:
+            from hermeval import harness, suite
+
+            repository = input.hub_repository().strip()
+            revision = input.hub_revision().strip()
+            split = input.hub_split().strip()
+            config = input.hub_config().strip() or None
+            if suite.offline():
+                ui.notification_show(
+                    "hermeval is offline (--offline): copy the file in instead.",
+                    type="warning",
+                )
+                return
+            if not (repository and revision and split):
+                ui.notification_show(
+                    "Give the repository, the commit and the split.", type="warning"
+                )
+                return
+            name = suite.flat_name(repository, config, split)
+            target = path.parent / name
+            try:
+                with ui.Progress() as progress:
+                    progress.set(message="Downloading", detail=f"{repository} {split}")
+                    found = harness.fetch_dataset(
+                        repository, revision, split, target, config
+                    )
+            except (OSError, ValueError) as error:
+                message = str(error).replace(
+                    "choose one with --config", "write one in Configuration"
+                )
+                ui.notification_show(message, type="error", duration=12)
+                return
+            where = f"{config}/" if config else ""
+            ui.update_text("local__dataset_path", value=name)
+            ui.update_text("dataset__sha256", value=found["sha256"])
+            ui.update_text("dataset__content_sha256", value=found["content_sha256"])
+            ui.update_text(
+                "dataset__source", value=f"hf://{repository}@{revision}/{where}{split}"
+            )
+            # A new spec's placeholder name gives way to the dataset's.
+            if input.dataset__name().strip() in ("", "my-questions"):
+                ui.update_text("dataset__name", value=repository)
+            ui.notification_show(
+                f"Downloaded {found['rows']} rows to {name}. Save to keep it in the "
+                f"spec. Check the dataset's licence on its card: "
+                f"https://huggingface.co/datasets/{repository}",
+                type="message",
+                duration=8,
+            )
 
         @render.ui
         def dataset_preview() -> Tag:
