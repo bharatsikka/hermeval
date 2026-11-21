@@ -1295,7 +1295,8 @@ def make_app(path: str | Path) -> App:
                 parts += [
                     tags.p(
                         f"It also suggests {settings} setting"
-                        f"{'s' if settings != 1 else ''} that change the "
+                        f"{'s' if settings != 1 else ''} that "
+                        f"{'change' if settings != 1 else 'changes'} the "
                         "experiment (scoring, repeats, caches, concurrency), so "
                         "they are applied only on purpose.",
                         class_="hv-hint",
