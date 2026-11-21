@@ -562,3 +562,15 @@ def side_by_side(
             }
         )
     return rows
+
+
+def hub_parts(source: str) -> tuple[str, str, str, str]:
+    """hf://<repository>@<commit>/[<config>/]<split> as its four parts."""
+    if not source.startswith("hf://") or "@" not in source:
+        return "", "", "", ""
+    repository, _, rest = source[len("hf://") :].partition("@")
+    revision, _, where = rest.partition("/")
+    parts = where.split("/")
+    split = parts[-1] if parts and parts[-1] else ""
+    config = "/".join(parts[:-1])
+    return repository, revision, config, split

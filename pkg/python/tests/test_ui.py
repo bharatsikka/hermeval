@@ -397,13 +397,11 @@ def test_checklist_by_level():
 
 
 def test_hub_source_is_split_into_its_parts():
-    from hermeval.ui._app import _hub_parts
-
-    assert _hub_parts("hf://openai/gsm8k@abc/main/test") == (
+    assert L.hub_parts("hf://openai/gsm8k@abc/main/test") == (
         "openai/gsm8k",
         "abc",
         "main",
         "test",
     )
-    assert _hub_parts("hf://cais/mmlu@abc/test") == ("cais/mmlu", "abc", "", "test")
-    assert _hub_parts("my own file") == ("", "", "", "")
+    assert L.hub_parts("hf://cais/mmlu@abc/test") == ("cais/mmlu", "abc", "", "test")
+    assert L.hub_parts("my own file") == ("", "", "", "")

@@ -404,7 +404,7 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
         ui.output_ui("checks_model"),
     )
     # A spec downloaded from the Hub records where from: fill the Hub fields.
-    hub_source = _hub_parts(str(start.get("dataset__source") or ""))
+    hub_source = L.hub_parts(str(start.get("dataset__source") or ""))
     dataset_tab = ui.nav_panel(
         "Dataset",
         _lede(
@@ -996,18 +996,6 @@ def _report_table(markdown: str) -> Tag:
                 blocks.append(_caption(line.strip()))
     flush()
     return tags.div(*blocks, class_="hv-scroll")
-
-
-def _hub_parts(source: str) -> tuple[str, str, str, str]:
-    """hf://<repository>@<commit>/[<config>/]<split> as its four parts."""
-    if not source.startswith("hf://") or "@" not in source:
-        return "", "", "", ""
-    repository, _, rest = source[len("hf://") :].partition("@")
-    revision, _, where = rest.partition("/")
-    parts = where.split("/")
-    split = parts[-1] if parts and parts[-1] else ""
-    config = "/".join(parts[:-1])
-    return repository, revision, config, split
 
 
 def _caption(line: str) -> Tag:
