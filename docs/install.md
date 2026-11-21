@@ -19,7 +19,7 @@ hermeval is a Nix flake and a Python package.
 | `nix profile install github:bharatsikka/hermeval` | `hermeval` installed in your profile |
 
 Add `/<commit>` or `/<tag>` after the repository name for an exact version
-(for example `github:bharatsikka/hermeval/v0.6.2`). Nix remembers where a
+(for example `github:bharatsikka/hermeval/v0.6.3`). Nix remembers where a
 branch pointed for an hour; add `--refresh` to get the latest commit sooner.
 Everything comes from the NixOS binary cache except hermeval itself, which
 builds in about a minute the first time (and, for the UI, Shiny with two of

@@ -467,6 +467,8 @@ def _main(arguments: list[str] | None = None) -> None:
             )
         if not (changed or held or listed):
             print("nothing to fill in: the checklist offers no values")
+        elif not changed or options.dry_run:
+            print(f"{path} was not written")
         if changed and not options.dry_run:
             path.write_text(text)
             checks = preflight.preflight(path)

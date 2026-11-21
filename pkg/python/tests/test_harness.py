@@ -358,3 +358,17 @@ def test_the_hub_listing_follows_its_pages(monkeypatch):
     )
     entries = harness._tree("https://huggingface.co/api/x?page=1")
     assert [e["path"] for e in entries] == ["a", "b"]
+
+
+def test_an_import_without_results_has_an_unknown_lm_eval_version(tmp_path):
+    samples = _samples(
+        tmp_path / "samples_sums_2026-11-21T10-00-00.jsonl", DATASET, [1, 0, 1, 1]
+    )
+    directory = harness.import_samples(samples, tmp_path / "r")
+    aggregate = json.loads(harness.export_eee(directory, tmp_path / "eee").read_text())
+    assert aggregate["eval_library"] == {"name": "lm_eval", "version": "unknown"}
+
+
+def test_the_clock_filter_touches_only_the_model_list():
+    reported = {"data": [{"id": "m", "created": 1}], "time": 5}
+    assert harness._stable(reported) == {"data": [{"id": "m"}], "time": 5}

@@ -59,12 +59,16 @@ class Check:
 
 
 def is_setting(table: str, key: str) -> bool:
-    """Whether a suggested value is a choice about the experiment (a setting
-    in [settings] or [determinism], other than the context length the engine
-    reports) rather than something hermeval observed (a hash, a version, the
-    hardware). `hermeval pin` and the UI fill in observations; settings only
-    when asked."""
-    return table in ("settings", "determinism") and key != "context_length"
+    """Whether a suggested value is a choice about the experiment rather than
+    something hermeval observed (a hash, a version, the hardware): a setting
+    in [settings] (other than the context length the engine reports) or
+    [determinism], how answers are scored ([scoring]), how requests are
+    sent ([batching]) and who applies the chat template (`prompt.render`).
+    `hermeval pin` and the UI fill in observations; settings only when
+    asked."""
+    if table in ("settings", "determinism"):
+        return key != "context_length"
+    return table in ("scoring", "batching") or (table, key) == ("prompt", "render")
 
 
 def blocked(checks: list[Check]) -> bool:

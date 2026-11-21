@@ -13,6 +13,27 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-11-21
+
+### Fixed
+
+After a fourth expert review (of 0.6.2):
+
+- Multiple choice by letter credited an answer that opens with the article
+  "A" and names another choice in words ("A tricky question. The capital
+  is Rome.") to A, since 0.6.2. The "A" fallback now comes after the
+  choice's text, and a table of 36 phrasings (four and ten labels, both
+  directions of the "A" problem) guards the rule.
+- `hermeval pin` and **Fill them in** still wrote two experiment choices
+  as observations: the scoring method and the concurrency. `[scoring]`,
+  `[batching]` and `prompt.render` are now settings, like `[settings]` and
+  `[determinism]` (`pin --settings`, **Apply the settings**).
+- `export-eee` on a run imported without the harness's results file gave
+  hermeval's version as lm_eval's; it is "unknown".
+- The engine-changed check of `hermeval harness` leaves out only the model
+  list's `created`, so a configuration key named like a clock is still
+  compared; `pin` says when it did not write the file.
+
 ## [0.6.2] - 2026-11-21
 
 ### Changed
@@ -871,7 +892,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/bharatsikka/hermeval/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/bharatsikka/hermeval/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/bharatsikka/hermeval/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/bharatsikka/hermeval/compare/v0.5.0...v0.6.0
