@@ -30,6 +30,10 @@ After a fourth expert review (of 0.6.2):
   `[determinism]` (`pin --settings`, **Apply the settings**).
 - `export-eee` on a run imported without the harness's results file gave
   hermeval's version as lm_eval's; it is "unknown".
+- pyarrow 23.0.1 for `hermeval[hub]` and the `uv` path of
+  `fetch-dataset`, after a security advisory on 23.0.0 (a use-after-free in
+  reading Arrow IPC files with pre-buffering; hermeval reads Parquet only).
+  nixpkgs' Linux shells keep 23.0.0 until nixpkgs moves.
 - The engine-changed check of `hermeval harness` leaves out only the model
   list's `created`, so a configuration key named like a clock is still
   compared; `pin` says when it did not write the file.

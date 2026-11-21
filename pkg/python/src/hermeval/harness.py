@@ -636,10 +636,11 @@ def fetch_dataset(
     }
 
 
-# The pyarrow uv installs when hermeval's environment has none: the version
-# nixpkgs pins at this flake's commit, so every path reads Parquet with the
-# same library.
-PYARROW = "pyarrow==23.0.0"
+# The pyarrow uv installs when hermeval's environment has none, the same as
+# `hermeval[hub]` pins: 23.0.1, which fixes a use-after-free in reading Arrow
+# IPC files (hermeval reads Parquet only). nixpkgs' Linux shells have 23.0.0
+# until nixpkgs moves.
+PYARROW = "pyarrow==23.0.1"
 
 
 def _parquet_rows(data: bytes) -> list[dict]:
