@@ -121,8 +121,9 @@ combines one run per task into one score, each task weighted by its
 number of questions (the harness's `weight_by_size`, MMLU's default), with
 a 95% interval (Wilson's for a share right), the lowest level among the
 runs, and the plain mean of the task scores beside it. It refuses the same
-run twice, a task twice, and runs that differ in model, weights, engine or
-settings. Run each task's spec
+run twice, a task twice, runs that share questions (by each question's
+hash; `--allow-overlap` allows it), and runs that differ in model, weights,
+engine or settings. Run each task's spec
 first (a shell loop over task files), then group the result directories.
 
 ## Hugging Face datasets at a pinned commit

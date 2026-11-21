@@ -13,6 +13,47 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-11-21
+
+### Changed
+
+After a third expert review (of 0.6.1):
+
+- `hermeval pin` and the UI's **Fill them in** write only what hermeval
+  observed (hashes, versions, hardware, the context length the engine
+  reports). Suggested settings change the experiment: `pin` lists them,
+  `pin --settings` writes them, and the UI applies them with **Apply the
+  settings**. The *hidden defaults* warning for a missing temperature no
+  longer offers a value (0.6.1's `pin` wrote `temperature = 0.0`).
+- A run continued with `--resume-anyway` on another hermeval revision or
+  environment lists that among its differences and keeps at most the
+  *verified* level.
+
+### Fixed
+
+- `hermeval harness` reported `engine_changed_during_run` on every
+  llama.cpp run (and would on vLLM): `/v1/models` gives `created` as the
+  current time. Clocks are left out of the comparison.
+- Multiple choice by letter read "A best describes it." and other phrasings
+  with "A" before a verb outside a fixed list as no answer: when no other
+  label stands alone, the "A" is the label.
+- `export-eee` wrote the string "None" for what hermeval does not know (an
+  imported run's model and engine): such fields are left out, and an
+  imported run takes its model and evaluation library (lm_eval) from the
+  harness's configuration.
+- `hermeval group` accepted the same questions under two task names: runs
+  that share questions are refused unless `--allow-overlap`.
+- `hermeval fetch-dataset` read every file under a folder named after the
+  split, and only the first page of the Hub's file list: only data files
+  count, and every page is read. `hermeval[hub]` pins pyarrow 23.0.0, as
+  the uv path does.
+- The whole-file prompt pin cache keys on what the engine reports and the
+  build it runs, not only the declared version.
+- A streamed answer cut off three times stops the run with the question
+  and pass it was, and says a resume asks it again.
+- The UI's *declared* card says what it needs instead of "nothing blocks
+  the run" beside a "to fix" mark.
+
 ## [0.6.1] - 2026-11-21
 
 ### Fixed
@@ -830,7 +871,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/bharatsikka/hermeval/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/bharatsikka/hermeval/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/bharatsikka/hermeval/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/bharatsikka/hermeval/compare/v0.4.1...v0.5.0
