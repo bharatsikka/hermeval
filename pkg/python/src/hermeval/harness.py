@@ -34,7 +34,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from hermeval import metrics
+from hermeval import metrics, stats
 from hermeval.spec import canonical_json, sha256_file, sha256_text
 
 # ---- importing the harness's samples
@@ -154,14 +154,21 @@ def import_samples(
             record["graded"] = value
         if has_norm:
             record["correct_norm"] = float(_first(row["acc_norm"])) >= 0.5
+        if kind == "acc_norm":
+            record["correct_norm"] = value >= 0.5
         records.append(record)
     results = {}
     if results_path:
         results = json.loads(Path(results_path).read_text())
     task_name = rows[0].get("task_name") or _task_from_name(samples_path.name)
-    directory = Path(out) / f"harness-{task_name}-{sha256_file(samples_path)[:12]}"
+    # The metric and filter are part of the name: the same samples file
+    # imported with another metric or filter is another run.
+    directory = Path(out) / (
+        f"harness-{_slug(task_name)}-{used}-{_slug(chosen)}-"
+        f"{sha256_file(samples_path)[:12]}"
+    )
     directory.mkdir(parents=True, exist_ok=True)
-    metric_name = {"accuracy": "accuracy", "acc_norm": "accuracy", "mean": "mean"}[kind]
+    metric_name = {"accuracy": "accuracy", "acc_norm": "acc_norm", "mean": "mean"}[kind]
     manifest = {
         "hermeval_version": _version(),
         "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -237,6 +244,57 @@ def _hashes(folder: Path, since: float) -> dict[str, str]:
     return found
 
 
+def model_args(command: list[str]) -> dict[str, str]:
+    """The harness's --model_args (key=value pairs, comma-separated)."""
+    for index, word in enumerate(command):
+        text = None
+        if word == "--model_args" and index + 1 < len(command):
+            text = command[index + 1]
+        elif word.startswith("--model_args="):
+            text = word.split("=", 1)[1]
+        if text is not None:
+            found = {}
+            for part in text.split(","):
+                key, _, value = part.partition("=")
+                if key.strip():
+                    found[key.strip()] = value.strip()
+            return found
+    return {}
+
+
+def _where(url: str) -> tuple[str, int | None]:
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host in ("localhost", "::1"):
+        host = "127.0.0.1"
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    return host, port
+
+
+def command_problems(spec: dict[str, Any], command: list[str]) -> list[str]:
+    """Where the harness command does not talk to the engine the spec
+    describes: another address in `base_url`, or another model name."""
+    found = model_args(command)
+    problems = []
+    endpoint = spec["local"]["endpoint"]
+    base_url = found.get("base_url")
+    if base_url is None:
+        problems.append(
+            "the command gives no --model_args base_url, so it is not known which "
+            "engine the harness talks to"
+        )
+    elif _where(base_url) != _where(endpoint):
+        problems.append(
+            f"the harness talks to {base_url}, the spec's engine is at {endpoint}"
+        )
+    served = spec["model"].get("served_name", spec["model"].get("name"))
+    if found.get("model") and served and found["model"] != served:
+        problems.append(
+            f"the harness asks for model {found['model']}, the engine serves {served}"
+        )
+    return problems
+
+
 def run_harness(spec_path: str | Path, command: list[str], anyway: bool = False) -> int:
     """Check the engine (`preflight.engine_checks`), run the harness command
     if nothing blocks (or `anyway`), then write `hermeval-manifest.json` in
@@ -244,19 +302,37 @@ def run_harness(spec_path: str | Path, command: list[str], anyway: bool = False)
     block and `anyway` is not set)."""
     from hermeval import manifest, preflight
 
+    import time
+    import tomllib
+
     spec_path = Path(spec_path)
     checks = preflight.engine_checks(spec_path)
+    try:
+        spec = tomllib.loads(spec_path.read_text())
+        mismatches = command_problems(spec, command)
+    except (OSError, ValueError, KeyError):
+        spec, mismatches = {}, []
+    for problem in mismatches:
+        checks.append(
+            preflight.Check(
+                "harness command",
+                preflight.BLOCKED,
+                problem,
+                "Point the harness at the engine the spec checks (--model_args "
+                "base_url=...,model=...), or correct the spec.",
+            )
+        )
     print(preflight.as_text(checks))
     if preflight.blocked(checks) and not anyway:
         print("\nhermeval: not running the harness: fix the items above (or --anyway)")
         return 1
-    import time
-    import tomllib
-
-    spec = tomllib.loads(spec_path.read_text())
     endpoint = spec["local"]["endpoint"].rstrip("/")
+    before = manifest.engine_reported(endpoint)
+    configuration_before = _configuration(spec)
     started = time.time()
     status = subprocess.call(command)
+    after = manifest.engine_reported(endpoint)
+    configuration_after = _configuration(spec)
     folder = output_path(command)
     record = {
         "hermeval_version": _version(),
@@ -274,7 +350,12 @@ def run_harness(spec_path: str | Path, command: list[str], anyway: bool = False)
         "gpus": manifest.gpus(),
         "cuda": manifest.cuda_version(),
         "environment": manifest.environment(),
-        "engine_reported": manifest.engine_reported(endpoint),
+        "engine_reported": before,
+        "engine_reported_after": after,
+        # A change means the engine was restarted or swapped during the run.
+        "engine_changed_during_run": before != after
+        or configuration_before != configuration_after,
+        "engine_configuration": configuration_before,
         "output_files": _hashes(folder, started) if folder else {},
     }
     target = folder if folder else Path(".")
@@ -284,6 +365,47 @@ def run_harness(spec_path: str | Path, command: list[str], anyway: bool = False)
     )
     print(f"\nhermeval: wrote {target / 'hermeval-manifest.json'}")
     return status
+
+
+def _configuration(spec: dict[str, Any]) -> Any:
+    from hermeval import engines
+
+    try:
+        found = engines.configuration(
+            spec["local"]["endpoint"].rstrip("/"), spec["engine"]["name"]
+        )
+    except (OSError, ValueError, KeyError):
+        return None
+    # Counters that grow with every request are not the configuration.
+    reported = dict(found.get("reported") or {})
+    for key in list(reported):
+        if "prefix_cache" in key or key.endswith(("_total", "_count")):
+            reported.pop(key)
+    return {**found, "reported": reported}
+
+
+def _setup(manifest: dict[str, Any]) -> dict[str, Any]:
+    """What must be the same across a group's runs: the model and its
+    weights, the engine, and the settings (for imported harness runs, the
+    harness's model and generation settings)."""
+    spec = manifest.get("spec")
+    if spec:
+        return {
+            "engine": {
+                k: (spec.get("engine") or {}).get(k) for k in ("name", "version")
+            },
+            "model": {
+                k: (spec.get("model") or {}).get(k)
+                for k in ("name", "sha256", "weights_sha256", "quantisation")
+            },
+            "settings": manifest.get("settings_sent") or spec.get("settings"),
+        }
+    harness_config = (manifest.get("harness") or {}).get("config") or {}
+    return {
+        "harness_model": harness_config.get("model"),
+        "harness_model_args": harness_config.get("model_args"),
+        "gen_kwargs": harness_config.get("gen_kwargs"),
+    }
 
 
 # ---- groups of tasks
@@ -297,6 +419,25 @@ def group(directories: list[str | Path]) -> dict[str, Any]:
     import numpy as np
 
     runs = [metrics.load(d) for d in directories]
+    seen_paths = [str(Path(r["directory"]).resolve()) for r in runs]
+    if len(set(seen_paths)) != len(seen_paths):
+        raise ValueError("the same run is given twice")
+    setups = {run["name"]: _setup(run["manifest"]) for run in runs}
+    distinct = {json.dumps(v, sort_keys=True, default=str) for v in setups.values()}
+    if len(distinct) > 1:
+        raise ValueError(
+            "the runs differ in model, weights, engine or settings, so they are not "
+            "one group's tasks on one setup: "
+            + "; ".join(f"{name}: {setup}" for name, setup in setups.items())
+        )
+    tasks_seen = [
+        (r["manifest"].get("task") or {}).get("name")
+        or ((r["manifest"].get("spec") or {}).get("dataset") or {}).get("name")
+        for r in runs
+    ]
+    named = [t for t in tasks_seen if t]
+    if len(set(named)) != len(named):
+        raise ValueError(f"a task appears twice: {tasks_seen}")
     values = []
     rows = []
     for run in runs:
@@ -319,21 +460,33 @@ def group(directories: list[str | Path]) -> dict[str, Any]:
         raise ValueError(f"the runs use different metrics: {sorted(metrics_used)}")
     total = sum(len(v) for v in values)
     score = sum(v.sum() for v in values) / total
-    rng = np.random.default_rng(0)
-    draws = []
-    for _ in range(2000):
-        draws.append(
-            sum(v[rng.integers(0, len(v), len(v))].sum() for v in values) / total
-        )
-    low, high = np.quantile(draws, [0.025, 0.975])
+    metric = next(iter(metrics_used))
+    if metric in ("accuracy", "acc_norm"):
+        # Weighted by size, the group's score is the share right over all
+        # its questions: Wilson's interval, which does not collapse at 0% or
+        # 100%.
+        low, high = stats.wilson(float(sum(v.sum() for v in values)), total)
+    else:
+        rng = np.random.default_rng(0)
+        draws = []
+        for _ in range(2000):
+            draws.append(
+                sum(v[rng.integers(0, len(v), len(v))].sum() for v in values) / total
+            )
+        low, high = np.quantile(draws, [0.025, 0.975])
+    levels = [metrics.measure(run).get("level") for run in runs]
+    order = {"declared": 0, "verified": 1, "hermetic": 2, "reproduced": 3}
     macro = sum(r["score"] for r in rows) / len(rows)
     return {
         "tasks": rows,
         "items": total,
-        "metric": metrics_used.pop(),
+        "metric": metric,
         "score": float(score),
         "interval_low": float(low),
         "interval_high": float(high),
+        # The lowest level among the runs: the group is no better than its
+        # weakest task.
+        "level": min(levels, key=lambda level: order.get(level, -1)),
         # The plain mean of the task scores, which some papers report.
         "macro_average": macro,
     }
@@ -375,19 +528,34 @@ def fetch_dataset(
     )
     paths = [entry["path"] for entry in listing if entry.get("type") == "file"]
 
-    def matches(path: str) -> bool:
+    def split_of(path: str) -> str | None:
+        """The split a file holds, by its name: `test.jsonl`,
+        `test-00000-of-00001.parquet`, or `test/...` (exactly, so `train`
+        is not `train_sft`)."""
         parts = path.split("/")
-        name = parts[-1]
-        in_config = config is None or config in parts[:-1]
-        return (
-            in_config
-            and re.match(
-                rf"(.*[-_])?{re.escape(split)}([-_.].*)?\.(parquet|jsonl|json)$", name
-            )
-            is not None
-        )
+        found = re.match(r"(.+?)(?:-\d{5}-of-\d{5})?\.(parquet|jsonl|json)$", parts[-1])
+        if found and found.group(1) == split:
+            return split
+        if split in parts[:-1]:
+            return split
+        return None
 
-    chosen = sorted(p for p in paths if matches(p))
+    def config_of(path: str) -> str:
+        return "/".join(p for p in path.split("/")[:-1] if p not in ("data", split))
+
+    candidates = [p for p in paths if split_of(p)]
+    configs = sorted({config_of(p) for p in candidates})
+    if config is None and len(configs) > 1:
+        raise ValueError(
+            f"the {split} split exists in several configurations "
+            f"({', '.join(c or '(top level)' for c in configs)}); choose one with "
+            "--config"
+        )
+    chosen = sorted(
+        p
+        for p in candidates
+        if config is None or config_of(p) == config or config in p.split("/")[:-1]
+    )
     if not chosen:
         raise ValueError(
             f"no {split} files for {repository}"
@@ -398,16 +566,7 @@ def fetch_dataset(
     for path in chosen:
         data = _get(f"{_HUB}/datasets/{repository}/resolve/{revision}/{path}")
         if path.endswith(".parquet"):
-            try:
-                import io
-
-                import pyarrow.parquet as parquet
-            except ImportError as error:
-                raise ValueError(
-                    "the split is stored as Parquet, which needs pyarrow "
-                    '(pip install "hermeval[hub]")'
-                ) from error
-            rows += parquet.read_table(io.BytesIO(data)).to_pylist()
+            rows += _parquet_rows(data)
         elif path.endswith(".jsonl"):
             rows += [
                 json.loads(line) for line in data.decode().splitlines() if line.strip()
@@ -427,7 +586,71 @@ def fetch_dataset(
         "files": chosen,
         "rows": len(rows),
         "sha256": sha256_file(out),
+        "configs": configs,
     }
+
+
+# The pyarrow uv installs when hermeval's environment has none: the version
+# nixpkgs pins at this flake's commit, so every path reads Parquet with the
+# same library.
+PYARROW = "pyarrow==23.0.0"
+
+
+def _parquet_rows(data: bytes) -> list[dict]:
+    """The rows of a Parquet file: with pyarrow when installed, else with
+    pyarrow's own wheel through uv (which hermeval's Nix shell has; on
+    macOS, nixpkgs' pyarrow is built from source and is only in the `hub`
+    shell)."""
+    try:
+        import io
+
+        import pyarrow.parquet as parquet
+
+        return parquet.read_table(io.BytesIO(data)).to_pylist()
+    except ImportError:
+        pass
+    import shutil
+    import tempfile
+
+    uv = shutil.which("uv")
+    if uv is None:
+        raise ValueError(
+            "the split is stored as Parquet, which needs pyarrow: "
+            'pip install "hermeval[hub]", or run in hermeval\'s shell, which has uv'
+        )
+    reader = (
+        "import json, sys\n"
+        "import pyarrow.parquet as pq\n"
+        "for row in pq.read_table(sys.argv[1]).to_pylist():\n"
+        "    print(json.dumps(row, ensure_ascii=False, default=str))\n"
+    )
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "split.parquet"
+        source.write_bytes(data)
+        script = Path(folder) / "read.py"
+        script.write_text(reader)
+        done = subprocess.run(
+            [
+                uv,
+                "run",
+                "--no-project",
+                "--quiet",
+                "--with",
+                PYARROW,
+                "python",
+                "-I",
+                str(script),
+                str(source),
+            ],  # fmt: skip
+            capture_output=True,
+            text=True,
+        )
+    if done.returncode != 0:
+        raise ValueError(
+            "reading the Parquet file with uv and pyarrow failed: "
+            + done.stderr.strip()[-500:]
+        )
+    return [json.loads(line) for line in done.stdout.splitlines() if line.strip()]
 
 
 # ---- Every Eval Ever
@@ -436,7 +659,10 @@ EEE_SCHEMA = "0.3.0"
 
 
 def export_eee(
-    directory: str | Path, out: str | Path, developer: str | None = None
+    directory: str | Path,
+    out: str | Path,
+    developer: str | None = None,
+    model_id: str | None = None,
 ) -> Path:
     """Write a hermeval run as an Every Eval Ever aggregate record and its
     instance-level samples (schema 0.3.0), under
@@ -451,7 +677,9 @@ def export_eee(
     engine = spec.get("engine") or {}
     dataset = spec.get("dataset") or {}
     task = manifest.get("task") or {}
-    model_id = model.get("name") or "unknown"
+    # The Hugging Face repository id when given; the served name otherwise,
+    # which may not be one.
+    model_id = model_id or model.get("name") or "unknown"
     developer = developer or (model_id.split("/")[0] if "/" in model_id else "unknown")
     benchmark = _slug(task.get("name") or dataset.get("name") or "evaluation")
     model_slug = _slug(model_id.split("/")[-1])
@@ -578,9 +806,7 @@ def export_eee(
                     },
                 },
                 "metric_config": {
-                    "metric_id": "accuracy"
-                    if metric in ("accuracy", "acc_norm")
-                    else metric,
+                    "metric_id": metric,
                     "metric_name": metric,
                     "metric_unit": "proportion",
                     "lower_is_better": False,

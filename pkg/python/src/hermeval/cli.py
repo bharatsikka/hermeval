@@ -135,6 +135,12 @@ def _main(arguments: list[str] | None = None) -> None:
     pin.add_argument(
         "--dry-run", action="store_true", help="print what would change, write nothing"
     )
+    pin.add_argument(
+        "--accept",
+        action="store_true",
+        help="also overwrite pins that no longer match (a changed prompt, say), "
+        "after reading what changed; without it they are only listed",
+    )
 
     wrapped = commands.add_parser(
         "harness",
@@ -193,6 +199,11 @@ def _main(arguments: list[str] | None = None) -> None:
     export.add_argument("--out", default="eee", help="default: eee")
     export.add_argument(
         "--developer", help="the model's developer (default: from its name)"
+    )
+    export.add_argument(
+        "--model-id",
+        help="the model's Hugging Face repository id, e.g. Qwen/Qwen2.5-1.5B-Instruct "
+        "(default: the name the engine serves it under, which may not be one)",
     )
 
     browser = commands.add_parser(
@@ -364,7 +375,10 @@ def _main(arguments: list[str] | None = None) -> None:
     elif options.command == "group":
         from hermeval import harness
 
-        found = harness.group(options.runs)
+        try:
+            found = harness.group(options.runs)
+        except ValueError as error:
+            raise SystemExit(f"hermeval group: {error}") from None
         if options.json:
             print(json.dumps(found, indent=2))
         else:
@@ -377,7 +391,8 @@ def _main(arguments: list[str] | None = None) -> None:
                 f"group: {100 * found['score']:.1f}{unit} (95% interval "
                 f"{100 * found['interval_low']:.1f} to {100 * found['interval_high']:.1f}) "
                 f"on {found['items']} questions, weighted by size; macro average "
-                f"{100 * found['macro_average']:.1f}{unit}"
+                f"{100 * found['macro_average']:.1f}{unit}; "
+                f"level: {found['level']}"
             )
     elif options.command == "fetch-dataset":
         from hermeval import harness
@@ -395,12 +410,20 @@ def _main(arguments: list[str] | None = None) -> None:
         print("\nIn the spec:\n[dataset]")
         print(f'name = "{options.repository}"')
         print(f'split = "{options.split}"')
-        print(f'source = "hf://{options.repository}@{options.revision}"')
+        where = f"{options.config}/" if options.config else ""
+        print(
+            f'source = "hf://{options.repository}@{options.revision}/{where}'
+            f'{options.split}"  # {", ".join(found["files"])}'
+        )
         print(f'sha256 = "{found["sha256"]}"')
     elif options.command == "export-eee":
         from hermeval import harness
 
-        print(harness.export_eee(options.run, options.out, options.developer))
+        print(
+            harness.export_eee(
+                options.run, options.out, options.developer, options.model_id
+            )
+        )
     elif options.command == "pin":
         from hermeval.spec import set_in_text
 
@@ -409,6 +432,12 @@ def _main(arguments: list[str] | None = None) -> None:
         text = path.read_text()
         changed = []
         for item in checks:
+            if item.status == preflight.BLOCKED and item.apply and not options.accept:
+                print(
+                    f"not set: {item.name}: {item.message}\n  (a pin that no longer "
+                    "matches; if the change is intended, run again with --accept)"
+                )
+                continue
             for table, key, value in item.apply:
                 text = set_in_text(text, table, key, value)
                 changed.append(f"[{table}] {key} = {value!r}")

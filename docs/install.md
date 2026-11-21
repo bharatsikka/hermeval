@@ -14,11 +14,12 @@ hermeval is a Nix flake and a Python package.
 | `nix run github:bharatsikka/hermeval -- <command>` | `hermeval`, run once without installing (`-- --help` lists the commands) |
 | `nix develop github:bharatsikka/hermeval` | a shell with `hermeval`, llama.cpp, Ollama and uv |
 | `nix develop github:bharatsikka/hermeval#ui` | the same shell, with the browser UI |
+| `nix develop github:bharatsikka/hermeval#hub` | the UI shell with pyarrow, for `hermeval fetch-dataset` on Parquet datasets. On Linux every shell has pyarrow already (from nixpkgs' binary cache); on Apple Silicon Macs this one builds Apache Arrow from source the first time, which takes a while. Not on Intel Macs, where nixpkgs marks Arrow broken; there `fetch-dataset` uses pyarrow's own wheel through uv |
 | `nix shell github:bharatsikka/hermeval` | `hermeval` in your shell, for an engine you already have |
 | `nix profile install github:bharatsikka/hermeval` | `hermeval` installed in your profile |
 
 Add `/<commit>` or `/<tag>` after the repository name for an exact version
-(for example `github:bharatsikka/hermeval/v0.6.0`). Nix remembers where a
+(for example `github:bharatsikka/hermeval/v0.6.1`). Nix remembers where a
 branch pointed for an hour; add `--refresh` to get the latest commit sooner.
 Everything comes from the NixOS binary cache except hermeval itself, which
 builds in about a minute the first time (and, for the UI, Shiny with two of

@@ -162,8 +162,24 @@ def analyse(
     )
     for one, p_value in zip(compared, adjusted, strict=True):
         one["p_adjusted"] = p_value
+    # The test over every pass, adjusted the same way.
+    adjusted_mean = (
+        metrics.adjust([one["p_value_mean"] for one in compared])
+        if adjustment == "bh"
+        else [one["p_value_mean"] for one in compared]
+    )
+    for one, p_value in zip(compared, adjusted_mean, strict=True):
+        one["p_adjusted_mean"] = p_value
     scores = [one["score"] for one in measured]
     warnings = []
+    for one in measured:
+        if one.get("retried"):
+            warnings.append(
+                f"{one['name']}: {one['retried']} streamed answer"
+                f"{'s were' if one['retried'] != 1 else ' was'} cut off before the "
+                "engine finished and asked again; the stored answers are the "
+                "complete ones."
+            )
     for run, one in zip(runs, measured, strict=True):
         if not one["finished"]:
             warnings.append(
@@ -471,7 +487,12 @@ def table(
         ]
         if margin is not None:
             header += ["Equivalent within the margin", "90% interval"]
-        header += ["Difference over all passes", "Its 95% interval", "Its p"]
+        header += [
+            "Difference over all passes",
+            "Its 95% interval",
+            "Its p",
+            "Its adjusted p",
+        ]
         rows = []
         for c in compared:
             row = [
@@ -492,6 +513,7 @@ def table(
                 _points(c["difference_mean"]),
                 _range(c["difference_mean_low"], c["difference_mean_high"]),
                 f"{c.get('p_value_mean', c['p_value']):.3f}",
+                f"{c.get('p_adjusted_mean', c['p_adjusted']):.3f}",
             ]
             rows.append(row)
         lines += [
@@ -513,7 +535,9 @@ def table(
             "",
             "p: McNemar's exact test for a share right, Wilcoxon's signed-rank "
             "test for a mean, a paired bootstrap for corpus BLEU; over all passes, "
-            "on each question's mean over its passes. "
+            "on each question's mean over its passes: McNemar's test again when "
+            "every pass gave each question the same verdict, otherwise a "
+            "sign-flip permutation test (Wilcoxon's for a mean). "
             + adjusted_text
             + "Detectable difference (a share right only): the smallest difference "
             "a paired test on these questions would find with 80% power at the 5% "

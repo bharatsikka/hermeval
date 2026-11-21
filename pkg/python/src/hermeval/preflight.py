@@ -19,7 +19,13 @@ from pathlib import Path
 from typing import Any
 
 from hermeval import engines, machine, manifest
-from hermeval.spec import REQUIRED_TABLES, problems, sha256_file, sha256_text
+from hermeval.spec import (
+    REQUIRED_TABLES,
+    canonical_json,
+    problems,
+    sha256_file,
+    sha256_text,
+)
 
 OK, WARNING, BLOCKED = "ok", "warning", "blocked"
 
@@ -341,7 +347,12 @@ def _task(spec, spec_path, add):
         declared = spec["task"].get("sha256")
         what = (
             f"lm-evaluation-harness task {info['name']} (version {info['version']}, "
-            f"{info['output_type']}, zero-shot)"
+            f"{info['output_type']}, "
+            + (
+                f"{info['num_fewshot']} examples before each question)"
+                if info.get("num_fewshot")
+                else "zero-shot)"
+            )
         )
         if not declared:
             add(
@@ -511,6 +522,35 @@ def _fewshot(spec, spec_path, add, task) -> None:
         items = runner.load_items(dataset, spec["dataset"].get("items"))
         asked = {task.question(item) for item in items}
     except (OSError, ValueError, KeyError):
+        return
+    if harness_shots:
+        # The harness drops a question drawn as its own example, so an
+        # overlap leaves that question one example short of the harness's
+        # (when the few-shot split differs from the one evaluated).
+        if observed == sha256_file(dataset):
+            add(
+                "few-shot",
+                WARNING,
+                "local.fewshot_path is the dataset file itself: the examples come "
+                "from the questions asked",
+                "Use the task's few-shot split (fewshot_split, or its training or "
+                "validation split) as local.fewshot_path.",
+            )
+            return
+        keys = {canonical_json(item) for item in items}
+        overlap = sum(
+            canonical_json(doc) in keys for doc in task.harness["fewshot_docs"]
+        )
+        if overlap:
+            add(
+                "few-shot",
+                WARNING,
+                f"{_count(overlap, 'example')} in local.fewshot_path also among the "
+                "questions asked: such a question is dropped from its own examples, "
+                "and the model may see answers to the questions",
+                "Use the task's few-shot split, which should not share rows with "
+                "the split evaluated.",
+            )
         return
     overlap = sum(question in asked for question, _ in shots)
     if overlap:
@@ -959,6 +999,16 @@ def _hidden_defaults(spec, add, task=None) -> None:
     """
     settings = spec["settings"]
     generates = task is None or task.kind == "generate"
+    if "temperature" not in settings and generates:
+        add(
+            "hidden defaults",
+            WARNING,
+            "no temperature is declared, so the engine's own applies (vLLM's from "
+            "the model's generation_config.json, 0.7 for Qwen2.5); it has no "
+            "neutral value hermeval could send",
+            "Add to [settings]: temperature = 0.0 (or the temperature you intend)",
+            [("settings", "temperature", 0.0)],
+        )
     if "max_tokens" not in settings and generates:
         add(
             "hidden defaults",
@@ -1909,6 +1959,18 @@ def observed_hardware() -> dict[str, Any]:
     }
 
 
+def cpu_matches(declared: str, seen: str | None) -> bool:
+    """Whether the processor is the declared one: the same name, apart from
+    spacing, case and a trailing "CPU @ 1.40GHz" ("Apple M2" is not "Apple
+    M2 Pro", nor "i5-8257U" a whole name)."""
+
+    def core(text: str) -> str:
+        text = re.sub(r"\s+CPU\s*@.*$", "", text.strip(), flags=re.IGNORECASE)
+        return " ".join(text.lower().split())
+
+    return seen is not None and core(declared) == core(seen)
+
+
 def gpu_matches(declared: str, seen: str) -> bool:
     """Whether the GPU nvidia-smi names is the declared one: the declared
     words must be the last words of its name ("RTX 4090" is "NVIDIA GeForce
@@ -1968,7 +2030,7 @@ def _hardware(spec, add) -> None:
         problems.append(
             f"driver {', '.join(seen['drivers']) or 'none'}, not {declared['driver']}"
         )
-    if "cpu" in declared and declared["cpu"] not in (seen["cpu"] or ""):
+    if "cpu" in declared and not cpu_matches(declared["cpu"], seen["cpu"]):
         problems.append(f"the processor is {seen['cpu']}, not {declared['cpu']}")
     if "cpu_features" in declared and seen.get("cpu_features") is not None:
         wanted = sorted(set(declared["cpu_features"]))

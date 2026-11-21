@@ -174,7 +174,15 @@ class Task:
                 {
                     k: v
                     for k, v in self.harness.items()
-                    if k not in ("text", "choice", "target", "context", "prompt")
+                    if k
+                    not in (
+                        "text",
+                        "choice",
+                        "target",
+                        "context",
+                        "prompt",
+                        "fewshot_docs",
+                    )
                 }
             )
         if self.notes:
@@ -249,7 +257,7 @@ HARNESS_KEYS = {
     # [dataset] (hermeval reads the local JSONL file the spec pins).
     "dataset_path", "dataset_name", "dataset_kwargs",
     "training_split", "validation_split", "test_split", "fewshot_split",
-    # Few-shot examples: only zero-shot is run (see num_fewshot).
+    # Few-shot examples, drawn from local.fewshot_path (see num_fewshot).
     "fewshot_config", "num_fewshot", "fewshot_delimiter",
     # The prompt and the answer.
     "description", "doc_to_text", "doc_to_target", "doc_to_choice",
@@ -428,8 +436,8 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
         if key not in config:
             raise TaskError(f"{path.name} has no {key}")
 
-    def field_or_template(key: str):
-        value = config[key]
+    def field_or_template(key: str, source: dict | None = None):
+        value = (config if source is None else source)[key]
         if isinstance(value, int) and not isinstance(value, bool):
             return lambda item: value
         if not isinstance(value, str):
@@ -449,21 +457,25 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
     def text(item: dict[str, Any]) -> str:
         return describe(item) + str(text_of(item))
 
-    raw_target = field_or_template("doc_to_target")
     has_choices = "doc_to_choice" in config
 
-    def target(item: dict[str, Any]) -> Any:
-        value = raw_target(item)
-        if isinstance(value, str):
-            stripped = value.strip()
-            if stripped.isdigit() and has_choices:
-                return int(stripped)
-            if stripped.startswith("[") and stripped.endswith("]"):
-                try:
-                    return ast.literal_eval(stripped)
-                except (ValueError, SyntaxError):
-                    return value
-        return value
+    def target_from(raw_target):
+        def target(item: dict[str, Any]) -> Any:
+            value = raw_target(item)
+            if isinstance(value, str):
+                stripped = value.strip()
+                if stripped.isdigit() and has_choices:
+                    return int(stripped)
+                if stripped.startswith("[") and stripped.endswith("]"):
+                    try:
+                        return ast.literal_eval(stripped)
+                    except (ValueError, SyntaxError):
+                        return value
+            return value
+
+        return target
+
+    target = target_from(field_or_template("doc_to_target"))
 
     choice = None
     if output_type == "multiple_choice":
@@ -535,6 +547,37 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
         "generation": generation or None,
     }
     if num_fewshot:
+        settings = dict(config.get("fewshot_config") or {})
+        unknown = sorted(set(settings) - _FEWSHOT_KEYS)
+        if unknown:
+            raise TaskError(
+                f"{path.name}: fewshot_config {', '.join(unknown)} is not supported "
+                "(hermeval honours sampler, split, doc_to_text, doc_to_target, "
+                "doc_to_choice, target_delimiter and fewshot_delimiter there)"
+            )
+        functions = [k for k, v in settings.items() if isinstance(v, _Function)]
+        if functions:
+            raise TaskError(
+                f"{path.name}: fewshot_config {', '.join(functions)} runs Python "
+                "from the harness (!function), which hermeval does not run"
+            )
+        examples = {
+            "text": field_or_template("doc_to_text", settings)
+            if "doc_to_text" in settings
+            else text_of,
+            "target": target_from(field_or_template("doc_to_target", settings))
+            if "doc_to_target" in settings
+            else target,
+            "choice": _choices(environment, settings["doc_to_choice"])
+            if "doc_to_choice" in settings
+            else choice,
+            "target_delimiter": settings.get(
+                "target_delimiter", config.get("target_delimiter", " ")
+            ),
+            "fewshot_delimiter": settings.get(
+                "fewshot_delimiter", config.get("fewshot_delimiter", "\n\n")
+            ),
+        }
         _fewshot_context(
             task,
             spec,
@@ -545,6 +588,7 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
             int(declared.get("fewshot_seed", 1234)),
             text_of,
             describe,
+            examples,
         )
     task.notes = notes
     metric = declared.get("metric")
@@ -574,6 +618,13 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
     return task
 
 
+# fewshot_config keys hermeval honours (sampler and split besides).
+_FEWSHOT_KEYS = {
+    "sampler", "split", "doc_to_text", "doc_to_target", "doc_to_choice",
+    "target_delimiter", "fewshot_delimiter",
+}  # fmt: skip
+
+
 def _fewshot_context(
     task: Task,
     spec: dict[str, Any],
@@ -584,6 +635,7 @@ def _fewshot_context(
     seed: int,
     text_of,
     describe,
+    examples: dict[str, Any],
 ) -> None:
     """Few-shot examples as lm-evaluation-harness writes them: before each
     question, its description, then each example's text, the target
@@ -612,10 +664,13 @@ def _fewshot_context(
         )
     split = config.get("fewshot_split")
     same_split = split is not None and split == config.get("test_split")
-    delimiter = config.get("fewshot_delimiter", "\n\n")
-    target_delimiter = config.get("target_delimiter", " ")
+    # The examples' own fields and delimiters: fewshot_config's, else the
+    # task's (as the harness's sampler reads them).
+    delimiter = examples["fewshot_delimiter"]
+    target_delimiter = examples["target_delimiter"]
     harness = task.harness or {}
-    choice, target = harness.get("choice"), harness.get("target")
+    choice, target = examples["choice"], examples["target"]
+    example_text = examples["text"]
     draws: list[list[int]] = []
     rnd = random.Random(seed)
 
@@ -627,7 +682,7 @@ def _fewshot_context(
         return draws[position]
 
     def example(doc: dict[str, Any]) -> str:
-        content = str(text_of(doc))
+        content = str(example_text(doc))
         value = target(doc) if target else ""
         if isinstance(value, list):
             answer = str(value[0])
@@ -649,6 +704,7 @@ def _fewshot_context(
     harness["fewshot_sampler"] = sampler
     harness["fewshot_seed"] = seed
     harness["fewshot_sha256"] = sha256_file(path)
+    harness["fewshot_docs"] = docs
 
 
 def _choices(environment, value: Any):

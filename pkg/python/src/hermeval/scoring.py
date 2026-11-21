@@ -155,6 +155,9 @@ def token_f1(predicted: str, reference: str) -> float:
 # as ROUGE and BLEU tokenizers for Chinese, Japanese and Thai usually do.
 _UNSPACED = (
     "\u0e00-\u0e7f"  # Thai
+    "\u0e80-\u0eff"  # Lao
+    "\u1000-\u109f"  # Myanmar
+    "\u1780-\u17ff"  # Khmer
     "\u3040-\u30ff"  # Hiragana, Katakana
     "\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"  # CJK ideographs
     "\uac00-\ud7af"  # Hangul syllables
@@ -174,7 +177,16 @@ def _split(text: str, punctuation: bool) -> list[str]:
             if word:
                 found.append(word)
                 word = ""
-            found.append(ch)
+            # A combining mark (a Thai vowel above, a tone mark) belongs to
+            # the character before it.
+            if (
+                unicodedata.category(ch).startswith("M")
+                and found
+                and _UNSPACED_CHAR.match(found[-1][-1])
+            ):
+                found[-1] += ch
+            else:
+                found.append(ch)
         elif ch.isalnum() or (word and unicodedata.category(ch).startswith("M")):
             word += ch
         elif punctuation and ch == "_":
@@ -378,16 +390,29 @@ def reference_index(answer: Any, choices: list[str], labels: list[str]) -> int |
 
 
 def _word_not_label(label: str, after: str) -> bool:
-    """True when a label that is also an English word ("I", "A") is used as
-    the word: followed by a lower-case word ("I believe", "A good choice"),
-    other than a conjunction ("A or B" still names two labels)."""
+    """True when a label that is also an English word is used as the word:
+    "I" followed by a lower-case word ("I believe"), and "A" as an article
+    ("A good choice"). A label followed by a verb names the label ("A is
+    correct", "I seems right"), and one followed by a conjunction still names
+    a label ("A or B")."""
     if label not in ("I", "A"):
         return False
     following = re.match(r"\s+([a-z]+)", after)
-    return following is not None and following.group(1) not in _CONJUNCTIONS
+    if following is None:
+        return False
+    word = following.group(1)
+    if word in _CONJUNCTIONS or word in _VERBS:
+        return False
+    return True
 
 
 _CONJUNCTIONS = {"or", "and", "nor", "vs", "versus", "then"}
+# Words after a label that make it the subject: the label is named.
+_VERBS = {
+    "is", "was", "seems", "seem", "looks", "appears", "would", "should",
+    "must", "could", "might", "can", "will", "has", "fits", "matches",
+    "answers", "remains", "gives", "holds",
+}  # fmt: skip
 
 
 def chosen_letter(response: str, labels: list[str], choices: list[str]) -> str | None:

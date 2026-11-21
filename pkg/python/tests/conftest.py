@@ -15,6 +15,9 @@ import pytest
 class FakeEngine:
     def __init__(self):
         self.requests = []
+        # How many of the next streamed answers to cut off part-way, with no
+        # finish reason and no [DONE], as a dropped connection does.
+        self.cut_streams = 0
         # The weights file the engine says it loaded (/props, /api/show).
         self.model_path = None
         self.version = "b77-test"
@@ -94,6 +97,12 @@ class FakeEngine:
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
+                if engine.cut_streams > 0:
+                    engine.cut_streams -= 1
+                    for piece in pieces[: max(1, len(pieces) // 3)]:
+                        self.wfile.write(f"data: {json.dumps(piece)}\n\n".encode())
+                    self.wfile.flush()
+                    return
                 for piece in pieces:
                     self.wfile.write(f"data: {json.dumps(piece)}\n\n".encode())
                     self.wfile.flush()

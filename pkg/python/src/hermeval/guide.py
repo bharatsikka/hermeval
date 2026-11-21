@@ -37,8 +37,9 @@ SECTIONS: list[tuple[str, list[str]]] = [
             "2. Write a spec: the engine, the model, the dataset, the task (how "
             "an answer is scored), the prompt and the settings. The UI writes "
             "it for you; on the command line it is a TOML file.",
-            "3. Check it (`hermeval check`, or the Checklist). Every input is "
-            "compared with the files and with what the engine reports. An item to fix stops the "
+            "3. Check it (`hermeval check`, or the Checklist). Each input the "
+            "files or the engine can report is compared with them; the others "
+            "are listed as declared. An item to fix stops the "
             "run; an item to review leaves something unpinned or unrepeatable, "
             "and gives the line that pins it.",
             "4. Run it (`hermeval run`). It will not start while the checklist "

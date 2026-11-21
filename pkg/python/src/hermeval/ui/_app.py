@@ -1053,7 +1053,7 @@ def make_app(path: str | Path) -> App:
             spec, count = L.apply_fixes(current(), checks())
             if not count:
                 return
-            for check in checks():
+            for check in L.offered(checks()):
                 for table, key, value in check.apply:
                     target = L.field_id(table, key)
                     if target not in L.FORM_IDS:
@@ -1224,7 +1224,10 @@ def make_app(path: str | Path) -> App:
 
         @render.ui
         def apply_box() -> Tag | None:
-            count = sum(len(check.apply) for check in checks())
+            # A value that would overwrite a pin that no longer matches is
+            # not offered here: the change must be accepted on purpose
+            # (`hermeval pin --accept`, or the field itself).
+            count = sum(len(check.apply) for check in L.offered(checks()))
             if not count or unsaved():
                 return None
             return tags.div(
@@ -1696,7 +1699,14 @@ def server_with_runs(
                     class_="hv-empty",
                 )
             try:
-                return _report_table(report.table(directories))
+                text = report.table(directories)
+                # Options of the command line, which the UI does not have.
+                for flag in (
+                    " (`--adjust none` reports p unadjusted)",
+                    "; `--margin` tests equivalence",
+                ):
+                    text = text.replace(flag, "")
+                return _report_table(text)
             except ValueError as error:
                 return tags.div(f"Cannot compare: {error}", class_="hv-empty")
 

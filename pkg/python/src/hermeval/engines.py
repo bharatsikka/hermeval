@@ -105,7 +105,8 @@ _OLLAMA_OPTIONS = {"max_tokens": "num_predict"}
 # An engine then has no default left to apply (a model's
 # generation_config.json in vLLM, a sampler an engine turns on by default),
 # whatever the spec leaves out. The values switch each sampler off: top-k
-# over every token (0 on llama.cpp, Ollama and vLLM; -1 on SGLang), top-p
+# over every token (0 on llama.cpp and Ollama; -1 on vLLM, which every
+# release accepts, and SGLang), top-p
 # 1, min-p 0, no penalties, no Mirostat, DRY or XTC. Temperature, seed and
 # the token limit have no neutral value and are the spec's to declare. The
 # transformers reference engine decodes greedily with no sampler, so it
@@ -138,7 +139,7 @@ NEUTRAL_SAMPLING: dict[str, dict[str, Any]] = {
     },
     "ollama-chat": {"top_p": 1.0, "presence_penalty": 0.0, "frequency_penalty": 0.0},
     "vllm": {
-        "top_k": 0,
+        "top_k": -1,
         "top_p": 1.0,
         "min_p": 0.0,
         "repetition_penalty": 1.0,
