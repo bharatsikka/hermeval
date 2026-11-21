@@ -652,7 +652,10 @@ EEE_SCHEMA = "0.3.0"
 
 
 def export_eee(
-    directory: str | Path, out: str | Path, developer: str | None = None
+    directory: str | Path,
+    out: str | Path,
+    developer: str | None = None,
+    model_id: str | None = None,
 ) -> Path:
     """Write a hermeval run as an Every Eval Ever aggregate record and its
     instance-level samples (schema 0.3.0), under
@@ -667,7 +670,9 @@ def export_eee(
     engine = spec.get("engine") or {}
     dataset = spec.get("dataset") or {}
     task = manifest.get("task") or {}
-    model_id = model.get("name") or "unknown"
+    # The Hugging Face repository id when given; the served name otherwise,
+    # which may not be one.
+    model_id = model_id or model.get("name") or "unknown"
     developer = developer or (model_id.split("/")[0] if "/" in model_id else "unknown")
     benchmark = _slug(task.get("name") or dataset.get("name") or "evaluation")
     model_slug = _slug(model_id.split("/")[-1])

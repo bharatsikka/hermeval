@@ -100,7 +100,7 @@ DEFAULTS = {
 
 # The scoring methods, as the form names them.
 METHODS = {
-    "last_number": "The last number (default)",
+    "last_number": "The last number",
     "gsm8k": "A number, as GSM8K's study reads it",
     "exact_match": "Exact match",
     "regex": "Exact match of what a pattern reads",

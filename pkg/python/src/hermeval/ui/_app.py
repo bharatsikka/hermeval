@@ -1699,7 +1699,14 @@ def server_with_runs(
                     class_="hv-empty",
                 )
             try:
-                return _report_table(report.table(directories))
+                text = report.table(directories)
+                # Options of the command line, which the UI does not have.
+                for flag in (
+                    " (`--adjust none` reports p unadjusted)",
+                    "; `--margin` tests equivalence",
+                ):
+                    text = text.replace(flag, "")
+                return _report_table(text)
             except ValueError as error:
                 return tags.div(f"Cannot compare: {error}", class_="hv-empty")
 

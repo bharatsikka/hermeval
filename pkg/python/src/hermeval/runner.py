@@ -467,6 +467,28 @@ def whole_file_pin(
     rendered (`used`, the first ones) are reused; only the rest are
     rendered. None when a prompt has no such hash."""
     path = (spec_path.parent / spec["local"]["dataset_path"]).resolve()
+    # Rendering a whole file can take minutes on every check, so the result
+    # is kept in hermeval's cache, under everything it depends on: the
+    # file, the spec's prompt, task and model, the engine and the hashes
+    # of the prompts used (which change with the template or tokenizer).
+    key = sha256_text(
+        canonical_json(
+            {
+                "file": sha256_file(path),
+                "field": field,
+                "prompt": spec.get("prompt"),
+                "scoring": spec.get("scoring"),
+                "task": spec.get("task"),
+                "model": spec.get("model"),
+                "engine": {k: spec["engine"].get(k) for k in ("name", "version")},
+                "endpoint": endpoint,
+                "used": [p.get(field) if p else None for p in used],
+            }
+        )
+    )
+    cached = (_pin_cache() or {}).get(key)
+    if cached:
+        return cached
     every = load_items(path, None)
     prompts = list(used)
     if len(every) > len(used):
@@ -476,7 +498,45 @@ def whole_file_pin(
     hashes = [p.get(field) if p else None for p in prompts]
     if not hashes or not all(hashes):
         return None
-    return sha256_text("\n".join(hashes))
+    found = sha256_text("\n".join(hashes))
+    _pin_cache_store(key, found)
+    return found
+
+
+def _pin_file() -> Path | None:
+    from hermeval import machine
+
+    try:
+        folder = machine.cache_directory()
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder / "prompt-pins.json"
+    except OSError:
+        return None
+
+
+def _pin_cache() -> dict[str, str] | None:
+    path = _pin_file()
+    if path is None or not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def _pin_cache_store(key: str, value: str) -> None:
+    path = _pin_file()
+    if path is None:
+        return
+    cache = _pin_cache() or {}
+    cache[key] = value
+    # The most recent few hundred are enough.
+    if len(cache) > 500:
+        cache = dict(list(cache.items())[-500:])
+    try:
+        path.write_text(json.dumps(cache))
+    except OSError:
+        pass
 
 
 def _prompts_summary(spec: dict[str, Any], prompts: list, whole=None) -> dict[str, Any]:

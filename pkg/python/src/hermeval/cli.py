@@ -200,6 +200,11 @@ def _main(arguments: list[str] | None = None) -> None:
     export.add_argument(
         "--developer", help="the model's developer (default: from its name)"
     )
+    export.add_argument(
+        "--model-id",
+        help="the model's Hugging Face repository id, e.g. Qwen/Qwen2.5-1.5B-Instruct "
+        "(default: the name the engine serves it under, which may not be one)",
+    )
 
     browser = commands.add_parser(
         "ui",
@@ -414,7 +419,11 @@ def _main(arguments: list[str] | None = None) -> None:
     elif options.command == "export-eee":
         from hermeval import harness
 
-        print(harness.export_eee(options.run, options.out, options.developer))
+        print(
+            harness.export_eee(
+                options.run, options.out, options.developer, options.model_id
+            )
+        )
     elif options.command == "pin":
         from hermeval.spec import set_in_text
 

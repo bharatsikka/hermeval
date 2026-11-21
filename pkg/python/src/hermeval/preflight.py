@@ -999,6 +999,16 @@ def _hidden_defaults(spec, add, task=None) -> None:
     """
     settings = spec["settings"]
     generates = task is None or task.kind == "generate"
+    if "temperature" not in settings and generates:
+        add(
+            "hidden defaults",
+            WARNING,
+            "no temperature is declared, so the engine's own applies (vLLM's from "
+            "the model's generation_config.json, 0.7 for Qwen2.5); it has no "
+            "neutral value hermeval could send",
+            "Add to [settings]: temperature = 0.0 (or the temperature you intend)",
+            [("settings", "temperature", 0.0)],
+        )
     if "max_tokens" not in settings and generates:
         add(
             "hidden defaults",
@@ -1949,6 +1959,18 @@ def observed_hardware() -> dict[str, Any]:
     }
 
 
+def cpu_matches(declared: str, seen: str | None) -> bool:
+    """Whether the processor is the declared one: the same name, apart from
+    spacing, case and a trailing "CPU @ 1.40GHz" ("Apple M2" is not "Apple
+    M2 Pro", nor "i5-8257U" a whole name)."""
+
+    def core(text: str) -> str:
+        text = re.sub(r"\s+CPU\s*@.*$", "", text.strip(), flags=re.IGNORECASE)
+        return " ".join(text.lower().split())
+
+    return seen is not None and core(declared) == core(seen)
+
+
 def gpu_matches(declared: str, seen: str) -> bool:
     """Whether the GPU nvidia-smi names is the declared one: the declared
     words must be the last words of its name ("RTX 4090" is "NVIDIA GeForce
@@ -2008,7 +2030,7 @@ def _hardware(spec, add) -> None:
         problems.append(
             f"driver {', '.join(seen['drivers']) or 'none'}, not {declared['driver']}"
         )
-    if "cpu" in declared and declared["cpu"] not in (seen["cpu"] or ""):
+    if "cpu" in declared and not cpu_matches(declared["cpu"], seen["cpu"]):
         problems.append(f"the processor is {seen['cpu']}, not {declared['cpu']}")
     if "cpu_features" in declared and seen.get("cpu_features") is not None:
         wanted = sorted(set(declared["cpu_features"]))

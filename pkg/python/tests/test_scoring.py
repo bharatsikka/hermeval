@@ -339,3 +339,10 @@ def test_ten_option_letters(response, expected):
 def test_the_letter_a_with_four_labels(response, expected):
     choices = ["Paris", "Berlin", "Rome", "Madrid"]
     assert scoring.chosen_letter(response, list("ABCD"), choices) == expected
+
+
+def test_rouge_l_in_lao_and_khmer_and_thai_marks():
+    assert scoring.rouge_l("ສະບາຍດີຫຼາຍ", "ສະບາຍດີ") > 0.5
+    assert scoring.rouge_l("សួស្តី", "សួស្តីបង") > 0.5
+    # A Thai vowel above stays with the consonant before it.
+    assert scoring.words("ที่") == ["ที่"]

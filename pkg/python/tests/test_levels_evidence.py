@@ -126,3 +126,28 @@ def test_installed_packages_are_compared_with_the_lock(tmp_path):
     assert machine.lock_mismatches(lock, tmp_path / ".venv") == ["torch 2.9.0 -> 2.9.1"]
     (site / "torch-2.9.1.dist-info").rename(site / "torch-2.9.0.dist-info")
     assert machine.lock_mismatches(lock, tmp_path / ".venv") == []
+
+
+@pytest.mark.parametrize(
+    ("declared", "seen", "matches"),
+    [
+        (
+            "Intel(R) Core(TM) i5-8257U",
+            "Intel(R) Core(TM) i5-8257U CPU @ 1.40GHz",
+            True,
+        ),
+        ("i5-8257U", "Intel(R) Core(TM) i5-8257U CPU @ 1.40GHz", False),
+        ("Apple M2", "Apple M2 Pro", False),
+        ("apple  m2 pro", "Apple M2 Pro", True),
+    ],
+)
+def test_the_processor_matches_by_its_whole_name(declared, seen, matches):
+    assert preflight.cpu_matches(declared, seen) is matches
+
+
+def test_no_temperature_is_a_hidden_default(engine, write_spec):
+    path = write_spec()
+    path.write_text(path.read_text().replace("temperature = 0.0\n", ""))
+    found = [c for c in preflight.preflight(path) if "temperature" in c.message]
+    assert found and found[0].status == "warning"
+    assert ("settings", "temperature", 0.0) in found[0].apply

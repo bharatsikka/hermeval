@@ -131,7 +131,7 @@ def test_every_request_overrides_the_models_repetition_penalty(
     loaded = tomllib.loads(spec.read_text())
     body = runner.request_body(loaded, [{"role": "user", "content": "q"}])
     assert body["repetition_penalty"] == 1.0
-    assert body["top_k"] == 0 and body["top_p"] == 1.0 and body["min_p"] == 0.0
+    assert body["top_k"] == -1 and body["top_p"] == 1.0 and body["min_p"] == 0.0
     assert engines.sampling(loaded)["temperature"] == 0.0
 
 
@@ -182,7 +182,7 @@ def test_a_setting_the_requests_leave_out_is_listed(
     (defaults,) = [
         c
         for c in named(preflight.preflight(path), "hidden defaults")
-        if "vLLM" in c.message
+        if "generation_config.json to every" in c.message
     ]
     assert defaults.status == "warning"
     assert "temperature 0.7" in defaults.message
