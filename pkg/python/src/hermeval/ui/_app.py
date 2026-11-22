@@ -801,6 +801,90 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
         ),
         ui.output_ui("run_status"),
     )
+    suite_tab = ui.nav_panel(
+        "Suite",
+        _lede(
+            "Runs hermeval's core suite: GSM8K, ARC-Challenge and MMLU, as "
+            "lm-evaluation-harness defines them, against the engine and model "
+            "of the saved spec (its Engine, Model and Settings tabs). The data "
+            "is yours: a folder checked against the suite's lock file. Each "
+            "task runs with the same checks as Run, and continues where it "
+            "stopped when started again."
+        ),
+        _hint(
+            "The steps, the checklist and the other tabs describe the spec, "
+            "not the suite: the suite writes one spec per task in its results "
+            "folder. ARC and MMLU are scored by answer probability, which "
+            "llama.cpp and Ollama cannot give: with those, run GSM8K only."
+        ),
+        tags.div(
+            ui.input_text(
+                "suite_data", _label("suite_data", "Data folder"), value="data"
+            ),
+            ui.input_text(
+                "suite_out",
+                _label("suite_out", "Results folder"),
+                value="core-results",
+            ),
+            class_="hv-grid",
+        ),
+        _hint("Both relative to the spec file's folder."),
+        ui.input_checkbox_group(
+            "suite_benchmarks",
+            _label("suite_benchmarks", "Benchmarks"),
+            choices={
+                "gsm8k": "GSM8K (5-shot)",
+                "arc_challenge": "ARC-Challenge",
+                "mmlu": "MMLU (57 subjects)",
+            },
+            selected=["gsm8k", "arc_challenge", "mmlu"],
+            inline=True,
+        ),
+        tags.div(
+            ui.input_numeric(
+                "suite_limit",
+                _label("suite_limit", "Questions per task (0 for all)"),
+                value=0,
+                min=0,
+            ),
+            ui.input_numeric(
+                "suite_repeats",
+                _label("suite_repeats", "Repeats (0: the spec's)"),
+                value=0,
+                min=0,
+            ),
+            class_="hv-grid",
+        ),
+        tags.div(
+            _button_tip(
+                "suite_check",
+                ui.input_action_button(
+                    "suite_check", "Check the data", class_="btn-outline-secondary"
+                ),
+            ),
+            _button_tip(
+                "suite_fetch",
+                ui.input_action_button(
+                    "suite_fetch", "Fetch missing", class_="btn-outline-secondary"
+                ),
+            ),
+            _button_tip(
+                "suite_start",
+                ui.input_action_button(
+                    "suite_start", "Run the suite", class_="btn-primary"
+                ),
+            ),
+            _button_tip(
+                "suite_stop",
+                ui.input_action_button(
+                    "suite_stop", "Stop", class_="btn-outline-secondary"
+                ),
+            ),
+            class_="hv-actions",
+        ),
+        ui.output_ui("suite_data_status"),
+        ui.output_ui("suite_status"),
+    )
     compare_tab = ui.nav_panel(
         "Compare",
         _lede(
@@ -929,6 +1013,7 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
             settings_tab,
             checklist_tab,
             run_tab,
+            suite_tab,
             compare_tab,
             file_tab,
             id="tabs",
@@ -1670,7 +1755,13 @@ def make_app(path: str | Path) -> App:
                 tags.div(dump_spec(spec), class_="hv-out"),
             )
 
-    return App(app_ui, server_with_runs(server, path, lock, cancel, state))
+    # The suite's job, shared by every browser window like the run's.
+    suite_state: dict[str, Any] = {}
+    suite_cancel = threading.Event()
+    return App(
+        app_ui,
+        server_with_runs(server, path, lock, cancel, state, suite_state, suite_cancel),
+    )
 
 
 def server_with_runs(
@@ -1679,8 +1770,12 @@ def server_with_runs(
     lock: threading.Lock,
     cancel: threading.Event,
     state: dict[str, Any],
+    suite_state: dict[str, Any] | None = None,
+    suite_cancel: threading.Event | None = None,
 ) -> Any:
-    """The form's server, with the Run and Compare tabs added."""
+    """The form's server, with the Run, Suite and Compare tabs added."""
+    suite_state = {} if suite_state is None else suite_state
+    suite_cancel = threading.Event() if suite_cancel is None else suite_cancel
 
     def full(input: Any, output: Any, session: Any) -> None:
         server(input, output, session)
@@ -1780,6 +1875,204 @@ def server_with_runs(
             ui.notification_show(
                 "Stopping after the answers already asked for.", type="message"
             )
+
+        # ---- Suite (one job at a time, shared with Run)
+
+        def suite_paths() -> tuple[Path, Path]:
+            data = path.parent / (input.suite_data().strip() or "data")
+            out = path.parent / (input.suite_out().strip() or "core-results")
+            return data.resolve(), out.resolve()
+
+        def busy() -> bool:
+            with lock:
+                running = state["thread"] is not None and state["thread"].is_alive()
+                suite_running = (
+                    suite_state.get("thread") is not None
+                    and suite_state["thread"].is_alive()
+                )
+            return running or suite_running
+
+        def suite_job(kind: str, data: Path, out: Path, options: dict) -> None:
+            from hermeval import core, suite
+
+            def note(line: str) -> None:
+                with lock:
+                    suite_state.setdefault("log", []).append(line)
+
+            def on_task(number: int, total: int, name: str) -> None:
+                with lock:
+                    suite_state.update(task=number, tasks=total, name=name, stored=0)
+
+            def on_progress(stored: int, total: int, record: dict) -> None:
+                with lock:
+                    suite_state.update(stored=stored, total=total)
+
+            try:
+                if kind == "fetch":
+                    selected = core.chosen(options["only"])
+                    missing = {
+                        v.name
+                        for v in core.check_data(data, selected)
+                        if v.status == "missing"
+                    }
+                    for line in suite.fetch(core.lock_path(), data, missing):
+                        note(line)
+                    outcome = {"status": "fetched"}
+                else:
+                    summary = core.run_suite(
+                        path, data, out, say=note, cancel=suite_cancel,
+                        on_task=on_task, progress=on_progress, **options,
+                    )  # fmt: skip
+                    outcome = {"status": "finished", "summary": summary}
+            except runner.Stopped:
+                outcome = {"status": "stopped"}
+            except Exception as error:  # shown to the user, not raised
+                outcome = {"status": "failed", "error": str(error)}
+            with lock:
+                suite_state.update(outcome)
+
+        def suite_options() -> dict:
+            only = list(input.suite_benchmarks() or [])
+            return {
+                "only": only,
+                "limit": int(input.suite_limit() or 0) or None,
+                "repeats": int(input.suite_repeats() or 0) or None,
+                "allow_mismatch": input.allow_mismatch(),
+                "resume_anyway": input.resume_anyway(),
+            }
+
+        def start_suite(kind: str) -> None:
+            if busy():
+                ui.notification_show("A run is already going.", type="warning")
+                return
+            if not path.exists():
+                ui.notification_show("Save the spec first.", type="warning")
+                return
+            options = suite_options()
+            if not options["only"]:
+                ui.notification_show("Choose at least one benchmark.", type="warning")
+                return
+            data, out = suite_paths()
+            if kind == "fetch":
+                options = {"only": options["only"]}
+            suite_cancel.clear()
+            thread = threading.Thread(
+                target=suite_job, args=(kind, data, out, options), daemon=True
+            )
+            with lock:
+                suite_state.clear()
+                suite_state.update(status=kind, thread=thread, log=[])
+            thread.start()
+            suite_nudged.set(suite_nudged() + 1)
+
+        suite_nudged = reactive.value(0)
+        checked_data = reactive.value(None)
+
+        @reactive.effect
+        @reactive.event(input.suite_check)
+        def _suite_check() -> None:
+            from hermeval import core
+
+            only = list(input.suite_benchmarks() or [])
+            if not only:
+                ui.notification_show("Choose at least one benchmark.", type="warning")
+                return
+            data, _ = suite_paths()
+            limit = int(input.suite_limit() or 0) or None
+            checked_data.set(
+                (data, core.check_data(data, core.chosen(only), False, limit))
+            )
+
+        @reactive.effect
+        @reactive.event(input.suite_fetch)
+        def _suite_fetch() -> None:
+            start_suite("fetch")
+
+        @reactive.effect
+        @reactive.event(input.suite_start)
+        def _suite_start() -> None:
+            start_suite("run")
+
+        @reactive.effect
+        @reactive.event(input.suite_stop)
+        def _suite_stop() -> None:
+            suite_cancel.set()
+            suite_nudged.set(suite_nudged() + 1)
+            ui.notification_show(
+                "Stopping after the answers already asked for.", type="message"
+            )
+
+        @render.ui
+        def suite_data_status() -> Tag:
+            found = checked_data()
+            if found is None:
+                return tags.div()
+            data, verdicts = found
+            counts: dict[str, int] = {}
+            for verdict in verdicts:
+                counts[verdict.status] = counts.get(verdict.status, 0) + 1
+            rows = [
+                tags.tr(tags.td(v.status), tags.td(v.name), tags.td(v.message))
+                for v in verdicts
+                if v.status not in ("ok", "same-content")
+            ]
+            summary = ", ".join(f"{n} {status}" for status, n in sorted(counts.items()))
+            return tags.div(
+                tags.div(f"Data in {data}: {summary}", class_="hv-out-label"),
+                tags.table(tags.tbody(*rows), class_="hv-table")
+                if rows
+                else tags.div(),
+            )
+
+        @render.ui
+        def suite_status() -> Tag:
+            suite_nudged()
+            with lock:
+                now = dict(suite_state)
+                log = list(suite_state.get("log") or [])
+            status = now.get("status")
+            if status in ("run", "fetch"):
+                reactive.invalidate_later(1)
+            if not status:
+                return tags.div(
+                    "No suite run yet. Save the spec, check the data, then press "
+                    "Run the suite.",
+                    class_="hv-empty",
+                )
+            parts: list[Any] = []
+            if status == "fetch":
+                parts.append(tags.div("Fetching", class_="hv-status pending"))
+            elif status == "run":
+                task, tasks = now.get("task"), now.get("tasks")
+                where = (
+                    f"task {task} of {tasks}: {now.get('name')}, "
+                    f"{now.get('stored', 0)} of {now.get('total') or '?'} answers"
+                    if task
+                    else "checking the data and the engine"
+                )
+                parts.append(tags.div(f"Running: {where}", class_="hv-status pending"))
+            elif status == "failed":
+                parts.append(
+                    tags.div(f"Failed: {now.get('error')}", class_="hv-status bad")
+                )
+            elif status == "stopped":
+                parts.append(
+                    tags.div(
+                        "Stopped. Run the suite again to continue.",
+                        class_="hv-status neutral",
+                    )
+                )
+            elif status == "fetched":
+                parts.append(tags.div("Fetched.", class_="hv-status ok"))
+            if log:
+                parts.append(tags.div("\n".join(log[-12:]), class_="hv-out"))
+            summary = now.get("summary")
+            if status == "finished" and summary:
+                from hermeval import core
+
+                parts.append(tags.div("Finished", class_="hv-status ok"))
+                parts.append(_report_table(core.as_markdown(summary)))
+            return tags.div(*parts, class_="hv-run")
 
         @render.ui
         def run_status() -> Tag:

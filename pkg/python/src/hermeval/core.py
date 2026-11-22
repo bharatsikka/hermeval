@@ -252,7 +252,15 @@ def spec_for(
         # pinned as it is.
         spec["prompt"]["fewshot_sha256"] = sha256_file(shots)
     settings = {"temperature": 0.0, "seed": 0}
-    settings.update(engine.get("settings") or {})
+    # Where answers stop and how long they may be are the task's: an engine
+    # spec that is a whole spec (the UI's) may carry its own for another task.
+    settings.update(
+        {
+            k: v
+            for k, v in (engine.get("settings") or {}).items()
+            if k not in ("stop", "max_tokens")
+        }
+    )
     if config.get("output_type", "generate_until") == "generate_until":
         # What the task asks of generation is the suite's, not the engine
         # spec's: where answers stop, and how long they may be.
@@ -441,10 +449,16 @@ def run_suite(
     resume_anyway: bool = False,
     timeout: float = 600.0,
     say=print,
+    cancel=None,
+    on_task=None,
+    progress=None,
 ) -> dict[str, Any]:
     """Check the data, write the specs, run every task, and write the
     summary (`summary.json`, `summary.md`) and Every Eval Ever records in
-    `out`. Returns the summary."""
+    `out`. Returns the summary. `cancel` (a threading.Event) stops it after
+    the answers in flight, as for `hermeval run` (`runner.Stopped`);
+    `on_task(number, total, name)` is called as each task starts and
+    `progress` is passed to each run."""
     from hermeval import harness, runner
 
     engine_path, data, out = Path(engine_path), Path(data), Path(out)
@@ -478,12 +492,16 @@ def run_suite(
     results: dict[str, list[Path]] = {}
     for number, (task, spec_path) in enumerate(written, start=1):
         say(f"[{number}/{len(written)}] {task.name}")
+        if on_task:
+            on_task(number, len(written), task.name)
         directory = runner.run(
             spec_path,
             out / "results",
             timeout=timeout,
             resume_anyway=resume_anyway,
             allow_mismatch=allow_mismatch,
+            cancel=cancel,
+            progress=progress,
         )
         results.setdefault(task.benchmark, []).append(directory)
     summary = summarise(results)

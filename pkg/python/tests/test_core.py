@@ -315,3 +315,26 @@ def test_only_takes_a_comma_separated_list(engine, small_suite, tmp_path):
     with pytest.raises(SystemExit, match="hellaswag"):
         main(["suite", "core", str(engine_spec(engine, tmp_path)), "--data",
               str(data), "--out", str(out), "--only", "gsm8k,hellaswag"])  # fmt: skip
+
+
+def test_a_whole_spec_as_the_engine_spec_keeps_each_tasks_generation(
+    engine, small_suite, tmp_path
+):
+    """The UI passes its whole spec: its stop strings and token limit belong
+    to its own task, not to the suite's."""
+    import tomllib
+
+    folder, data = small_suite
+    spec = engine_spec(engine, tmp_path)
+    spec.write_text(spec.read_text() + 'stop = ["END"]\nmax_tokens = 7\n')
+    written = dict(
+        (task.name, tomllib.loads(path.read_text()))
+        for task, path in core.write_specs(
+            spec, data, tmp_path / "out", core.chosen(["gsm8k", "arc_challenge"])
+        )
+    )
+    assert written["gsm8k"]["settings"]["stop"][0] == "Question:"
+    assert written["gsm8k"]["settings"]["max_tokens"] == 256
+    assert "stop" not in written["arc_challenge"]["settings"]
+    assert "max_tokens" not in written["arc_challenge"]["settings"]
+    assert written["arc_challenge"]["settings"]["context_length"] == 4096

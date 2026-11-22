@@ -13,6 +13,20 @@ that produced it.
 
 ## [Unreleased]
 
+### Added
+
+- The UI's **Suite** tab: `hermeval suite core` against the engine and
+  model of the saved spec. It checks the data folder against the suite's
+  lock, fetches what is missing, runs the chosen benchmarks with progress
+  (task, answers) and **Stop**, and shows one score per benchmark. See
+  docs/ui.md.
+
+### Fixed
+
+- `suite core` takes where answers stop and how long they may be from each
+  task, not from the engine spec, which may be a whole spec for another
+  task (as the UI's is).
+
 ## [0.6.10] - 2026-11-22
 
 ### Fixed
