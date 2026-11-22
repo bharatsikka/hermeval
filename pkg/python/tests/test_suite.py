@@ -160,8 +160,8 @@ def test_a_mismatch_says_which_rows_differ(tmp_path, monkeypatch):
     )
     (found,) = suite.verify(lock, data)
     assert found.status == "mismatch"
-    assert "1 rows not in the lock (items 2)" in found.message
-    assert "1 locked rows missing (items 2 of the lock)" in found.message
+    assert "1 row not in the lock (item 2)" in found.message
+    assert "1 locked row missing (item 2 of the lock)" in found.message
     (data / "openai--gsm8k-main-test.jsonl").write_text(
         "".join(json.dumps(r) + "\n" for r in reversed(ROWS))
     )
@@ -228,3 +228,43 @@ def test_the_harness_runs_offline_when_hermeval_is(engine, tmp_path, monkeypatch
     written = json.loads((out / "hermeval-manifest.json").read_text())
     assert written["offline"] is True
     assert written["harness_environment"]["HF_DATASETS_OFFLINE"] == "1"
+
+
+def _parquet_entry(tmp_path, monkeypatch):
+    """A lock whose source is a Parquet file, and a copy of it in the Hub's
+    layout with other bytes (so verify must read it)."""
+    lock = _lock(tmp_path, monkeypatch)
+    meta, (entry,) = suite.read_lock(lock)
+    entry.sources = [suite.Source("main/test-00000-of-00001.parquet", None, None)]
+    suite.write_lock(lock, meta, [entry])
+    data = tmp_path / "pq"
+    (data / "main").mkdir(parents=True)
+    (data / "main" / "test-00000-of-00001.parquet").write_bytes(b"PAR1 not really")
+    return lock, data
+
+
+def test_unreadable_says_whether_pyarrow_or_the_file_is_the_problem(
+    tmp_path, monkeypatch
+):
+    from hermeval import datasets
+
+    lock, data = _parquet_entry(tmp_path, monkeypatch)
+
+    def no_pyarrow(raw):
+        raise datasets.NeedsPyarrow("x", "uv could not install pyarrow")
+
+    monkeypatch.setitem(__import__("sys").modules, "pyarrow", None)
+    monkeypatch.setattr(harness, "_parquet_rows", no_pyarrow)
+    (found,) = suite.verify(lock, data)
+    assert found.status == "unreadable" and "pyarrow cannot be had" in found.message
+    assert found.message.count("convert-dataset") == 1
+    assert "openai--gsm8k-main-test.jsonl" in found.message
+
+    def damaged(raw):
+        raise ValueError("not readable Parquet: magic bytes not found")
+
+    monkeypatch.setattr(harness, "_parquet_rows", damaged)
+    (found,) = suite.verify(lock, data)
+    assert found.status == "unreadable" and "not readable Parquet" in found.message
+    assert "convert-dataset" not in found.message and "pyarrow" not in found.message
+    assert "suite fetch" in found.message

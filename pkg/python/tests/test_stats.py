@@ -122,7 +122,7 @@ def test_report_gives_equivalence_detectable_difference_and_within_run_noise(
     assert other["verdicts_changed_within"] is not None
     assert found["p_adjustment"] == {
         "method": "Benjamini-Hochberg",
-        "family": "each run against the baseline, in this report",
+        "family": "each comparable run against the baseline, in this report",
         "comparisons": 2,
     }
     runs = {r["name"]: r for r in found["runs"]}
@@ -138,7 +138,7 @@ def test_report_gives_equivalence_detectable_difference_and_within_run_noise(
     text = table([first, again, noisy], margin=0.02)
     assert "Equivalent within the margin" in text and "±2 points" in text
     assert "Larger than the baseline interval's width" not in text
-    assert "Benjamini-Hochberg over the 2 comparisons" in text
+    assert "Benjamini-Hochberg over the 2 comparable comparisons" in text
     assert "Within-run verdict changes" in text
     assert "Verdicts changed, per pair" in text
     pass_k = text.split("Pass@k over the passes of each run:")

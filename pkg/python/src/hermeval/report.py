@@ -161,21 +161,19 @@ def analyse(
         # A run on other data than its pin, or a baseline on other data:
         # the test's p says nothing about the pinned data.
         one["comparable"] = measured[0]["comparable"] and run["comparable"]
-    adjusted = (
-        metrics.adjust([one["p_value"] for one in compared])
-        if adjustment == "bh"
-        else [one["p_value"] for one in compared]
-    )
-    for one, p_value in zip(compared, adjusted, strict=True):
-        one["p_adjusted"] = p_value
-    # The test over every pass, adjusted the same way.
-    adjusted_mean = (
-        metrics.adjust([one["p_value_mean"] for one in compared])
-        if adjustment == "bh"
-        else [one["p_value_mean"] for one in compared]
-    )
-    for one, p_value in zip(compared, adjusted_mean, strict=True):
-        one["p_adjusted_mean"] = p_value
+    # Adjusted over the comparable comparisons only: one with a run on other
+    # data than its pin has no p that says anything about the pinned data.
+    family = [one for one in compared if one["comparable"]]
+    for key, adjusted_key in (
+        ("p_value", "p_adjusted"),
+        ("p_value_mean", "p_adjusted_mean"),
+    ):
+        values = [one[key] for one in family]
+        adjusted = metrics.adjust(values) if adjustment == "bh" else values
+        for one in compared:
+            one[adjusted_key] = None
+        for one, p_value in zip(family, adjusted, strict=True):
+            one[adjusted_key] = p_value
     scores = [one["score"] for one in measured]
     warnings = []
     for one in measured:
@@ -236,8 +234,8 @@ def analyse(
         # set of runs gives different adjusted p-values.
         "p_adjustment": {
             "method": "Benjamini-Hochberg" if adjustment == "bh" else "none",
-            "family": "each run against the baseline, in this report",
-            "comparisons": len(compared),
+            "family": "each comparable run against the baseline, in this report",
+            "comparisons": len(family),
         },
         "across": metrics.across(runs),
         # The largest gap between any two runs.
@@ -556,8 +554,9 @@ def table(
         family = found["p_adjustment"]
         adjusted_text = (
             f"Adjusted p: {family['method']} over the {family['comparisons']} "
-            f"comparison{'s' if family['comparisons'] != 1 else ''} in this report "
-            "(each run against the baseline); another set of runs gives other "
+            f"comparable comparison{'s' if family['comparisons'] != 1 else ''} in "
+            "this report (each run against the baseline; none with a run on other "
+            "data than its pin); another set of runs gives other "
             "values (`--adjust none` reports p unadjusted). "
             if family["method"] != "none"
             else "Adjusted p: not adjusted (`--adjust none`). "
