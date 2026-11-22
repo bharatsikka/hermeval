@@ -35,9 +35,16 @@ used or copied.
 [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness)
 (EleutherAI) is under the MIT licence (checked in its `LICENSE.md` on
 2026-11-16). hermeval does not depend on it, install it or copy its code:
-it reads task files you give it and follows the harness's documented
-behaviour. A task file you copy from the harness stays under the harness's
-MIT licence.
+it reads task files and follows the harness's documented behaviour. A task
+file you copy from the harness stays under the harness's MIT licence.
+
+The core suite ([The core suite](suite.md)) ships the task files it runs:
+`gsm8k.yaml`, `arc_easy.yaml`, `arc_challenge.yaml` and MMLU's 57 subject
+files with their `_default_template_yaml`, from lm-evaluation-harness
+0.4.13, unchanged, in `pkg/python/src/hermeval/suites/core-1.0/tasks`, with
+the harness's licence beside them (`LICENSE-lm-evaluation-harness`) and in
+[NOTICE](../NOTICE). The suite's lock file holds hashes of the datasets'
+files and rows, and their row counts, not their questions.
 
 The harness's licence does not cover the datasets its tasks name: each has
 its own, given on its dataset card. Record it in `[dataset] licence`; the

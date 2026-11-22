@@ -318,17 +318,26 @@ def prepare(
 
     dataset_path = (spec_path.parent / local["dataset_path"]).resolve()
     dataset_sha256 = sha256_file(dataset_path)
-    content_sha256 = datasets.content_sha256(
-        datasets.read_rows(dataset_path, spec["dataset"].get("format"))
-    )
+    all_rows = datasets.read_rows(dataset_path, spec["dataset"].get("format"))
+    content_sha256 = datasets.content_sha256(all_rows)
     declared = spec["dataset"].get("sha256")
     declared_content = spec["dataset"].get("content_sha256")
     # The rows decide: the same rows in another file are the pinned data.
     mismatch = None
+    rows_verified = None
+    rows_check = None
     if declared_content and declared_content != content_sha256:
+        from hermeval import preflight
+
+        rows_check = preflight._rows_check(spec, spec_path, all_rows)
+    if rows_check and rows_check[0]:
+        # The rows asked are the pinned rows, row by row: comparable on them.
+        rows_verified = spec["dataset"].get("items")
+    elif declared_content and declared_content != content_sha256:
         mismatch = (
             f"the dataset's rows hash to {content_sha256}, the spec pins "
             f"content_sha256 {declared_content}"
+            + (f" ({rows_check[1]})" if rows_check else "")
         )
     elif not declared_content and declared and declared != dataset_sha256:
         mismatch = (
@@ -362,6 +371,11 @@ def prepare(
 
     record = manifest.build(spec, spec_path, endpoint, dataset_sha256, model_sha256)
     record.setdefault("dataset", {})["content_sha256_observed"] = content_sha256
+    if rows_verified:
+        record["dataset"]["rows_verified"] = {
+            "rows": rows_verified,
+            "file_differs": rows_check[1],
+        }
     if mismatch:
         # Run with --allow-mismatch: other data than the pin, so the results
         # are not comparable with runs on the pinned data.
@@ -376,7 +390,10 @@ def prepare(
         other_data=bool(mismatch),
     )
     for differs in record["prompts"].get("pin_differs", []):
-        record["not_comparable_because"].append(differs + " (other rows)")
+        record["not_comparable_because"].append(
+            differs + " (the rows differ from the pin; a change of template or "
+            "tokenizer would show here too)"
+        )
     record["prompts"]["render"] = spec["prompt"].get("render", "engine")
     record["prompts"]["template"] = rendered["template"]
     record["task"] = tasks.from_spec(spec, spec_path).describe()
@@ -683,6 +700,18 @@ def _dataset_difference(before: dict[str, Any], now: dict[str, Any]) -> list[str
             ]
         return []
     if old.get("sha256_observed"):
+        pinned = ((now.get("spec") or {}).get("dataset") or {}).get("content_sha256")
+        if old["sha256_observed"] != new.get("sha256_observed") and (
+            pinned and new.get("content_sha256_observed") == pinned
+        ):
+            # Another file now, whose rows are the pinned ones; any stored
+            # answer whose question changed is asked again (`_done`), so
+            # every answer kept is to a pinned question.
+            return [
+                f"dataset file: {old['sha256_observed']} then, "
+                f"{new.get('sha256_observed')} now, with the pinned rows (a run "
+                "from before 0.6.5 recorded only the file's hash)"
+            ]
         if old["sha256_observed"] != new.get("sha256_observed"):
             return [
                 f"dataset content: file {old['sha256_observed']} then, "

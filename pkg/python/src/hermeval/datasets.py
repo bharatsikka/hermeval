@@ -110,7 +110,8 @@ def _parquet(path: Path) -> list[dict[str, Any]]:
                 error.reason,
             ) from error
         except ValueError as error:
-            raise ValueError(f"{path} is not readable Parquet: {error}") from error
+            reason = str(error).removeprefix("not readable Parquet: ")
+            raise ValueError(f"{path} is not readable Parquet: {reason}") from error
     try:
         return parquet.read_table(path).to_pylist()
     except (OSError, ValueError) as error:
@@ -155,6 +156,21 @@ def row_differences(locked: list[str], found: list[str], shown: int = 5) -> str:
             return "the same rows in another order"
         return "the same rows, repeated another number of times"
     return "; ".join(parts)
+
+
+def rows_asked_match(
+    rows: list[dict[str, Any]], locked: list[str], used: int | None
+) -> tuple[bool, str]:
+    """Whether the rows a run asks (the first `used`, or all) are the locked
+    rows at the same positions, and which rows differ in the file."""
+    found = row_sha256s(rows)
+    count = len(found) if not used else min(used, len(found))
+    same = count <= len(locked) and found[:count] == locked[:count]
+    return same, row_differences(locked, found)
+
+
+def read_row_hashes(path: Path) -> list[str]:
+    return path.read_text().split()
 
 
 def _rows(count: int, noun: str = "row") -> str:

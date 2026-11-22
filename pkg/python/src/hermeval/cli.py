@@ -113,12 +113,14 @@ def _main(arguments: list[str] | None = None) -> None:
     fetch_lock = suite_commands.add_parser(
         "fetch", help="download every dataset of a lock file, checked, as JSON Lines"
     )
-    fetch_lock.add_argument("lock")
+    fetch_lock.add_argument(
+        "lock", help="the lock file, or `core` for the core suite's"
+    )
     fetch_lock.add_argument("--out", required=True, help="the folder to write to")
     verify = suite_commands.add_parser(
         "verify", help="check a folder against a lock file, with no network"
     )
-    verify.add_argument("lock")
+    verify.add_argument("lock", help="the lock file, or `core` for the core suite's")
     verify.add_argument(
         "--data",
         required=True,
@@ -129,6 +131,54 @@ def _main(arguments: list[str] | None = None) -> None:
         "--allow-mismatch",
         action="store_true",
         help="accept other content, reported as not comparable",
+    )
+
+    core_parser = suite_commands.add_parser(
+        "core",
+        help="run the core suite (GSM8K, ARC-Challenge, MMLU) as the harness "
+        "defines it, on data you provide",
+        description="Run hermeval's core suite (core-1.0: GSM8K 5-shot, "
+        "ARC-Challenge and MMLU 0-shot, with lm-evaluation-harness 0.4.13's task "
+        "files) against the engine an engine spec describes. The data is "
+        "yours: DIR is checked against the suite's lock file with no network, "
+        "and anything missing is named with the command that fetches it.",
+    )
+    core_parser.add_argument(
+        "engine",
+        help="the engine spec (TOML): [local] endpoint, [engine], [model], and "
+        "optionally [settings], [determinism], [batching], [hardware]",
+    )
+    core_parser.add_argument(
+        "--data", required=True, help="the folder with the suite's data"
+    )
+    core_parser.add_argument(
+        "--out", default="core-results", help="default: core-results"
+    )
+    core_parser.add_argument(
+        "--only",
+        action="append",
+        choices=["gsm8k", "arc_challenge", "mmlu"],
+        help="run only this benchmark (repeatable)",
+    )
+    core_parser.add_argument(
+        "--fetch",
+        action="store_true",
+        help="download what is missing from the Hugging Face Hub first",
+    )
+    core_parser.add_argument(
+        "--limit",
+        type=int,
+        help="the first N questions of each task (comparable on those rows)",
+    )
+    core_parser.add_argument("--repeats", type=int, help="passes over the questions")
+    core_parser.add_argument(
+        "--allow-mismatch",
+        action="store_true",
+        help="run on other rows than the lock's, marked not comparable",
+    )
+    core_parser.add_argument("--resume-anyway", action="store_true")
+    core_parser.add_argument(
+        "--timeout", type=float, default=600.0, help="seconds per item (default: 600)"
     )
 
     convert = commands.add_parser(
@@ -422,10 +472,36 @@ def _main(arguments: list[str] | None = None) -> None:
                 f"locked {entry.name}: {entry.rows} rows, content {entry.content_sha256}"
             )
         elif options.suite_command == "fetch":
-            for line in suite.fetch(options.lock, options.out):
+            for line in suite.fetch(_lock(options.lock), options.out):
                 print(line)
+        elif options.suite_command == "core":
+            from hermeval import core
+
+            try:
+                summary = core.run_suite(
+                    options.engine,
+                    options.data,
+                    options.out,
+                    only=options.only,
+                    fetch=options.fetch,
+                    limit=options.limit,
+                    repeats=options.repeats,
+                    allow_mismatch=options.allow_mismatch,
+                    resume_anyway=options.resume_anyway,
+                    timeout=options.timeout,
+                    say=lambda line: print(line, file=sys.stderr, flush=True),
+                )
+            except ValueError as error:
+                raise SystemExit(f"hermeval suite core: {error}") from None
+            print(core.as_markdown(summary), end="")
+            print(
+                f"\nWritten to {options.out}: summary.md, summary.json, specs/, "
+                "results/, eee/"
+            )
         else:
-            verdicts = suite.verify(options.lock, options.data, options.allow_mismatch)
+            verdicts = suite.verify(
+                _lock(options.lock), options.data, options.allow_mismatch
+            )
             for verdict in verdicts:
                 print(f"{verdict.status:15} {verdict.name}: {verdict.message}")
             if suite.failed(verdicts):
@@ -681,6 +757,15 @@ def _main(arguments: list[str] | None = None) -> None:
         print(spec_hash(spec))
         for name in unpinned(spec):
             print(f"not pinned: {name}")
+
+
+def _lock(name: str) -> Path:
+    """A lock file's path; `core` is the core suite's, which hermeval ships."""
+    if name == "core" and not Path(name).exists():
+        from hermeval import core
+
+        return core.lock_path()
+    return Path(name)
 
 
 def _summary_line(summary: dict) -> str:

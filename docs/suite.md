@@ -1,0 +1,123 @@
+# The core suite
+
+`hermeval suite core` runs standard benchmarks the way lm-evaluation-harness
+defines them, on data you provide, with hermeval's checks and records. It
+is the first step of the [roadmap](roadmap.md) towards a hermeval number on
+a standard benchmark that *is* a harness number, with its evidence
+attached. Parity with the harness, item by item, is the next step: until
+it is published, treat a suite score as hermeval's run of the harness's
+task, not as a harness result.
+
+## core-1.0
+
+| Benchmark | Harness task | Shots | Scored by | Questions | Data (pinned commit) | Licence |
+|---|---|---|---|---|---|---|
+| GSM8K | `gsm8k` (version 3.0) | 5, from the train split | exact match after the harness's filters (`strict-match`) | 1,319 | `openai/gsm8k` `main` at `740312ad` | MIT |
+| ARC-Challenge | `arc_challenge` (1.0) | 0 | answer probability: acc and acc_norm | 1,172 | `allenai/ai2_arc` `ARC-Challenge` at `210d026f` | CC-BY-SA-4.0 |
+| MMLU | the 57 `mmlu_<subject>` tasks (1.0), as the `mmlu` group | 0 | answer probability: acc | 14,042 | `cais/mmlu` at `c30699e8` | MIT |
+
+The task files are lm-evaluation-harness 0.4.13's, unchanged (MIT,
+EleutherAI; the licence is beside them), in
+`pkg/python/src/hermeval/suites/core-1.0/tasks`. The shot counts are the
+task files' own defaults, as `lm_eval --tasks gsm8k,arc_challenge,mmlu`
+runs them. Each benchmark's score is its tasks' first-pass scores weighted
+by their number of questions: for MMLU, its 57 subjects, as the harness's
+`mmlu` group does (`weight_by_size`).
+
+hermeval ships what the suite is, not its data: the task files, and a lock
+file (`core.lock.toml`) that pins each split by its source files (size and
+the Hub's sha256), its row count, its content hash and each row's hash
+(`core.lock.toml.rows/`), with its licence and what the licence asks
+(attribution; for ARC, adaptations shared alike). All three datasets are
+ungated and allow commercial use.
+
+## Running it
+
+An engine spec says which engine and model to evaluate, as for
+`hermeval harness`:
+
+```toml
+[local]
+endpoint = "http://127.0.0.1:8000/v1"
+model_path = "models/Qwen2.5-1.5B-Instruct"   # optional: checked against the engine
+
+[engine]
+name = "vllm"
+version = "0.33.0"
+flags = "--max-model-len 4096 --seed 0 --no-enable-prefix-caching"
+
+[model]
+name = "Qwen2.5-1.5B-Instruct"
+served_name = "qwen2.5-1.5b-instruct"
+revision = "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
+
+[settings]
+context_length = 4096
+```
+
+Then:
+
+```sh
+# On a machine with a network (or add --fetch below): the data, checked.
+hermeval suite fetch core --out data
+
+# Anywhere, offline included:
+hermeval suite core engine.toml --data data --out core-results
+```
+
+`suite core`:
+
+1. checks `data` against the lock, with no network. A missing split is
+   named, with the command that fetches it; `--fetch` fetches it first,
+   saying what and from where. `data` may be what `suite fetch` wrote, a
+   copy of the Hub's layout, or a Hugging Face cache, as for
+   `suite verify`;
+2. writes one spec per task in `core-results/specs/`: the engine spec's
+   engine, model, settings and hardware; the dataset pinned by the lock's
+   content hash, with its row hashes (`local.rows_path`); the few-shot
+   examples pinned; the task pinned by its files' hash; and what the task
+   asks of generation (GSM8K's stop strings and 256 tokens). Prompts are
+   sent as text, with no chat template, as the harness's
+   `local-completions` model sends them;
+3. checks one task of each benchmark before running anything, so an
+   engine that cannot run a benchmark stops the suite at the start: ARC
+   and MMLU are scored by answer probability, which needs the
+   log-probabilities of prompt tokens (vLLM, SGLang, or the transformers
+   reference engine, `hermeval reference-server`, which runs on a CPU).
+   llama.cpp and Ollama do not report them, so with those engines run
+   `--only gsm8k`. Then it runs each task with the same checks as
+   `hermeval run`, resumably: run it again after a stop and it continues;
+4. writes `summary.md` and `summary.json` (one score per benchmark, with
+   its 95% interval, level and comparability), the runs in `results/`,
+   and Every Eval Ever records in `eee/`.
+
+| Option | |
+|---|---|
+| `--only gsm8k` | only that benchmark (repeatable); only its data is needed |
+| `--limit N` | the first N questions of each task |
+| `--repeats N` | passes over the questions (the level *hermetic* needs at least 2) |
+| `--fetch` | download what is missing first |
+| `--allow-mismatch` | run on other rows than the lock's, marked not comparable |
+| `--resume-anyway` | continue runs another setup started |
+
+## Comparability
+
+- **The locked rows, in any file:** comparable. The same rows as Parquet,
+  JSON or escaped otherwise are the same data.
+- **Other rows:** refused. `--allow-mismatch` runs them anyway; the
+  benchmark is then *not comparable* in the summary, with the rows that
+  differ ("1 row not in the lock (item 3)").
+- **A partial run on the locked rows:** with `--limit N`, a run whose N
+  questions are the locked rows, row by row, is comparable on those rows,
+  even if the file differs further on. Its manifest records
+  `dataset.rows_verified`.
+- **A new version of the data** makes a new suite version (core-1.1), not
+  a silent change.
+
+## What is not in core-1.0 yet
+
+HellaSwag, TruthfulQA, Winogrande, BBH and IFEval need preprocessing code
+(`process_docs`, `!function`) that hermeval does not run; they come with
+reviewed ports and their own parity reports ([roadmap](roadmap.md), phase
+A3). Chat-template runs (`--apply_chat_template`) and few-shot as
+multi-turn chat are not in this version either.

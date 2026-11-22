@@ -33,6 +33,7 @@ relative to the spec file.
 | `api_key_env` | text | hosted services: the name of the environment variable holding the key |
 | `task_path` | text | with `[task]`: the lm-evaluation-harness task file (YAML); see [Tasks](#tasks) |
 | `fewshot_path` | text | with `prompt.fewshot`: the file of worked examples (JSON Lines, like the dataset); see [Few-shot examples](#few-shot-examples) |
+| `rows_path` | text | each pinned row's hash, one per line (a lock file's `.rows` file; `suite core` sets it). A run on other rows then says which rows differ, and a run on the first `dataset.items` rows that are the pinned ones, row by row, is comparable on them; see [The core suite](suite.md) |
 
 **`[engine]`** (required)
 

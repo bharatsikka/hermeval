@@ -41,7 +41,8 @@ first draft of this page.
 
 Items 1, 2, 3, 5 and 7 are in hermeval 0.6.5 (content hashes, lock files,
 local formats, `suite fetch` and `suite verify`, `--offline`, the offline
-guide). Items 4 and 6 come next.
+guide). Items 4 and 6 are in 0.6.8: `hermeval suite core` and core-1.0
+([The core suite](suite.md)). Phase A2, parity, comes next.
 
 1. **Content hashes and a suite lock file.** The lock file records, for
    each file: the repository, commit, files with their size and source

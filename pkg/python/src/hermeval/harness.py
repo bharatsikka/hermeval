@@ -683,7 +683,7 @@ def fetch_dataset(
             rows += _parquet_rows(data)
         elif path.endswith(".jsonl"):
             rows += [
-                json.loads(line) for line in data.decode().splitlines() if line.strip()
+                json.loads(line) for line in data.decode().split("\n") if line.strip()
             ]
         else:
             loaded = json.loads(data)
@@ -776,15 +776,20 @@ def _parquet_rows(data: bytes) -> list[dict]:
     if done.returncode != 0:
         detail = done.stderr.strip()[-500:]
         if "Traceback" in done.stderr:
-            # pyarrow was had and ran: the file itself is not readable.
-            raise ValueError(f"not readable Parquet: {detail}")
+            # pyarrow was had and ran: the file itself is not readable. Its
+            # error is the traceback's last line; the temporary copy's path
+            # means nothing to the reader.
+            last = done.stderr.strip().splitlines()[-1]
+            raise ValueError(
+                "not readable Parquet: " + last.replace(str(source), "the file")
+            )
         reason = (
             "offline, and uv has no pyarrow in its cache"
             if offline
             else "uv could not install pyarrow"
         )
         raise NeedsPyarrow(f"{reason}: {detail}", reason)
-    return [json.loads(line) for line in done.stdout.splitlines() if line.strip()]
+    return [json.loads(line) for line in done.stdout.split("\n") if line.strip()]
 
 
 # ---- Every Eval Ever

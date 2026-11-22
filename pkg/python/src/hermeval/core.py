@@ -1,0 +1,414 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+
+"""The core suite: standard benchmarks as lm-evaluation-harness defines
+them, on data the user provides, pinned by content.
+
+core-1.0 is GSM8K (5-shot, exact match), ARC-Challenge (0-shot, by answer
+probability: acc and acc_norm) and MMLU (0-shot, by answer probability,
+its 57 subjects weighted by size), with the harness's own task files
+(lm-evaluation-harness 0.4.13, MIT, in `suites/core-1.0/tasks`).
+
+hermeval ships what the suite is, not its data: the task files and a lock
+file (`suites/core-1.0/core.lock.toml`) that pins each split by its source
+files, row count, content hash and each row's hash, with its licence.
+`hermeval suite core ENGINE --data DIR`:
+
+1. checks DIR against the lock, with no network (`suite.verify`), and if
+   anything is missing says the one command that fetches it (`--fetch`
+   fetches it first, after saying what and from where);
+2. writes one spec per task: the engine spec's engine, model, settings
+   and hardware, with the dataset, few-shot examples and task pinned from
+   the lock and the task files;
+3. runs each task with the same checks as `hermeval run`, resumably;
+4. gives one score per benchmark (MMLU's subjects weighted by size, as
+   the harness's group does), and writes a summary and Every Eval Ever
+   records.
+
+A run on other rows than the lock's is refused, unless `--allow-mismatch`:
+it then runs, marked not comparable, and its benchmark's score is reported
+as not comparable. A partial run (`--limit N`) whose questions are the
+locked rows is comparable on those rows, whatever the rest of the file.
+"""
+
+import json
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from hermeval import suite
+
+NAME = "core"
+VERSION = "1.0"
+DIRECTORY = Path(__file__).parent / "suites" / f"{NAME}-{VERSION}"
+HARNESS_VERSION = "0.4.13"
+BENCHMARKS = ("gsm8k", "arc_challenge", "mmlu")
+
+# The engine spec's tables a task spec takes over.
+ENGINE_TABLES = ("engine", "model", "settings", "determinism", "batching", "hardware")
+# The engine spec's [local] keys that are paths, relative to its folder.
+LOCAL_PATHS = ("model_path",)
+
+
+def lock_path() -> Path:
+    return DIRECTORY / "core.lock.toml"
+
+
+@dataclass
+class CoreTask:
+    name: str  # the harness task: gsm8k, arc_challenge, mmlu_anatomy, ...
+    benchmark: str  # gsm8k, arc_challenge or mmlu
+    task_file: Path
+    data: str  # the lock entry with the questions
+    fewshot: str | None = None  # the lock entry with the examples
+
+
+def tasks() -> list[CoreTask]:
+    """Every task of the suite, in order."""
+    found = [
+        CoreTask(
+            "gsm8k", "gsm8k", DIRECTORY / "tasks" / "gsm8k.yaml", "gsm8k-test",
+            "gsm8k-train",
+        ),
+        CoreTask(
+            "arc_challenge", "arc_challenge",
+            DIRECTORY / "tasks" / "arc_challenge.yaml", "arc_challenge-test",
+        ),
+    ]  # fmt: skip
+    for path in sorted((DIRECTORY / "tasks" / "mmlu").glob("mmlu_*.yaml")):
+        found.append(CoreTask(path.stem, "mmlu", path, f"{path.stem}-test"))
+    return found
+
+
+def chosen(only: list[str] | None) -> list[CoreTask]:
+    """The suite's tasks, or those of the benchmarks named."""
+    if not only:
+        return tasks()
+    unknown = sorted(set(only) - set(BENCHMARKS))
+    if unknown:
+        raise ValueError(
+            f"{', '.join(unknown)}: not in {NAME}-{VERSION} ({', '.join(BENCHMARKS)})"
+        )
+    return [t for t in tasks() if t.benchmark in only]
+
+
+# ---- the data
+
+
+def needed_entries(selected: list[CoreTask]) -> set[str]:
+    return {t.data for t in selected} | {t.fewshot for t in selected if t.fewshot}
+
+
+def check_data(
+    data: Path, selected: list[CoreTask], allow_mismatch: bool = False
+) -> list[suite.Verdict]:
+    """The lock's verdict on each split the chosen tasks need, offline."""
+    wanted = needed_entries(selected)
+    return [
+        v for v in suite.verify(lock_path(), data, allow_mismatch) if v.name in wanted
+    ]
+
+
+def fetch_command(data: Path) -> str:
+    return f"hermeval suite fetch core --out {data}"
+
+
+# ---- the specs
+
+
+def _toml_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return repr(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_value(v) for v in value) + "]"
+    return json.dumps(str(value), ensure_ascii=False)
+
+
+def dump(spec: dict[str, Any]) -> str:
+    """A spec as TOML, one table after another."""
+    lines = ["# Written by `hermeval suite core`; it writes it again on each run."]
+    for table, values in spec.items():
+        lines += ["", f"[{table}]"]
+        lines += [f"{k} = {_toml_value(v)}" for k, v in values.items()]
+    return "\n".join(lines) + "\n"
+
+
+def spec_for(
+    task: CoreTask,
+    engine: dict[str, Any],
+    engine_dir: Path,
+    data: Path,
+    entries: dict[str, suite.Entry],
+    limit: int | None = None,
+    repeats: int | None = None,
+) -> dict[str, Any]:
+    """The spec for one task: the engine spec's engine, model, settings and
+    hardware; the dataset pinned by the lock's content hash, with its row
+    hashes; the task pinned by its files' hash."""
+    from hermeval import datasets, task as tasks_module
+    from hermeval.spec import sha256_file
+
+    entry = entries[task.data]
+    (path,) = suite.locate(entry, data)
+    local = {"endpoint": engine["local"]["endpoint"]}
+    for key in ("api_key_env",):
+        if key in engine["local"]:
+            local[key] = engine["local"][key]
+    for key in LOCAL_PATHS:
+        if key in engine["local"]:
+            local[key] = str((engine_dir / engine["local"][key]).resolve())
+    local["dataset_path"] = str(path.resolve())
+    local["rows_path"] = str(suite.rows_file(lock_path(), entry.name))
+    local["task_path"] = str(task.task_file)
+    spec: dict[str, Any] = {
+        "run": {"name": task.name},
+        "local": local,
+    }
+    for table in ("engine", "model"):
+        spec[table] = dict(engine.get(table) or {})
+    config, files = tasks_module.harness_files(task.task_file)
+    where = f"{entry.config}/" if entry.config else ""
+    spec["dataset"] = {
+        "name": f"{entry.repository} {entry.config or ''}".strip(),
+        "split": entry.split,
+        "content_sha256": entry.content_sha256,
+        "licence": entry.licence or "",
+        "source": f"hf://{entry.repository}@{entry.revision}/{where}{entry.split}",
+    }
+    if datasets.format_of(path) != "jsonl":
+        spec["dataset"]["format"] = datasets.format_of(path)
+    if limit:
+        spec["dataset"]["items"] = limit
+    metadata = config.get("metadata") or {}
+    spec["task"] = {
+        "source": "lm-evaluation-harness",
+        "name": task.name,
+        "version": str(metadata.get("version", "")),
+        "harness_version": HARNESS_VERSION,
+        "sha256": tasks_module.harness_sha256(files),
+    }
+    spec["prompt"] = {"template": "{question}", "render": "plain"}
+    if task.fewshot:
+        (shots,) = suite.locate(entries[task.fewshot], data)
+        local["fewshot_path"] = str(shots.resolve())
+        # Its rows were checked against the lock just before: the file is
+        # pinned as it is.
+        spec["prompt"]["fewshot_sha256"] = sha256_file(shots)
+    settings = {"temperature": 0.0, "seed": 0}
+    settings.update(engine.get("settings") or {})
+    if config.get("output_type", "generate_until") == "generate_until":
+        # What the task asks of generation is the suite's, not the engine
+        # spec's: where answers stop, and how long they may be.
+        kwargs = config.get("generation_kwargs") or {}
+        until = kwargs.get("until") or [config.get("fewshot_delimiter", "\n\n")]
+        settings["stop"] = [until] if isinstance(until, str) else list(until)
+        settings["max_tokens"] = kwargs.get("max_gen_toks", 256)
+    spec["settings"] = settings
+    for table in ("determinism", "batching", "hardware"):
+        if engine.get(table):
+            spec[table] = dict(engine[table])
+    if repeats:
+        spec.setdefault("determinism", {})["repeats"] = repeats
+    return spec
+
+
+def write_specs(
+    engine_path: Path,
+    data: Path,
+    out: Path,
+    selected: list[CoreTask],
+    limit: int | None = None,
+    repeats: int | None = None,
+) -> list[tuple[CoreTask, Path]]:
+    engine = tomllib.loads(engine_path.read_text())
+    for table in ("local", "engine", "model"):
+        if table not in engine:
+            raise ValueError(f"{engine_path}: the engine spec needs [{table}]")
+    if "endpoint" not in engine["local"]:
+        raise ValueError(f"{engine_path}: [local] needs `endpoint`")
+    _, entries = suite.read_lock(lock_path())
+    by_name = {e.name: e for e in entries}
+    folder = out / "specs"
+    folder.mkdir(parents=True, exist_ok=True)
+    written = []
+    for task in selected:
+        spec = spec_for(
+            task, engine, engine_path.parent.resolve(), data, by_name, limit, repeats
+        )
+        path = folder / f"{task.name}.toml"
+        path.write_text(dump(spec))
+        written.append((task, path))
+    return written
+
+
+# ---- the scores
+
+
+def summarise(results: dict[str, list[Path]]) -> dict[str, Any]:
+    """One score per benchmark: its tasks' first passes, weighted by size
+    (`harness.group`), each with its level and whether it is comparable."""
+    from hermeval import harness, metrics
+
+    found = []
+    for benchmark in BENCHMARKS:
+        runs = results.get(benchmark)
+        if not runs:
+            continue
+        grouped = harness.group(runs)
+        manifests = [metrics.load(r)["manifest"] for r in runs]
+        comparable = all(m.get("comparable", True) is not False for m in manifests)
+        reasons = sorted(
+            {
+                reason
+                for m in manifests
+                for reason in m.get("not_comparable_because") or []
+            }
+        )
+        found.append(
+            {
+                "benchmark": benchmark,
+                "tasks": len(runs),
+                "items": grouped["items"],
+                "metric": grouped["metric"],
+                "score": grouped["score"],
+                "interval_low": grouped["interval_low"],
+                "interval_high": grouped["interval_high"],
+                "level": grouped["level"],
+                "comparable": comparable,
+                "not_comparable_because": reasons,
+                "runs": [str(r) for r in runs],
+            }
+        )
+    return {
+        "suite": f"{NAME}-{VERSION}",
+        "harness_version": HARNESS_VERSION,
+        "benchmarks": found,
+    }
+
+
+def as_markdown(summary: dict[str, Any]) -> str:
+    lines = [
+        f"hermeval suite {summary['suite']} (task files from lm-evaluation-harness "
+        f"{summary['harness_version']})",
+        "",
+        "| Benchmark | Tasks | Questions | Metric | Score | 95% interval | Level "
+        "| Comparable |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for b in summary["benchmarks"]:
+        lines.append(
+            f"| {b['benchmark']} | {b['tasks']} | {b['items']} | {b['metric']} "
+            f"| {100 * b['score']:.1f} | {100 * b['interval_low']:.1f} to "
+            f"{100 * b['interval_high']:.1f} | {b['level']} | "
+            + ("yes" if b["comparable"] else "no: other data than the lock")
+            + " |"
+        )
+    lines += [
+        "",
+        "A benchmark's score is its tasks' first-pass scores weighted by their "
+        "number of questions (for MMLU, its 57 subjects, as the harness's group "
+        "does). A benchmark that is not comparable read other rows than the "
+        "lock's (`--allow-mismatch`): its score says nothing about the "
+        "benchmark as pinned.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+# ---- the whole suite
+
+
+def _check_first(written: list[tuple[CoreTask, Path]], allow_mismatch: bool) -> None:
+    """The checklist of each benchmark's first task, before any run: an
+    engine that cannot run a benchmark (llama.cpp and answer probabilities)
+    stops the suite at the start, not after the benchmarks before it."""
+    from hermeval import preflight
+
+    seen = set()
+    problems = []
+    for task, spec_path in written:
+        if task.benchmark in seen:
+            continue
+        seen.add(task.benchmark)
+        checks = preflight.preflight(spec_path, allow_mismatch=allow_mismatch)
+        for check in checks:
+            if check.status == preflight.BLOCKED:
+                problems.append(
+                    f"  {task.benchmark} ({spec_path.name}) {check.name}: "
+                    f"{check.message}" + (f"\n    -> {check.fix}" if check.fix else "")
+                )
+    if problems:
+        raise ValueError(
+            "the checklist has items to fix before the suite runs (nothing was "
+            "run):\n"
+            + "\n".join(problems)
+            + "\n(--only runs the benchmarks this engine can run)"
+        )
+
+
+def run_suite(
+    engine_path: str | Path,
+    data: str | Path,
+    out: str | Path,
+    only: list[str] | None = None,
+    fetch: bool = False,
+    limit: int | None = None,
+    repeats: int | None = None,
+    allow_mismatch: bool = False,
+    resume_anyway: bool = False,
+    timeout: float = 600.0,
+    say=print,
+) -> dict[str, Any]:
+    """Check the data, write the specs, run every task, and write the
+    summary (`summary.json`, `summary.md`) and Every Eval Ever records in
+    `out`. Returns the summary."""
+    from hermeval import harness, runner
+
+    engine_path, data, out = Path(engine_path), Path(data), Path(out)
+    selected = chosen(only)
+    verdicts = check_data(data, selected, allow_mismatch)
+    missing = [v for v in verdicts if v.status == "missing"]
+    if missing and fetch:
+        say(
+            f"fetching {len(missing)} split(s) of {NAME}-{VERSION} from the "
+            f"Hugging Face Hub at their pinned commits into {data}"
+        )
+        for line in suite.fetch(lock_path(), data):
+            say("  " + line)
+        verdicts = check_data(data, selected, allow_mismatch)
+    for verdict in verdicts:
+        if verdict.status not in ("ok", "same-content"):
+            say(f"{verdict.status:15} {verdict.name}: {verdict.message}")
+    if any(v.status == "missing" for v in verdicts):
+        raise ValueError(
+            f"{sum(v.status == 'missing' for v in verdicts)} split(s) are not in "
+            f"{data}. Fetch them on a machine with a network: `{fetch_command(data)}` "
+            "(or add --fetch), then copy the folder here"
+        )
+    if suite.failed(verdicts):
+        raise ValueError(
+            f"{data} does not hold the locked data (see above); --allow-mismatch "
+            "runs on it anyway, marked not comparable"
+        )
+    written = write_specs(engine_path, data, out, selected, limit, repeats)
+    _check_first(written, allow_mismatch)
+    results: dict[str, list[Path]] = {}
+    for number, (task, spec_path) in enumerate(written, start=1):
+        say(f"[{number}/{len(written)}] {task.name}")
+        directory = runner.run(
+            spec_path,
+            out / "results",
+            timeout=timeout,
+            resume_anyway=resume_anyway,
+            allow_mismatch=allow_mismatch,
+        )
+        results.setdefault(task.benchmark, []).append(directory)
+    summary = summarise(results)
+    (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    (out / "summary.md").write_text(as_markdown(summary))
+    for runs in results.values():
+        for directory in runs:
+            harness.export_eee(directory, out / "eee")
+    return summary

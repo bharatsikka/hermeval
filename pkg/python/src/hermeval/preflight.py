@@ -344,6 +344,22 @@ def engine_checks(spec_path: str | Path) -> list[Check]:
     return checks
 
 
+def _rows_check(spec, spec_path, rows) -> tuple[bool, str] | None:
+    """With local.rows_path (each pinned row's hash): whether the rows the
+    run asks are the pinned ones, and which rows of the file differ; None
+    without it, or when it cannot be read."""
+    from hermeval import datasets
+
+    where = spec["local"].get("rows_path")
+    if not where:
+        return None
+    try:
+        locked = datasets.read_row_hashes(Path(spec_path).parent / where)
+    except OSError:
+        return None
+    return datasets.rows_asked_match(rows, locked, spec["dataset"].get("items"))
+
+
 def _mismatch(add, allow: bool, message: str) -> None:
     """Other data than the pin: blocked, or with `--allow-mismatch` run but
     marked not comparable (never only warned)."""
@@ -683,12 +699,29 @@ def _dataset(spec, spec_path, add, task=None, allow_mismatch=False) -> None:
         pins.append(("dataset", "sha256", observed))
     if not declared_content:
         pins.append(("dataset", "content_sha256", content))
-    if declared_content and declared_content != content:
+    rows_check = _rows_check(spec, spec_path, rows)
+    if (
+        declared_content
+        and declared_content != content
+        and rows_check
+        and rows_check[0]
+    ):
+        used = spec["dataset"].get("items")
+        add(
+            "dataset",
+            OK,
+            f"the questions asked (the first {used}) are the pinned rows, row by "
+            f"row (local.rows_path); the file differs elsewhere: {rows_check[1]}",
+            "",
+            basis="verified",
+        )
+    elif declared_content and declared_content != content:
         _mismatch(
             add,
             allow_mismatch,
             f"the file's rows hash to {content}, the spec pins content_sha256 "
-            f"{declared_content}: other data",
+            f"{declared_content}: other data"
+            + (f" ({rows_check[1]})" if rows_check else ""),
         )
     elif declared_content:
         note = (
