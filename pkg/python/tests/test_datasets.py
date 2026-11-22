@@ -192,3 +192,65 @@ def test_the_preview_says_why_a_file_cannot_be_read(tmp_path):
     table = tmp_path / "c.txt"
     table.write_text("question,answer\nx,y\n")
     assert L.read_preview(table, 3, "csv")[0] == [{"question": "x", "answer": "y"}]
+
+
+def test_run_with_allow_mismatch_goes_past_the_prompt_pin(engine, write_spec, tmp_path):
+    engine.answer = lambda question, count: "5"
+    path = write_spec()
+    from hermeval.cli import main
+
+    main(["pin", str(path)])
+    assert "content_sha256" in path.read_text()
+    changed = [dict(DATASET[0], question="What is 3 + 3?")] + DATASET[1:]
+    (tmp_path / "data.jsonl").write_text("".join(json.dumps(r) + "\n" for r in changed))
+    with pytest.raises(ValueError):
+        run(path, tmp_path / "r")
+    directory = run(path, tmp_path / "r", allow_mismatch=True)
+    manifest = json.loads((directory / "manifest.json").read_text())
+    assert manifest["comparable"] is False
+    reasons = " ".join(manifest["not_comparable_because"])
+    assert "rows hash to" in reasons
+    if manifest["prompts"].get("pin_differs"):
+        assert "(other rows)" in reasons
+
+
+def test_resuming_a_run_from_before_content_hashes(engine, write_spec, tmp_path):
+    engine.answer = lambda question, count: "5"
+    path = write_spec(repeats=2)
+    directory = run(path, tmp_path / "r")
+    lines = (directory / "responses.jsonl").read_text().splitlines()
+    (directory / "responses.jsonl").write_text("\n".join(lines[:3]) + "\n")
+    (directory / "summary.json").unlink()
+    stored = json.loads((directory / "manifest.json").read_text())
+    del stored["dataset"]["content_sha256_observed"]
+    (directory / "manifest.json").write_text(json.dumps(stored))
+    # The same file: no difference, and the run stays comparable.
+    run(path, tmp_path / "r")
+    manifest = json.loads((directory / "manifest.json").read_text())
+    assert manifest.get("comparable", True) is True
+    # Neither hash known: said, and not taken for other data.
+    from hermeval import runner
+
+    del stored["dataset"]["sha256_observed"]
+    now = {"dataset": {"sha256_observed": "a", "content_sha256_observed": "b"}}
+    (found,) = runner._dataset_difference(stored, now)
+    assert found.startswith("dataset rows not recorded")
+
+
+def test_p_is_adjusted_over_comparable_comparisons_only(engine, write_spec, tmp_path):
+    engine.answer = lambda question, count: "5"
+    base = run(write_spec("a"), tmp_path / "r")
+    same = run(write_spec("b", engine_version="78"), tmp_path / "r")
+    path = write_spec("c", engine_version="79")
+    path.write_text(
+        path.read_text().replace(
+            'name = "sums"', f'name = "sums"\ncontent_sha256 = "{"1" * 64}"', 1
+        )
+    )
+    other = run(path, tmp_path / "r", allow_mismatch=True)
+    found = report.analyse([base, same, other])
+    assert found["p_adjustment"]["comparisons"] == 1
+    comparable, not_comparable = found["comparisons"]
+    assert comparable["p_adjusted"] is not None
+    assert not_comparable["p_adjusted"] is None
+    assert "1 comparable comparison" in report.table([base, same, other])

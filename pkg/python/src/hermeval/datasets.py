@@ -29,6 +29,17 @@ from hermeval.spec import canonical_json, sha256_text
 FORMATS = ("jsonl", "json", "parquet", "csv")
 
 
+class NeedsPyarrow(ValueError):
+    """A Parquet file that could not be read because pyarrow could not be
+    had (not installed, no uv, or offline with none in uv's cache), as
+    opposed to a file that is not readable Parquet. `reason` says why,
+    without a hint, for callers that give their own."""
+
+    def __init__(self, message: str, reason: str | None = None):
+        super().__init__(message)
+        self.reason = reason or message
+
+
 def format_of(path: Path, declared: str | None = None) -> str:
     """The file's format: as declared (`dataset.format`), else by its
     extension (.jsonl and .ndjson, .json, .parquet, .csv); JSON Lines when
@@ -90,14 +101,20 @@ def _parquet(path: Path) -> list[dict[str, Any]]:
 
         try:
             return harness._parquet_rows(path.read_bytes())
-        except ValueError as error:
-            raise ValueError(
-                f"{path} is Parquet, which needs pyarrow ({error}). Install "
+        except NeedsPyarrow as error:
+            raise NeedsPyarrow(
+                f"{path} is Parquet, which needs pyarrow ({error.reason}). Install "
                 '"hermeval[hub]", or convert the file to JSON Lines on a machine '
                 f"that has pyarrow or a network: `hermeval convert-dataset {path} "
-                f"--out {path.with_suffix('.jsonl')}`"
+                f"--out {path.with_suffix('.jsonl')}`",
+                error.reason,
             ) from error
-    return parquet.read_table(path).to_pylist()
+        except ValueError as error:
+            raise ValueError(f"{path} is not readable Parquet: {error}") from error
+    try:
+        return parquet.read_table(path).to_pylist()
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{path} is not readable Parquet: {error}") from error
 
 
 def content_sha256(rows: list[dict[str, Any]]) -> str:
@@ -127,16 +144,25 @@ def row_differences(locked: list[str], found: list[str], shown: int = 5) -> str:
 
     parts = []
     if new:
-        parts.append(f"{len(new)} rows not in the lock (items {where(new)})")
+        parts.append(f"{_rows(len(new))} not in the lock ({_items(new)} {where(new)})")
     if gone:
         parts.append(
-            f"{len(gone)} locked rows missing (items {where(gone)} of the lock)"
+            f"{_rows(len(gone), 'locked row')} missing ({_items(gone)} "
+            f"{where(gone)} of the lock)"
         )
     if not parts:
         if sorted(locked) == sorted(found):
             return "the same rows in another order"
         return "the same rows, repeated another number of times"
     return "; ".join(parts)
+
+
+def _rows(count: int, noun: str = "row") -> str:
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
+def _items(positions: list[int]) -> str:
+    return "item" if len(positions) == 1 else "items"
 
 
 def _plain(value: Any) -> Any:

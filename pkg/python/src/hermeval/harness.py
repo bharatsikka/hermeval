@@ -720,27 +720,30 @@ def _parquet_rows(data: bytes) -> list[dict]:
         import io
 
         import pyarrow.parquet as parquet
-
-        return parquet.read_table(io.BytesIO(data)).to_pylist()
     except ImportError:
         pass
+    else:
+        try:
+            return parquet.read_table(io.BytesIO(data)).to_pylist()
+        except (OSError, ValueError) as error:
+            raise ValueError(f"not readable Parquet: {error}") from error
     import shutil
     import tempfile
 
     from hermeval import suite
+    from hermeval.datasets import NeedsPyarrow
 
     # Offline, uv may still read pyarrow from its own cache (`uv run --offline`).
     offline = suite.offline()
     uv = shutil.which("uv")
     if uv is None:
-        raise ValueError(
-            "the split is stored as Parquet, which needs pyarrow: "
-            'pip install "hermeval[hub]", or run in hermeval\'s shell, which has uv'
-            + (
-                " (offline, uv can only use a pyarrow already in its cache)"
-                if offline
-                else ""
-            )
+        reason = "pyarrow is not installed and uv is not on the PATH" + (
+            " (and hermeval is offline)" if offline else ""
+        )
+        raise NeedsPyarrow(
+            f"the split is stored as Parquet, which needs pyarrow ({reason}): "
+            'pip install "hermeval[hub]", or run in hermeval\'s shell, which has uv',
+            reason,
         )
     reader = (
         "import json, sys\n"
@@ -771,18 +774,16 @@ def _parquet_rows(data: bytes) -> list[dict]:
             text=True,
         )
     if done.returncode != 0:
-        raise ValueError(
-            "reading the Parquet file with uv and pyarrow failed"
-            + (
-                " (offline, uv can only use pyarrow from its cache: install "
-                '"hermeval[hub]", or convert the file to JSON Lines on a machine '
-                "with a network)"
-                if offline
-                else ""
-            )
-            + ": "
-            + done.stderr.strip()[-500:]
+        detail = done.stderr.strip()[-500:]
+        if "Traceback" in done.stderr:
+            # pyarrow was had and ran: the file itself is not readable.
+            raise ValueError(f"not readable Parquet: {detail}")
+        reason = (
+            "offline, and uv has no pyarrow in its cache"
+            if offline
+            else "uv could not install pyarrow"
         )
+        raise NeedsPyarrow(f"{reason}: {detail}", reason)
     return [json.loads(line) for line in done.stdout.splitlines() if line.strip()]
 
 

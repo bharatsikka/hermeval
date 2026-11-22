@@ -33,12 +33,14 @@ The content decides:
   summary line, and the UI's run panel, say *not comparable*. It is never
   only a warning. The prompts of other rows differ from their pin too, so
   with `--allow-mismatch` a prompt pin that no longer matches is not a second
-  item to fix. `hermeval check --allow-mismatch` shows the checklist such a
-  run would have.
+  item to fix: `check` lists it as a warning, and `run` records it in the
+  manifest's `not_comparable_because`. `hermeval check --allow-mismatch`
+  shows the checklist such a run would have.
 - **A stopped run on other rows:** a run continues where it stopped only on
   the rows it started with. If the dataset file changed in between, it is
   refused; `--resume-anyway` continues it, asks again every question whose
-  item changed, and marks the whole run not comparable.
+  item changed, and marks the whole run not comparable. A run from before
+  0.6.5 recorded only its file's hash: that is compared instead.
 
 A dataset can be JSON Lines, JSON (a list of objects, or an object with a
 `data` list), Parquet (with pyarrow) or CSV (every value as text, for your
@@ -108,7 +110,7 @@ Each dataset gets one of these:
 | `mismatch` | other rows; the message says which, from the row hashes: rows not in the lock and locked rows missing, with their positions, or the same rows in another order |
 | `not-comparable` | other rows, allowed with `--allow-mismatch` |
 | `missing` | not in the folder: the message gives the command that fetches it |
-| `unreadable` | there, but it cannot be read (for example Parquet without pyarrow or uv's cache): the message gives the command that converts it |
+| `unreadable` | there, but it cannot be read. Parquet with no pyarrow to be had (not installed, no uv, or offline with none in uv's cache): the message gives the one command that converts it into the folder. A damaged file, or one not in its format: the message says so, and gives the command that fetches it again |
 
 `missing`, `mismatch` and `unreadable` fail `suite verify` (exit status 1),
 with `--allow-mismatch` too.
@@ -137,7 +139,7 @@ On a machine with a network, gather four things:
    default shell; about 400 MB compressed) into a folder you can carry:
 
    ```sh
-   nix develop github:bharatsikka/hermeval/v0.6.6 --profile ./hermeval-shell -c true
+   nix develop github:bharatsikka/hermeval/v0.6.7 --profile ./hermeval-shell -c true
    nix print-dev-env ./hermeval-shell > hermeval-env.sh
    nix copy --to file://$PWD/nix-store ./hermeval-shell
    ```

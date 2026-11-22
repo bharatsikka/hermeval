@@ -13,6 +13,29 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.7] - 2026-11-22
+
+### Fixed
+
+From the seventh expert review:
+
+- `run --allow-mismatch` no longer stops on a prompt pin that changed
+  because the rows did (only `check` had been relaxed): the difference is
+  recorded in `not_comparable_because`, and the manifest's
+  `prompts.pin_differs`.
+- The UI's **Download it** replaces the spec's name and licence whenever
+  the dataset is another one than the spec's, and empties the licence when
+  the card gives none.
+- An `unreadable` dataset in `suite verify` says whether pyarrow could not
+  be had (with one convert command, into the data folder) or the file is
+  damaged (with the fetch command); a damaged Parquet file is no longer
+  blamed on pyarrow.
+- Resuming a run from before 0.6.5, which recorded no content hash,
+  compares its file hash instead of calling it other data than the pin.
+- Adjusted p: Benjamini-Hochberg over the comparable comparisons only; a
+  comparison with a run on other data has none.
+- "1 row", not "1 rows", in `suite verify`'s row differences.
+
 ## [0.6.6] - 2026-11-22
 
 ### Fixed
@@ -1011,7 +1034,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.6...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.7...HEAD
+[0.6.7]: https://github.com/bharatsikka/hermeval/compare/v0.6.6...v0.6.7
 [0.6.6]: https://github.com/bharatsikka/hermeval/compare/v0.6.5...v0.6.6
 [0.6.5]: https://github.com/bharatsikka/hermeval/compare/v0.6.4...v0.6.5
 [0.6.4]: https://github.com/bharatsikka/hermeval/compare/v0.6.3...v0.6.4

@@ -1536,13 +1536,17 @@ def make_app(path: str | Path) -> App:
             ui.update_text(
                 "dataset__source", value=f"hf://{repository}@{revision}/{where}{split}"
             )
-            # A placeholder name, or the name of the dataset this one
-            # replaces, gives way to this dataset's.
+            # Another dataset than the spec's (or the first one): its name
+            # and licence replace the spec's, the licence emptied when the
+            # card gives none, so that a run never records another dataset's.
             before = L.hub_parts(input.dataset__source())[0]
-            if input.dataset__name().strip() in ("", "my-questions", before):
+            if repository != before or input.dataset__name().strip() in (
+                "",
+                "my-questions",
+            ):
                 ui.update_text("dataset__name", value=repository)
-            if info["licence"]:
-                ui.update_text("dataset__licence", value=info["licence"])
+            if repository != before or info["licence"]:
+                ui.update_text("dataset__licence", value=info["licence"] or "")
             licence = (
                 f"Its card gives the licence {info['licence']}; check what it asks"
                 if info["licence"]

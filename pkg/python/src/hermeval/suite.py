@@ -366,15 +366,34 @@ def verify(
             rows: list[dict] = []
             for path in paths:
                 rows += datasets.read_rows(path)
-        except (OSError, ValueError) as error:
+        except datasets.NeedsPyarrow as error:
+            # One command, into the folder: the flat file verify looks for.
             hint = (
                 f"convert it on a machine with pyarrow or a network: `hermeval "
                 f"convert-dataset {paths[0]} --out {data / entry.file}`"
                 if len(paths) == 1
-                else f"or write the flat file with `hermeval suite fetch {lock} "
+                else f"write the flat file with `hermeval suite fetch {lock} "
                 f"--out {data}` on a machine with a network"
             )
-            found.append(Verdict(entry.name, "unreadable", f"{where}: {error}; {hint}"))
+            found.append(
+                Verdict(
+                    entry.name,
+                    "unreadable",
+                    f"{where}: Parquet, and pyarrow cannot be had ({error.reason}); "
+                    + hint,
+                )
+            )
+            continue
+        except (OSError, ValueError) as error:
+            # The file itself is damaged or not in its format.
+            found.append(
+                Verdict(
+                    entry.name,
+                    "unreadable",
+                    f"{error}; fetch it again (`hermeval suite fetch {lock} --out "
+                    f"{data}` on a machine with a network)",
+                )
+            )
             continue
         content = datasets.content_sha256(rows)
         if content == entry.content_sha256:

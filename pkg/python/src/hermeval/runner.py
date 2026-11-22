@@ -373,7 +373,10 @@ def prepare(
         lambda field: whole_file_pin(
             spec, spec_path, endpoint, rendered["prompts"], field
         ),
+        other_data=bool(mismatch),
     )
+    for differs in record["prompts"].get("pin_differs", []):
+        record["not_comparable_because"].append(differs + " (other rows)")
     record["prompts"]["render"] = spec["prompt"].get("render", "engine")
     record["prompts"]["template"] = rendered["template"]
     record["task"] = tasks.from_spec(spec, spec_path).describe()
@@ -609,7 +612,9 @@ def _pin_cache_store(key: str, value: str) -> None:
         pass
 
 
-def _prompts_summary(spec: dict[str, Any], prompts: list, whole=None) -> dict[str, Any]:
+def _prompts_summary(
+    spec: dict[str, Any], prompts: list, whole=None, other_data: bool = False
+) -> dict[str, Any]:
     """One hash for all rendered prompts, checked against the spec's.
 
     `[prompt] tokens_sha256` pins the tokens the model receives (the
@@ -619,6 +624,11 @@ def _prompts_summary(spec: dict[str, Any], prompts: list, whole=None) -> dict[st
     matches the prompts used, or the prompts of every question in the file
     (`whole(field)`, asked only when the first does not match), so that a
     pin over the whole file verifies a run on its first part.
+
+    `other_data`: the run reads other rows than the dataset's pin, allowed
+    (--allow-mismatch). Its prompts then differ from their pin because its
+    questions do: the difference is recorded (`pin_differs`), not refused,
+    and the run is already not comparable.
     """
     found: dict[str, Any] = {"items": len(prompts), "tokens_sha256": None}
     for field in ("tokens_sha256", "text_sha256"):
@@ -633,10 +643,13 @@ def _prompts_summary(spec: dict[str, Any], prompts: list, whole=None) -> dict[st
                     found[f"{field}_whole_file"] = over_file
                     continue
             if declared and declared != combined:
-                raise ValueError(
+                message = (
                     f"the rendered prompts have {field} {combined}, "
                     f"the spec declares {declared}"
                 )
+                if not other_data:
+                    raise ValueError(message)
+                found.setdefault("pin_differs", []).append(message)
         elif declared:
             raise ValueError(
                 f"the spec declares prompt.{field}, but {spec['engine']['name']} "
@@ -651,6 +664,36 @@ def _prompts_summary(spec: dict[str, Any], prompts: list, whole=None) -> dict[st
     if repeated:
         found["repeated_start_tokens"] = repeated
     return found
+
+
+def _dataset_difference(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
+    """Whether the rows the questions come from changed: a resume onto other
+    rows would put answers to other questions under one manifest. A run
+    from before 0.6.5 recorded no content hash: its file hash is compared
+    instead, and when neither is known that is said, not taken for other
+    data."""
+    old, new = before.get("dataset") or {}, now.get("dataset") or {}
+    if not (old or new):
+        return []
+    if old.get("content_sha256_observed"):
+        if old["content_sha256_observed"] != new.get("content_sha256_observed"):
+            return [
+                f"dataset content: {old['content_sha256_observed']} then, "
+                f"{new.get('content_sha256_observed')} now"
+            ]
+        return []
+    if old.get("sha256_observed"):
+        if old["sha256_observed"] != new.get("sha256_observed"):
+            return [
+                f"dataset content: file {old['sha256_observed']} then, "
+                f"{new.get('sha256_observed')} now (a run from before 0.6.5 "
+                "recorded only the file's hash)"
+            ]
+        return []
+    return [
+        "dataset rows not recorded then (a run from before 0.6.5): stored "
+        "answers whose question changed are asked again"
+    ]
 
 
 def setup_differences(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
@@ -684,15 +727,9 @@ def setup_differences(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
         ("weights served", weights),
         ("GPUs and driver", gpus),
         ("CUDA", lambda r: r.get("cuda")),
-        # The rows the questions come from: a resume onto other rows would
-        # put answers to other questions under one manifest.
-        (
-            "dataset content",
-            lambda r: (r.get("dataset") or {}).get("content_sha256_observed"),
-        ),
         ("comparable", lambda r: r.get("comparable", True)),
     ]
-    found = []
+    found = _dataset_difference(before, now)
     for what, read in checks:
         old, new = read(before), read(now)
         if old != new:
