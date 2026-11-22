@@ -13,6 +13,8 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.11] - 2026-11-22
+
 ### Added
 
 - The UI's **Suite** tab: `hermeval suite core` against the engine and
@@ -1130,7 +1132,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.10...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.11...HEAD
+[0.6.11]: https://github.com/bharatsikka/hermeval/compare/v0.6.10...v0.6.11
 [0.6.10]: https://github.com/bharatsikka/hermeval/compare/v0.6.9...v0.6.10
 [0.6.9]: https://github.com/bharatsikka/hermeval/compare/v0.6.8...v0.6.9
 [0.6.8]: https://github.com/bharatsikka/hermeval/compare/v0.6.7...v0.6.8
