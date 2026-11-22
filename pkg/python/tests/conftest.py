@@ -558,5 +558,6 @@ def _online_again():
     that runs it must not leave later tests offline."""
     import os
 
+    os.environ.pop("HF_HUB_OFFLINE", None)
     yield
     os.environ.pop("HERMEVAL_OFFLINE", None)

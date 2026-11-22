@@ -241,15 +241,33 @@ def _assemble_lines(response: Any, started: float) -> tuple[dict, dict]:
     return engines.normalise("ollama-generate", whole), _timing(arrivals)
 
 
-def _done(path: Path) -> set[tuple[int | None, int, int]]:
+def _done(
+    path: Path, items: list[dict[str, Any]] | None = None
+) -> set[tuple[int | None, int, int]]:
+    """The answers already stored, as (seed, repeat, item). An answer stored
+    cut off, or to another question than the one now at its index (its
+    `item_sha256` differs), is asked again; the new answer, stored after it,
+    replaces it when the run is read."""
     if not path.exists():
         return set()
     with open(path, encoding="utf-8") as file:
         records = [json.loads(line) for line in file if line.strip()]
-    # An answer stored cut off is asked again; the new one, stored after it,
-    # replaces it when the run is read.
+    hashes = (
+        [sha256_text(canonical_json(item)) for item in items]
+        if items is not None
+        else None
+    )
+
+    def same_question(record: dict[str, Any]) -> bool:
+        if hashes is None or record.get("item_sha256") is None:
+            return True
+        index = record["item"]
+        return index < len(hashes) and hashes[index] == record["item_sha256"]
+
     return {
-        (r.get("seed"), r["repeat"], r["item"]) for r in records if not incomplete(r)
+        (r.get("seed"), r["repeat"], r["item"])
+        for r in records
+        if not incomplete(r) and same_question(r)
     }
 
 
@@ -666,6 +684,13 @@ def setup_differences(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
         ("weights served", weights),
         ("GPUs and driver", gpus),
         ("CUDA", lambda r: r.get("cuda")),
+        # The rows the questions come from: a resume onto other rows would
+        # put answers to other questions under one manifest.
+        (
+            "dataset content",
+            lambda r: (r.get("dataset") or {}).get("content_sha256_observed"),
+        ),
+        ("comparable", lambda r: r.get("comparable", True)),
     ]
     found = []
     for what, read in checks:
@@ -730,6 +755,15 @@ def _same_build(path: Path, now: dict[str, Any], anyway: bool) -> None:
         )
     from datetime import UTC, datetime
 
+    # Continued on other data than the pin, or on other rows than the run
+    # started with: the whole run is not comparable.
+    if now.get("comparable") is False or any(
+        d.startswith("dataset content") for d in differences
+    ):
+        record["comparable"] = False
+        reasons = record.setdefault("not_comparable_because", [])
+        reasons += now.get("not_comparable_because") or []
+        reasons += [d for d in differences if d.startswith("dataset content")]
     record.setdefault("resumed_anyway", []).append(
         {
             "hermeval_revision": after[0],
@@ -845,7 +879,7 @@ def run(
     directory = Path(out) / f"{name}-{spec_hash(spec)[:12]}"
     manifest_path = directory / "manifest.json"
     responses_path = directory / "responses.jsonl"
-    done = _done(responses_path)
+    done = _done(responses_path, items)
     stored = len(done)
     seeds = seeds_of(spec)
     total = len(seeds) * repeats * len(items)

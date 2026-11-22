@@ -1225,7 +1225,9 @@ def make_app(path: str | Path) -> App:
         @reactive.event(input.render)
         def _render() -> None:
             spec = current()
-            items = L.preview_items(resolve(input.local__dataset_path()), 1)
+            items = L.preview_items(
+                resolve(input.local__dataset_path()), 1, input.dataset__format() or None
+            )
             if not items:
                 shown.set(("message", "The dataset file could not be read."))
                 return
@@ -1508,6 +1510,15 @@ def make_app(path: str | Path) -> App:
             target = path.parent / name
             try:
                 with ui.Progress() as progress:
+                    progress.set(message="Reading the card", detail=repository)
+                    info = harness.dataset_info(repository, revision)
+                    if info["gated"]:
+                        raise ValueError(
+                            f"{repository} is gated: the Hub asks you to accept its "
+                            "conditions first, and hermeval downloads without an "
+                            "account. Download it yourself, then choose the file "
+                            "(Already downloaded)."
+                        )
                     progress.set(message="Downloading", detail=f"{repository} {split}")
                     found = harness.fetch_dataset(
                         repository, revision, split, target, config
@@ -1525,20 +1536,36 @@ def make_app(path: str | Path) -> App:
             ui.update_text(
                 "dataset__source", value=f"hf://{repository}@{revision}/{where}{split}"
             )
-            # A new spec's placeholder name gives way to the dataset's.
-            if input.dataset__name().strip() in ("", "my-questions"):
+            # A placeholder name, or the name of the dataset this one
+            # replaces, gives way to this dataset's.
+            before = L.hub_parts(input.dataset__source())[0]
+            if input.dataset__name().strip() in ("", "my-questions", before):
                 ui.update_text("dataset__name", value=repository)
+            if info["licence"]:
+                ui.update_text("dataset__licence", value=info["licence"])
+            licence = (
+                f"Its card gives the licence {info['licence']}; check what it asks"
+                if info["licence"]
+                else "Its card gives no licence: check it"
+            )
             ui.notification_show(
                 f"Downloaded {found['rows']} rows to {name}. Save to keep it in the "
-                f"spec. Check the dataset's licence on its card: "
-                f"https://huggingface.co/datasets/{repository}",
+                f"spec. {licence}: https://huggingface.co/datasets/{repository}",
                 type="message",
                 duration=8,
             )
 
         @render.ui
         def dataset_preview() -> Tag:
-            items = L.preview_items(resolve(input.local__dataset_path()))
+            items, error = L.read_preview(
+                resolve(input.local__dataset_path()),
+                3,
+                input.dataset__format() or None,
+            )
+            if error:
+                return tags.div(
+                    f"The file cannot be read: {error}", class_="hv-hint hv-warn"
+                )
             if not items:
                 return tags.div(
                     "No preview: the file is not there yet.", class_="hv-empty"
@@ -1568,7 +1595,9 @@ def make_app(path: str | Path) -> App:
 
         @render.ui
         def prompt_preview() -> Tag:
-            items = L.preview_items(resolve(input.local__dataset_path()), 1)
+            items = L.preview_items(
+                resolve(input.local__dataset_path()), 1, input.dataset__format() or None
+            )
             question = input.scoring__question_field().strip() or "question"
             sample = str(items[0].get(question, "")) if items else "(your question)"
             prompt = {
@@ -1859,6 +1888,14 @@ def server_with_runs(
                                     tags.td(
                                         found.get("level")
                                         or ("yes" if found.get("hermetic") else "no")
+                                    ),
+                                ),
+                                tags.tr(
+                                    tags.th("Comparable"),
+                                    tags.td(
+                                        "no: other data than the pin"
+                                        if found.get("comparable") is False
+                                        else "yes"
                                     ),
                                 ),
                             ),

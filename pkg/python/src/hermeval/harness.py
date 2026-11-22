@@ -24,6 +24,7 @@
 
 import hashlib
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -295,6 +296,15 @@ def command_problems(spec: dict[str, Any], command: list[str]) -> list[str]:
     return problems
 
 
+# What the harness gets when hermeval is offline: Hugging Face's libraries
+# then read datasets and models from their caches only.
+OFFLINE_ENVIRONMENT = {
+    "HF_HUB_OFFLINE": "1",
+    "HF_DATASETS_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+}
+
+
 def run_harness(spec_path: str | Path, command: list[str], anyway: bool = False) -> int:
     """Check the engine (`preflight.engine_checks`), run the harness command
     if nothing blocks (or `anyway`), then write `hermeval-manifest.json` in
@@ -330,7 +340,14 @@ def run_harness(spec_path: str | Path, command: list[str], anyway: bool = False)
     before = manifest.engine_reported(endpoint)
     configuration_before = _configuration(spec)
     started = time.time()
-    status = subprocess.call(command)
+    from hermeval import suite
+
+    environment = dict(os.environ)
+    if suite.offline():
+        # Offline, the harness must not reach the Hub either: the libraries
+        # it uses read these.
+        environment.update(OFFLINE_ENVIRONMENT)
+    status = subprocess.call(command, env=environment)
     after = manifest.engine_reported(endpoint)
     configuration_after = _configuration(spec)
     folder = output_path(command)
@@ -350,6 +367,10 @@ def run_harness(spec_path: str | Path, command: list[str], anyway: bool = False)
         "gpus": manifest.gpus(),
         "cuda": manifest.cuda_version(),
         "environment": manifest.environment(),
+        "offline": suite.offline(),
+        "harness_environment": {
+            k: environment[k] for k in sorted(OFFLINE_ENVIRONMENT) if k in environment
+        },
         "engine_reported": before,
         "engine_reported_after": after,
         # A change means the engine was restarted or swapped during the run.
@@ -621,6 +642,25 @@ def fetch_dataset_files(
     return [by_path[p] for p in chosen]
 
 
+def dataset_info(repository: str, revision: str) -> dict[str, Any]:
+    """What the Hub says about a dataset at a commit: its licence (from its
+    card) and whether it is gated (hermeval downloads without a token, so a
+    gated dataset cannot be downloaded this way)."""
+    from hermeval import suite
+
+    suite.refuse_network(f"reading {repository}'s card")
+    found = json.loads(
+        _get(
+            f"{_HUB}/api/datasets/{urllib.parse.quote(repository, safe='/')}"
+            f"/revision/{revision}"
+        )
+    )
+    licence = (found.get("cardData") or {}).get("license")
+    if isinstance(licence, list):
+        licence = ", ".join(str(item) for item in licence)
+    return {"licence": licence or None, "gated": bool(found.get("gated"))}
+
+
 def fetch_dataset(
     repository: str,
     revision: str,
@@ -689,12 +729,18 @@ def _parquet_rows(data: bytes) -> list[dict]:
 
     from hermeval import suite
 
-    suite.refuse_network("installing pyarrow with uv to read Parquet")
+    # Offline, uv may still read pyarrow from its own cache (`uv run --offline`).
+    offline = suite.offline()
     uv = shutil.which("uv")
     if uv is None:
         raise ValueError(
             "the split is stored as Parquet, which needs pyarrow: "
             'pip install "hermeval[hub]", or run in hermeval\'s shell, which has uv'
+            + (
+                " (offline, uv can only use a pyarrow already in its cache)"
+                if offline
+                else ""
+            )
         )
     reader = (
         "import json, sys\n"
@@ -713,6 +759,7 @@ def _parquet_rows(data: bytes) -> list[dict]:
                 "run",
                 "--no-project",
                 "--quiet",
+                *(["--offline"] if offline else []),
                 "--with",
                 PYARROW,
                 "python",
@@ -725,7 +772,15 @@ def _parquet_rows(data: bytes) -> list[dict]:
         )
     if done.returncode != 0:
         raise ValueError(
-            "reading the Parquet file with uv and pyarrow failed: "
+            "reading the Parquet file with uv and pyarrow failed"
+            + (
+                " (offline, uv can only use pyarrow from its cache: install "
+                '"hermeval[hub]", or convert the file to JSON Lines on a machine '
+                "with a network)"
+                if offline
+                else ""
+            )
+            + ": "
             + done.stderr.strip()[-500:]
         )
     return [json.loads(line) for line in done.stdout.splitlines() if line.strip()]

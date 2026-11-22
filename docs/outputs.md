@@ -335,7 +335,8 @@ its spec hash, for example `results/my-first-run-1a2b3c4d5e6f/`:
 | `gpu_memory_used_mib` | memory in use on each GPU when the run started (and, in `summary.json`, when it ended) |
 | `repository`, `environment` | the commit and `flake.lock` hash of the repository the spec is in, and `dirty`: whether tracked files differ from that commit (untracked files, such as a run's own results, do not count); the commit of hermeval's Nix environment |
 | `started_at`, `hermeval_version`, `hermeval_revision` | when the run started, and with which hermeval: its version and the commit it was built from |
-| `resumed_anyway` | only when a stopped run was continued with `--resume-anyway` on another setup (another hermeval revision or environment, engine configuration, weights or GPUs): each one's `hermeval_revision`, `environment` and time (`at`) |
+| `resumed_anyway` | only when a stopped run was continued with `--resume-anyway` on another setup (another hermeval revision or environment, engine configuration, weights, GPUs or dataset rows): each one's `hermeval_revision`, `environment`, `differences` and time (`at`) |
+| `comparable`, `not_comparable_because` | only when the run is not comparable: `false`, and why (other rows than `content_sha256` pins, with `--allow-mismatch`; or a resume onto other rows). `summary.json` repeats them |
 
 `generation_defaults` matters more than it looks. The largest differences
 between engines in [1] came from settings no one had declared: Ollama's
@@ -656,6 +657,7 @@ the reasoning follows Miller (2024), "Adding Error Bars to Evals"
 | 95% interval, Width | the score's interval (first pass), and how wide it is: Wilson's interval for a share right, which does not collapse to a point at 0% or 100% and covers well with few questions; a bootstrap over questions otherwise |
 | Mean over passes, Its 95% interval | the score averaged over every pass, with a bootstrap interval that resamples questions and keeps each question's passes together (a clustered interval); for a run whose answers change between passes, the first pass is only one draw |
 | Score range, Spread | lowest and highest score over all passes, and their standard deviation ("Std@Acc" in [2]) |
+| Comparable | *no* when the run read other data than its pin (`run --allow-mismatch`, or a resume onto other rows with `--resume-anyway`): its comparisons then give no p ("–"), since a difference says nothing about the pinned data |
 | Repeats | the most repeats of one seed: the N of the next two columns |
 | Answers changed | share of questions whose answer text differs in any of the N repeats of one seed; it grows with N, and 1 minus it is TARr@N in Atil et al. (arXiv:2408.04667) |
 | Verdicts changed | share whose right/wrong verdict differs in any of those repeats (1 minus TARa@N) |

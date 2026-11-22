@@ -94,3 +94,101 @@ def test_a_run_reads_a_json_dataset(engine, write_spec, tmp_path):
     path.write_text(path.read_text().replace('"data.jsonl"', '"data.json"'))
     directory = run(path, tmp_path / "r")
     assert len(metrics.load(directory)["passes"][0]["records"]) == len(DATASET)
+
+
+def test_a_stopped_run_does_not_resume_onto_other_rows(engine, write_spec, tmp_path):
+    engine.answer = lambda question, count: "5"
+    path = write_spec(repeats=2)  # the dataset is not pinned
+    directory = run(path, tmp_path / "r")
+    lines = (directory / "responses.jsonl").read_text().splitlines()
+    (directory / "responses.jsonl").write_text("\n".join(lines[:3]) + "\n")
+    (directory / "summary.json").unlink()
+    # Other questions under the same file name: the same spec, the same folder.
+    changed = [dict(DATASET[0], question="What is 3 + 3?")] + DATASET[1:]
+    (tmp_path / "data.jsonl").write_text("".join(json.dumps(r) + "\n" for r in changed))
+    with pytest.raises(ValueError, match="dataset content"):
+        run(path, tmp_path / "r")
+    assert run(path, tmp_path / "r", resume_anyway=True) == directory
+    manifest = json.loads((directory / "manifest.json").read_text())
+    assert manifest["comparable"] is False
+    assert any("dataset content" in r for r in manifest["not_comparable_because"])
+    # The first question's stored answers were to the old question: asked again.
+    asked = [r for r in engine.requests if "3 + 3" in json.dumps(r)]
+    assert len(asked) == 2
+
+
+def test_rows_are_counted_as_read_not_as_lines(engine, write_spec, tmp_path):
+    (tmp_path / "data.json").write_text(json.dumps(DATASET))  # one line
+    path = write_spec()
+    text = path.read_text().replace('"data.jsonl"', '"data.json"')
+    path.write_text(text.replace("[dataset]\n", "[dataset]\nitems = 3\n", 1))
+    (found,) = named(preflight.preflight(path), "dataset size")
+    assert found.status == "ok" and "has 4 questions" in found.message
+    table = tmp_path / "data.csv"
+    table.write_text('question,answer\n"What is\n2 + 3?","#### 5"\nx,"#### 1"\n')
+    path.write_text(path.read_text().replace('"data.json"', '"data.csv"'))
+    (found,) = named(preflight.preflight(path), "dataset size")
+    assert "has 2 questions" in found.message
+
+
+def test_items_is_a_setting_not_an_observation():
+    assert preflight.is_setting("dataset", "items")
+    assert not preflight.is_setting("dataset", "sha256")
+
+
+def test_check_with_allow_mismatch_does_not_block_on_the_prompt_pin(
+    engine, write_spec, tmp_path
+):
+    path = write_spec()
+    from hermeval.cli import main
+
+    main(["pin", str(path)])
+    changed = [dict(DATASET[0], question="What is 3 + 3?")] + DATASET[1:]
+    (tmp_path / "data.jsonl").write_text("".join(json.dumps(r) + "\n" for r in changed))
+    blocked = preflight.preflight(path)
+    assert preflight.blocked(blocked)
+    allowed = preflight.preflight(path, allow_mismatch=True)
+    assert not preflight.blocked(allowed), [
+        (c.name, c.message) for c in allowed if c.status == "blocked"
+    ]
+    with pytest.raises(SystemExit):
+        main(["check", str(path)])
+    main(["check", str(path), "--allow-mismatch"])
+
+
+def test_a_report_marks_runs_on_other_data(engine, write_spec, tmp_path):
+    engine.answer = lambda question, count: "5"
+    path = write_spec()
+    base = run(path, tmp_path / "a")
+    path.write_text(
+        path.read_text().replace(
+            'name = "sums"', f'name = "sums"\ncontent_sha256 = "{"1" * 64}"', 1
+        )
+    )
+    other = run(path, tmp_path / "b", allow_mismatch=True)
+    text = report.table([base, other])
+    assert "Comparable" in text and "no: other data than the pin" in text
+    summary = json.loads((other / "summary.json").read_text())
+    assert summary["comparable"] is False
+    from hermeval.cli import _summary_line
+
+    assert "not comparable" in _summary_line(summary)
+    (compared,) = report.analyse([base, other])["comparisons"]
+    assert compared["comparable"] is False
+
+
+def test_the_preview_says_why_a_file_cannot_be_read(tmp_path):
+    from hermeval.ui import _logic as L
+
+    good = tmp_path / "a.jsonl"
+    good.write_text('{"question": "x"}\n')
+    assert L.read_preview(good) == ([{"question": "x"}], None)
+    bad = tmp_path / "b.jsonl"
+    bad.write_text('{"question": "x"}\nnot json\n')
+    items, error = L.read_preview(bad)
+    assert items == [{"question": "x"}] and "line 2 is not JSON" in error
+    assert L.read_preview(tmp_path / "missing.jsonl") == ([], None)
+    # The declared format wins over the extension.
+    table = tmp_path / "c.txt"
+    table.write_text("question,answer\nx,y\n")
+    assert L.read_preview(table, 3, "csv")[0] == [{"question": "x", "answer": "y"}]
