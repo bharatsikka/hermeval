@@ -1464,6 +1464,27 @@ def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
                 spec, spec_path, endpoint, rendered, "text_sha256"
             ),
         )
+    if (
+        mode == "plain"
+        and spec["prompt"].get("text_sha256")
+        and not spec["prompt"].get("tokens_sha256")
+    ):
+        # The finished text, pinned: it depends on the task, the template,
+        # the examples and the rows, not on the model, so a suite pins it
+        # in advance (the tokens would depend on the model's tokenizer).
+        _pin(
+            spec,
+            add,
+            "text_sha256",
+            sha256_text("\n".join(p["text_sha256"] for p in rendered)),
+            f"{_count(len(rendered), 'prompt')} rendered as text",
+            "The task, the template, the few-shot examples or hermeval's "
+            "rendering changed.",
+            lambda: runner.whole_file_pin(
+                spec, spec_path, endpoint, rendered, "text_sha256"
+            ),
+        )
+        return
     if not rendered or rendered[0] is None or rendered[0].get("tokens_sha256") is None:
         declared = spec["prompt"].get("tokens_sha256")
         if mode == "engine" or declared:

@@ -28,6 +28,15 @@ exactly and gave the same answers on an RTX 4090 and an A40, from the
 environment `engines/transformers/uv.lock` pins (PyTorch 2.14.0,
 transformers 5.20.2).
 
+It takes the completions API's forms of `prompt`: a text, a token list,
+or a list of either, as lm-evaluation-harness's `local-completions` model
+sends them (a batch of token lists). A batch is answered one prompt at a
+time, in order, so each answer is the one it would get alone. With `echo`,
+the prompt's tokens and their log-probabilities come first, then any
+generated tokens, which is how the harness reads a choice's probability
+(it sends `max_tokens` 1). So the harness and hermeval can be run against
+the same reference server and compared item by item.
+
 "Live" means real runs on the engine: a Mac CPU for the first experiment,
 and an NVIDIA RTX 4090 for the [GPU results](../experiments/feasibility/GPU-RESULTS.md).
 The unit tests also run every engine's code paths against a fake

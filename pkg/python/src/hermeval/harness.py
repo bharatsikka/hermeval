@@ -452,11 +452,16 @@ def _setup(manifest: dict[str, Any]) -> dict[str, Any]:
 # ---- groups of tasks
 
 
-def group(directories: list[str | Path], allow_overlap: bool = False) -> dict[str, Any]:
+def group(
+    directories: list[str | Path],
+    allow_overlap: bool = False,
+    metric: str | None = None,
+) -> dict[str, Any]:
     """Runs of a group's tasks as one score: each task's first-pass score
     weighted by its number of questions (the harness's default for groups
     such as MMLU, `weight_by_size`), with a 95% interval from a bootstrap
-    that resamples questions within each task."""
+    that resamples questions within each task. `metric` (acc_norm, say)
+    scores every run under it; by default each run's own."""
     import numpy as np
 
     runs = [metrics.load(d) for d in directories]
@@ -495,8 +500,9 @@ def group(directories: list[str | Path], allow_overlap: bool = False) -> dict[st
             seen.setdefault(key, run["name"])
     values = []
     rows = []
+    wanted = metric
     for run in runs:
-        metric = metrics.metric_of(run)
+        metric = wanted or metrics.metric_of(run)
         if metric == "corpus_bleu":
             raise ValueError(f"{run['name']}: corpus BLEU cannot be pooled by size")
         records = run["passes"][0]["records"]
@@ -970,6 +976,11 @@ def export_eee(
                     "source_type": "other",
                     "additional_details": {
                         "sha256": details["dataset_sha256"],
+                        # The rows' hash: what makes the number comparable,
+                        # whatever file the rows were read from.
+                        "content_sha256": (manifest.get("dataset") or {}).get(
+                            "content_sha256_observed"
+                        ),
                         "split": str(dataset.get("split")),
                         "licence": str(dataset.get("licence")),
                     },
@@ -1025,6 +1036,22 @@ def export_eee(
             "total_rows": len(lines),
         },
     }
+    if metric == "accuracy" and records and all("correct_norm" in r for r in records):
+        # A multiple-choice task scored by probability also has acc_norm
+        # (each choice's probability per character), which leaderboards
+        # quote for ARC: a second result, from the same answers.
+        import copy
+
+        right = sum(bool(r["correct_norm"]) for r in records)
+        low, high = stats.wilson(float(right), len(records))
+        norm = copy.deepcopy(aggregate["evaluation_results"][0])
+        norm["evaluation_result_id"] = f"{benchmark}.acc_norm"
+        norm["metric_config"]["metric_id"] = "acc_norm"
+        norm["metric_config"]["metric_name"] = "acc_norm"
+        norm["score_details"]["score"] = right / len(records)
+        interval = norm["score_details"]["uncertainty"]["confidence_interval"]
+        interval.update({"lower": low, "upper": high, "method": "wilson"})
+        aggregate["evaluation_results"].append(norm)
     path = folder / f"{run_id}.json"
     path.write_text(json.dumps(_known(aggregate), indent=2))
     return path

@@ -269,22 +269,52 @@ def make_server(
                     "the reference server decodes greedily: set temperature = 0"
                 )
                 return
-            if chat:
-                prompt = backend.chat(body["messages"])
-            elif isinstance(body.get("prompt"), list):
-                prompt = [int(t) for t in body["prompt"]]
-            else:
-                prompt = backend.encode(str(body["prompt"]))
             limit = int(body.get("max_tokens", 16))
             if chat:
                 top = int(body.get("top_logprobs") or 0) if body.get("logprobs") else 0
             else:
                 top = int(body.get("logprobs") or 0)
-            if not chat and body.get("echo") and limit == 0:
-                self._send(_echo(backend, served_name, prompt, top))
-                return
             stops = body.get("stop") or []
             stops = [stops] if isinstance(stops, str) else list(stops)
+            if chat:
+                prompt = backend.chat(body["messages"])
+            else:
+                prompts = _prompts(backend, body["prompt"])
+                if len(prompts) > 1 or _batched(body["prompt"]):
+                    # Several prompts in one request, as the OpenAI API and
+                    # lm-evaluation-harness's local-completions send them:
+                    # answered one at a time, in order, so each answer is
+                    # the one it would get alone.
+                    if body.get("stream"):
+                        self._refuse(
+                            "streaming answers to several prompts is not supported"
+                        )
+                        return
+                    self._send(
+                        _batch(
+                            [
+                                _completion(
+                                    backend,
+                                    served_name,
+                                    one,
+                                    limit,
+                                    top,
+                                    stops,
+                                    bool(body.get("echo")),
+                                )
+                                for one in prompts
+                            ]
+                        )
+                    )
+                    return
+                (prompt,) = prompts
+                if body.get("echo"):
+                    self._send(
+                        _completion(
+                            backend, served_name, prompt, limit, top, stops, True
+                        )
+                    )
+                    return
             pieces = _decode(backend, prompt, limit, max(top, 1), stops)
             if body.get("stream"):
                 self._stream(pieces, prompt, chat, top)
@@ -438,6 +468,73 @@ def _whole(served_name, pieces, prompt, chat: bool, top: int) -> dict:
         }
         kind = "text_completion"
     return {"object": kind, "model": served_name, "choices": [choice], "usage": usage}
+
+
+def _batched(raw) -> bool:
+    """Whether a completions request's prompt is a list of prompts (texts,
+    or token lists) rather than one prompt."""
+    return isinstance(raw, list) and bool(raw) and isinstance(raw[0], str | list)
+
+
+def _prompts(backend, raw) -> list[list[int]]:
+    """A completions request's prompt as token lists: a text, a token list,
+    or a list of either (the OpenAI API's forms)."""
+    if isinstance(raw, str):
+        return [backend.encode(raw)]
+    if not isinstance(raw, list):
+        raise ValueError("prompt must be a text, a token list, or a list of them")
+    if not raw:
+        raise ValueError("the prompt is empty")
+    if not _batched(raw):
+        return [[int(t) for t in raw]]
+    return [
+        backend.encode(one) if isinstance(one, str) else [int(t) for t in one]
+        for one in raw
+    ]
+
+
+def _completion(backend, served_name, prompt, limit, top, stops, echo) -> dict:
+    """One prompt's answer. With `echo`, the prompt's tokens come first,
+    with their log-probabilities (the first has none), then any generated
+    tokens: the OpenAI completions API's echo, as lm-evaluation-harness
+    reads it (it sends max_tokens 1 and reads the prompt's part)."""
+    if not echo:
+        return _whole(
+            served_name, _decode(backend, prompt, limit, max(top, 1), stops),
+            prompt, False, top,
+        )  # fmt: skip
+    echoed = _echo(backend, served_name, prompt, top)
+    if limit == 0:
+        return echoed
+    generated = _whole(
+        served_name, _decode(backend, prompt, limit, max(top, 1), stops),
+        prompt, False, max(top, 1),
+    )  # fmt: skip
+    head, tail = echoed["choices"][0], generated["choices"][0]
+    head["text"] += tail["text"]
+    head["finish_reason"] = tail["finish_reason"]
+    for key in ("tokens", "token_logprobs", "top_logprobs"):
+        head["logprobs"][key] += tail["logprobs"][key]
+    echoed["usage"]["completion_tokens"] = generated["usage"]["completion_tokens"]
+    return echoed
+
+
+def _batch(answers: list[dict]) -> dict:
+    """Several prompts' answers as one reply: their choices in order, each
+    with its index, and the usage summed."""
+    choices = []
+    for index, answer in enumerate(answers):
+        (choice,) = answer["choices"]
+        choices.append({**choice, "index": index})
+    return {
+        "object": "text_completion",
+        "model": answers[0]["model"],
+        "choices": choices,
+        "usage": {
+            key: sum(a["usage"][key] for a in answers)
+            for key in ("prompt_tokens", "completion_tokens")
+        },
+    }
 
 
 def _echo(backend, served_name, prompt: list[int], top: int) -> dict:

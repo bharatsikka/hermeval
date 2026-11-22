@@ -321,8 +321,17 @@ def _safetensors_precision(directory: Path) -> dict[str, Any] | None:
     counts: Counter = Counter()
     for file in sorted(directory.glob("*.safetensors")):
         with open(file, "rb") as handle:
-            (length,) = struct.unpack("<Q", handle.read(8))
-            header = json.loads(handle.read(length))
+            start = handle.read(8)
+            if len(start) < 8:
+                continue
+            (length,) = struct.unpack("<Q", start)
+            # A truncated or foreign file: its "length" can be anything.
+            if length > file.stat().st_size - 8:
+                continue
+            try:
+                header = json.loads(handle.read(length))
+            except ValueError:
+                continue
         for name, entry in header.items():
             if name == "__metadata__":
                 continue

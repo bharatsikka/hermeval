@@ -132,6 +132,38 @@ def test_echo_gives_the_prompts_own_probabilities(server):
     assert found["top_logprobs"][0] is None
 
 
+def test_several_prompts_in_one_request_as_the_harness_sends_them(server):
+    """lm-evaluation-harness's local-completions sends a batch of token
+    lists (or of texts), with echo and max_tokens 1 for log-likelihoods,
+    and reads the prompt's part of each answer."""
+    base, backend = server
+    reply = json.loads(
+        post(
+            f"{base}/v1/completions",
+            {
+                "prompt": [[1, 2, 3], [4, 5]],
+                "max_tokens": 1,
+                "echo": True,
+                "logprobs": 1,
+                "temperature": 0,
+            },
+        )  # fmt: skip
+    )
+    first, second = reply["choices"]
+    assert (first["index"], second["index"]) == (0, 1)
+    # The prompt's tokens first (the first has no probability), then the one
+    # generated token.
+    assert first["logprobs"]["token_logprobs"] == [None, -1.0, -1.0, -0.5]
+    assert second["logprobs"]["token_logprobs"] == [None, -1.0, -0.5]
+    assert first["text"] == "\x01\x02\x035"
+    assert reply["usage"] == {"prompt_tokens": 5, "completion_tokens": 2}
+    texts = json.loads(
+        post(f"{base}/v1/completions", {"prompt": ["Q", "R"], "max_tokens": 4})
+    )
+    assert [c["text"] for c in texts["choices"]] == ["5", "5"]
+    assert backend.requests[-2:] == [[ord("Q")], [ord("R")]]
+
+
 def test_sampling_is_refused(server):
     base, _ = server
     with pytest.raises(urllib.error.HTTPError) as refused:

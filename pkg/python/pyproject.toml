@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "hermeval"
-version = "0.6.8"
+version = "0.6.9"
 description = "Hermetic LLM evaluation: pinned engines, models, prompts and settings"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]

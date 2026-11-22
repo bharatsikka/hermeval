@@ -268,3 +268,11 @@ def test_unreadable_says_whether_pyarrow_or_the_file_is_the_problem(
     assert found.status == "unreadable" and "not readable Parquet" in found.message
     assert "convert-dataset" not in found.message and "pyarrow" not in found.message
     assert "suite fetch" in found.message
+
+
+def test_fetch_can_take_only_some_entries(tmp_path, monkeypatch):
+    lock = _lock(tmp_path, monkeypatch)
+    done = suite.fetch(lock, tmp_path / "some", {"not-there"})
+    assert not any("rows to" in line for line in done)
+    done = suite.fetch(lock, tmp_path / "some", {"gsm8k"})
+    assert any("gsm8k: 2 rows to" in line for line in done)

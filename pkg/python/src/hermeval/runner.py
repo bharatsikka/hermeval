@@ -28,6 +28,7 @@ from hermeval.spec import (
     canonical_json,
     load_spec,
     sha256_file,
+    sha256_model_directory,
     sha256_path,
     sha256_text,
     spec_hash,
@@ -348,12 +349,21 @@ def prepare(
 
     model_sha256 = None
     if local.get("model_path"):
-        model_sha256 = sha256_path((spec_path.parent / local["model_path"]).resolve())
+        model_path = (spec_path.parent / local["model_path"]).resolve()
+        # The hash `check`, `hermeval weights` and the manifest use: for a
+        # directory, its weights, configuration and tokenizer files, so a
+        # download cache or a .git folder does not change it. A pin made
+        # before 0.4.0 over every file still verifies.
+        model_sha256 = sha256_model_directory(model_path)
         declared = spec["model"].get("sha256")
-        if declared and declared != model_sha256:
+        if (
+            declared
+            and declared != model_sha256
+            and not (model_path.is_dir() and declared == sha256_path(model_path))
+        ):
             raise ValueError(
-                f"the model file has sha256 {model_sha256}, "
-                f"the spec declares {declared}"
+                f"the model {'directory' if model_path.is_dir() else 'file'} has "
+                f"sha256 {model_sha256}, the spec declares {declared}"
             )
 
     checked = checked or {}
@@ -462,17 +472,7 @@ def render_all(
         )
     model = spec["model"].get("served_name", spec["model"]["name"])
     if mode == "plain":
-        # Without a chat template, the examples are written out in turn,
-        # each followed by its answer, separated by blank lines.
-        texts = [
-            "\n\n".join(
-                f"{m['content']} {n['content']}"
-                for m, n in zip(ms[:-1:2], ms[1:-1:2], strict=True)
-            )
-            + ("\n\n" if len(ms) > 1 else "")
-            + ms[-1]["content"]
-            for ms in ([m for m in one if m["role"] != "system"] for one in messages)
-        ]
+        texts = [_plain_text(one) for one in messages]
         return _text_requests(spec, task, endpoint, engine, model, texts, None)
     if mode == "engine":
         bodies = [request_body(spec, m) for m in messages]
@@ -488,6 +488,42 @@ def render_all(
         "date": date if template.prints_date(found) else None,
     }
     return _text_requests(spec, task, endpoint, engine, model, texts, used)
+
+
+def _plain_text(messages: list[dict]) -> str:
+    """Messages as one text, with no chat template: the examples written out
+    in turn, each followed by its answer, separated by blank lines."""
+    ms = [m for m in messages if m["role"] != "system"]
+    return (
+        "\n\n".join(
+            f"{m['content']} {n['content']}"
+            for m, n in zip(ms[:-1:2], ms[1:-1:2], strict=True)
+        )
+        + ("\n\n" if len(ms) > 1 else "")
+        + ms[-1]["content"]
+    )
+
+
+def plain_text_sha256(spec: dict[str, Any], spec_path: Path, items: list[dict]) -> str:
+    """`[prompt] text_sha256` for `render = "plain"`, with no engine: the
+    finished text of every item, each hashed, as `_prompts_summary` combines
+    them. It depends only on the task, the template, the few-shot examples
+    and the rows, not on the model, so a suite can pin it in advance."""
+    task = tasks.from_spec(spec, spec_path)
+    shots = load_fewshot(spec, spec_path, task)
+    texts = [
+        _plain_text(
+            render_messages(
+                spec["prompt"],
+                task.question_at(item, index),
+                task.choices(item),
+                task.labels,
+                shots,
+            )
+        )
+        for index, item in enumerate(items)
+    ]
+    return sha256_text("\n".join(sha256_text(text) for text in texts))
 
 
 def _text_requests(spec, task, endpoint, engine, model, texts, used) -> dict:
@@ -672,7 +708,7 @@ def _prompts_summary(
                 f"the spec declares prompt.{field}, but {spec['engine']['name']} "
                 "cannot report the tokens it renders"
                 if field == "tokens_sha256"
-                else 'the spec declares prompt.text_sha256, which needs render = "hermeval"'
+                else 'the spec declares prompt.text_sha256, which needs render = "hermeval" or "plain"'
             )
     counts = [p.get("token_count") if p else None for p in prompts]
     if prompts and all(c is not None for c in counts):

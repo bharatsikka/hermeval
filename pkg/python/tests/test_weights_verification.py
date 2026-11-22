@@ -9,7 +9,7 @@ with the file hashed."""
 import pytest
 from conftest import write_gguf
 
-from hermeval import machine, manifest, preflight
+from hermeval import machine, manifest, preflight, run
 from hermeval.gguf import weights_hash
 
 
@@ -135,3 +135,37 @@ def test_two_quantisations_of_one_model_differ_in_size(engine, write_spec, tmp_p
     (check,), _ = weights_checks(spec)
     assert check.status == "blocked"
     assert "size: the engine reports 4, the file has 8" in check.message
+
+
+def test_run_accepts_a_model_directory_pinned_as_check_suggests(
+    engine, write_spec, tmp_path
+):
+    """A download folder keeps a cache (huggingface-cli's .cache/, a git
+    clone's .git/ and README): `run` hashes a directory as `check` and
+    `hermeval weights` do, by its model files, so the pin they give runs."""
+    from hermeval.spec import sha256_model_directory, sha256_path
+
+    folder = tmp_path / "model"
+    (folder / ".cache" / "huggingface").mkdir(parents=True)
+    header = b'{"w":{"dtype":"BF16","shape":[2],"data_offsets":[0,4]}}'
+    (folder / "model.safetensors").write_bytes(
+        len(header).to_bytes(8, "little") + header + b"\0" * 4
+    )
+    (folder / "config.json").write_text("{}")
+    (folder / "README.md").write_text("a card")
+    (folder / ".cache" / "huggingface" / "download.lock").write_text("x")
+    pin = sha256_model_directory(folder)
+    assert pin != sha256_path(folder)
+    engine.answer = lambda question, count: "5"
+    spec = write_spec(local_extra='model_path = "model"', model_sha256=pin)
+    assert run(spec, tmp_path / "r").is_dir()
+    # A pin made before 0.4.0, over every file, still runs.
+    old = write_spec("old", local_extra='model_path = "model"',
+                     model_sha256=sha256_path(folder))  # fmt: skip
+    assert run(old, tmp_path / "r").is_dir()
+    # Another model is refused.
+    (folder / "model.safetensors").write_bytes(
+        len(header).to_bytes(8, "little") + header + b"\1" * 4
+    )
+    with pytest.raises(ValueError, match="model directory has sha256"):
+        run(spec, tmp_path / "r2")
