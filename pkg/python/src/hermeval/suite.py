@@ -192,7 +192,7 @@ def _rows_of(path: str, data: bytes) -> list[dict]:
     if path.endswith(".parquet"):
         return harness._parquet_rows(data)
     if path.endswith(".jsonl"):
-        return [json.loads(line) for line in data.decode().splitlines() if line.strip()]
+        return [json.loads(line) for line in data.decode().split("\n") if line.strip()]
     loaded = json.loads(data)
     return loaded if isinstance(loaded, list) else loaded.get("data", [])
 

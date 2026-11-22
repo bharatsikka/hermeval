@@ -43,6 +43,10 @@ SCHEMA: dict[str, dict[str, str]] = {
         "api_key_env": "text",
         "task_path": "text",
         "fewshot_path": "text",
+        # Each row's hash, one per line (a lock file's `.rows` file): lets
+        # a run on the first rows of another file be checked row by row, and
+        # says which rows differ.
+        "rows_path": "text",
     },
     "engine": {
         "name": "text",

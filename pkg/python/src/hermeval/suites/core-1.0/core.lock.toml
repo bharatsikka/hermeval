@@ -1,0 +1,967 @@
+# hermeval lock file: the datasets an evaluation needs, pinned by
+# their content. `hermeval suite fetch` downloads them;
+# `hermeval suite verify` checks them, offline included.
+[suite]
+name = "core"
+version = "1.0"
+harness_version = "0.4.13"
+
+[[dataset]]
+name = "gsm8k-test"
+repository = "openai/gsm8k"
+revision = "740312add88f781978c0658806c59bc2815b9866"
+config = "main"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 1319
+content_sha256 = "ac313242fd25bcce0152c9ce0f1db012a3b52b37b1d70dc0c5650b2ea835f5fd"
+file = "openai--gsm8k-main-test.jsonl"
+[[dataset.sources]]
+path = "main/test-00000-of-00001.parquet"
+size = 419088
+sha256 = "ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59"
+
+[[dataset]]
+name = "gsm8k-train"
+repository = "openai/gsm8k"
+revision = "740312add88f781978c0658806c59bc2815b9866"
+config = "main"
+split = "train"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 7473
+content_sha256 = "5208b0c5a0e535bc35cc7fcc6d244fd18d493664891610b8e54b60cf0d936175"
+file = "openai--gsm8k-main-train.jsonl"
+[[dataset.sources]]
+path = "main/train-00000-of-00001.parquet"
+size = 2306545
+sha256 = "ea82612ea9582142387730c793eb67d3b12849002bc0b7fa6f8efafa7351419d"
+
+[[dataset]]
+name = "arc_challenge-test"
+repository = "allenai/ai2_arc"
+revision = "210d026faf9955653af8916fad021475a3f00453"
+config = "ARC-Challenge"
+split = "test"
+licence = "CC-BY-SA-4.0"
+obligations = "attribution; adaptations shared under the same licence"
+rows = 1172
+content_sha256 = "1df00ac8d547778b08459bbc60e63e0d0574b0601c61994fef4238f141f50685"
+file = "allenai--ai2_arc-ARC-Challenge-test.jsonl"
+[[dataset.sources]]
+path = "ARC-Challenge/test-00000-of-00001.parquet"
+size = 203808
+sha256 = "62f03257e737aed263f55c6abf87c7bb0028a44a6bdd2a26eb1279eb42c1d1e9"
+
+[[dataset]]
+name = "mmlu_abstract_algebra-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "abstract_algebra"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 100
+content_sha256 = "9f9364b3f8c084cccdcfd530ebbf24a7eeea1f9b69555945400137c96aefcbd5"
+file = "cais--mmlu-abstract_algebra-test.jsonl"
+[[dataset.sources]]
+path = "abstract_algebra/test-00000-of-00001.parquet"
+size = 9964
+sha256 = "92338cdcdb43d2871691ef9a0e125e633ca57335ed635a635fe6dead94f224c2"
+
+[[dataset]]
+name = "mmlu_anatomy-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "anatomy"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 135
+content_sha256 = "94713f9a2ddcf3e3184b45f831dd6dc0ba7cda10e3f2dae798155a570b860399"
+file = "cais--mmlu-anatomy-test.jsonl"
+[[dataset.sources]]
+path = "anatomy/test-00000-of-00001.parquet"
+size = 20078
+sha256 = "cb88f5920b67ab290dd23a825f8e3826d01d8f48d99ad4931a8b0003a952a211"
+
+[[dataset]]
+name = "mmlu_astronomy-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "astronomy"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 152
+content_sha256 = "9d8575f718a21b61af1198844a07c200bc998b417e299995f1b0e33a197a27a0"
+file = "cais--mmlu-astronomy-test.jsonl"
+[[dataset.sources]]
+path = "astronomy/test-00000-of-00001.parquet"
+size = 28323
+sha256 = "bcdfe1afcb9421747b4edd8d426ac87d47fd4d03e7c3455bcb149d1ba14db228"
+
+[[dataset]]
+name = "mmlu_business_ethics-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "business_ethics"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 100
+content_sha256 = "575ac0062bc98db9605129d673c428aed83479b0b074ab0c47c2d94b81a6a771"
+file = "cais--mmlu-business_ethics-test.jsonl"
+[[dataset.sources]]
+path = "business_ethics/test-00000-of-00001.parquet"
+size = 21566
+sha256 = "7910a4b8236c64ef339410a41d5806637087c84635278dda0ff674b8f894dfbb"
+
+[[dataset]]
+name = "mmlu_clinical_knowledge-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "clinical_knowledge"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 265
+content_sha256 = "8a7715a583ae75f8a50d207e6f05188a8d0effc5b68da2a73b6e80bb6dd5c8de"
+file = "cais--mmlu-clinical_knowledge-test.jsonl"
+[[dataset.sources]]
+path = "clinical_knowledge/test-00000-of-00001.parquet"
+size = 40510
+sha256 = "7bd3de302db35c6e9adb311ef40b2fb15ffe02ada17667119d9fb30fe393a44e"
+
+[[dataset]]
+name = "mmlu_college_biology-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "college_biology"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 144
+content_sha256 = "796f55db6b81e55f183bf430987e78b7eb36cdb6b8568701d3c08a339ea6a926"
+file = "cais--mmlu-college_biology-test.jsonl"
+[[dataset.sources]]
+path = "college_biology/test-00000-of-00001.parquet"
+size = 31845
+sha256 = "5b6920ddbbb40ee6efd1e6c8814be9fd03d24c9e1e1dbd4b02325e2d454a6a82"
+
+[[dataset]]
+name = "mmlu_college_chemistry-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "college_chemistry"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 100
+content_sha256 = "311f5e666464d689c2583c311c208208dbbad07e28a9d28e8b6e815f272abdaf"
+file = "cais--mmlu-college_chemistry-test.jsonl"
+[[dataset.sources]]
+path = "college_chemistry/test-00000-of-00001.parquet"
+size = 17877
+sha256 = "f012f90fc3aec5ead6963fe7bdeee58783010265538dda3be984a9d1dbbd7051"
+
+[[dataset]]
+name = "mmlu_college_computer_science-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "college_computer_science"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 100
+content_sha256 = "ddb67fc0afd0f7e03c87f3c92f8545ce4ae21b20082f1ff339e5328dbab6ec97"
+file = "cais--mmlu-college_computer_science-test.jsonl"
+[[dataset.sources]]
+path = "college_computer_science/test-00000-of-00001.parquet"
+size = 28069
+sha256 = "08b79916057e75938a2a0d5ceb10c517cf923580e6058af48b1b7b3f7a52c5b8"
+
+[[dataset]]
+name = "mmlu_college_mathematics-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "college_mathematics"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 100
+content_sha256 = "53a86362fec8e8d17f0669126e492a4a048927b7dc3017a62b0229ebdabf8830"
+file = "cais--mmlu-college_mathematics-test.jsonl"
+[[dataset.sources]]
+path = "college_mathematics/test-00000-of-00001.parquet"
+size = 16620
+sha256 = "f57b57e992d03d07a05c6f8f328a14a49870f61d91e8e525a062644e234bf4f0"
+
+[[dataset]]
+name = "mmlu_college_medicine-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "college_medicine"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 173
+content_sha256 = "7334dfc8ca0a6612002dcfb0037ccf940b6e46031a95aa25a98018a138f0331c"
+file = "cais--mmlu-college_medicine-test.jsonl"
+[[dataset.sources]]
+path = "college_medicine/test-00000-of-00001.parquet"
+size = 42470
+sha256 = "f21b3166975dbc14dff5940df41479bc28853008303c50a070d430fc59468f9c"
+
+[[dataset]]
+name = "mmlu_college_physics-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "college_physics"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 102
+content_sha256 = "e24da5db7273b55b738927d139e31ce8202dcea1b9b53656741d57b7f1245fe6"
+file = "cais--mmlu-college_physics-test.jsonl"
+[[dataset.sources]]
+path = "college_physics/test-00000-of-00001.parquet"
+size = 18641
+sha256 = "81b8eafc776b3109fd0ba9f527a7f759b07b92fe953743d3711086e5208aadca"
+
+[[dataset]]
+name = "mmlu_computer_security-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "computer_security"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 100
+content_sha256 = "ab79f021e215350bef5adcc9880370ecfdb6cf88e39cbfb49cc1432ec6200acb"
+file = "cais--mmlu-computer_security-test.jsonl"
+[[dataset.sources]]
+path = "computer_security/test-00000-of-00001.parquet"
+size = 19150
+sha256 = "a6ad5774acf5133ac88cf1bb066c60db8668abee2d6a724cf2f9dfa7cb4f103d"
+
+[[dataset]]
+name = "mmlu_conceptual_physics-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "conceptual_physics"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 235
+content_sha256 = "3429a011814d6a2e11ea5c8331380f8a547f06e03cfd3f4b60f3877f2a2c3082"
+file = "cais--mmlu-conceptual_physics-test.jsonl"
+[[dataset.sources]]
+path = "conceptual_physics/test-00000-of-00001.parquet"
+size = 25031
+sha256 = "c66a861048a25f96baa59517b613c3ed1a26abf4d7717ae5aab2da29bac7fa70"
+
+[[dataset]]
+name = "mmlu_econometrics-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "econometrics"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 114
+content_sha256 = "cf6457632444dd48b4235d16fb37cb629e3acd5b59febb216229177d65e3d692"
+file = "cais--mmlu-econometrics-test.jsonl"
+[[dataset.sources]]
+path = "econometrics/test-00000-of-00001.parquet"
+size = 24480
+sha256 = "63501e9de9f822b4d0f60919024c660b40a78791b9cfcf1e69e759f16eef9123"
+
+[[dataset]]
+name = "mmlu_electrical_engineering-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "electrical_engineering"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 145
+content_sha256 = "892e90c6e2811e625effe50cfe42989dfaeb0f75c996a1c5046566b69d3d35e1"
+file = "cais--mmlu-electrical_engineering-test.jsonl"
+[[dataset.sources]]
+path = "electrical_engineering/test-00000-of-00001.parquet"
+size = 17589
+sha256 = "3df176cabbd13a1315d7312f37ffec139f1cf51fc4ea3407b5293a00ac325570"
+
+[[dataset]]
+name = "mmlu_elementary_mathematics-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "elementary_mathematics"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 378
+content_sha256 = "839a24389351a4b758b4ffd5e1b0cd31308f587f56901e7bd03942f860c40b77"
+file = "cais--mmlu-elementary_mathematics-test.jsonl"
+[[dataset.sources]]
+path = "elementary_mathematics/test-00000-of-00001.parquet"
+size = 41056
+sha256 = "9cb645300084d3b7ff8af98efef034068f8c8780f06017e2ebf21d33beb2fc61"
+
+[[dataset]]
+name = "mmlu_formal_logic-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "formal_logic"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 126
+content_sha256 = "4650c5c851850fe0cebcaa10d4d3db021158f89b5195ec7dff5e3b30e95f5ae1"
+file = "cais--mmlu-formal_logic-test.jsonl"
+[[dataset.sources]]
+path = "formal_logic/test-00000-of-00001.parquet"
+size = 21515
+sha256 = "a9f917e01461be6ef71bf32248bf10c3a0580d2fef641255b265131bf29d876c"
+
+[[dataset]]
+name = "mmlu_global_facts-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "global_facts"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 100
+content_sha256 = "44e54a3640f122bb3a0659a84d31ed873be6d62d82d1f109c2d9eecdfa2d3fe8"
+file = "cais--mmlu-global_facts-test.jsonl"
+[[dataset.sources]]
+path = "global_facts/test-00000-of-00001.parquet"
+size = 11489
+sha256 = "9e4b5a22ad1cbe5c58c21f6a96fe65bd0dbb05c8295e1db6fc57c9ee7676b6ef"
+
+[[dataset]]
+name = "mmlu_high_school_biology-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "high_school_biology"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 310
+content_sha256 = "3e5af2874a39cc04e239db5b8dbbea6207ddb8c6ce1d9d5b5fe6cd7b9c482b36"
+file = "cais--mmlu-high_school_biology-test.jsonl"
+[[dataset.sources]]
+path = "high_school_biology/test-00000-of-00001.parquet"
+size = 62704
+sha256 = "73600cc5c8032ffd20115887ec4f2c868d75c403c70ac1d115295e72cb8d80e3"
+
+[[dataset]]
+name = "mmlu_high_school_chemistry-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "high_school_chemistry"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 203
+content_sha256 = "285afe373bcb8eca7a556c562453888142ff6965ee14bc78daf1f6e20c2ead29"
+file = "cais--mmlu-high_school_chemistry-test.jsonl"
+[[dataset.sources]]
+path = "high_school_chemistry/test-00000-of-00001.parquet"
+size = 33334
+sha256 = "fde2345147be31d8df06ad66200521d7e47588490ab59c09fd78861c8a373ccb"
+
+[[dataset]]
+name = "mmlu_high_school_computer_science-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "high_school_computer_science"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 100
+content_sha256 = "7e39c5f63ef19ccdaec24b8d6e711328c268a10df4ab7d3e294e094647eacf2a"
+file = "cais--mmlu-high_school_computer_science-test.jsonl"
+[[dataset.sources]]
+path = "high_school_computer_science/test-00000-of-00001.parquet"
+size = 27253
+sha256 = "6e1b210896afc60f2ea3a1b011733b86dedd74690adce6ff0893346089f83252"
+
+[[dataset]]
+name = "mmlu_high_school_european_history-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "high_school_european_history"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 165
+content_sha256 = "c878cc545e21b6a38298fc5803af1a9f32fc7b2c26f2f2491faeea7250fb5d03"
+file = "cais--mmlu-high_school_european_history-test.jsonl"
+[[dataset.sources]]
+path = "high_school_european_history/test-00000-of-00001.parquet"
+size = 142465
+sha256 = "2bcf46d76656082263b22d871c6ba16f29f4abed600d07381018b843769620c1"
+
+[[dataset]]
+name = "mmlu_high_school_geography-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "high_school_geography"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 198
+content_sha256 = "4caeabe55827c8fb93c503328566291922e6799e3ad50a3a88034d063699491e"
+file = "cais--mmlu-high_school_geography-test.jsonl"
+[[dataset.sources]]
+path = "high_school_geography/test-00000-of-00001.parquet"
+size = 28162
+sha256 = "d083f0a37e9802ff70af8c0ccee95dc6836d80db74f45327519756327076a2c1"
+
+[[dataset]]
+name = "mmlu_high_school_government_and_politics-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "high_school_government_and_politics"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 193
+content_sha256 = "904552e3a9b106397102f83002bb1222d708a3b152fb0776984ade8795134028"
+file = "cais--mmlu-high_school_government_and_politics-test.jsonl"
+[[dataset.sources]]
+path = "high_school_government_and_politics/test-00000-of-00001.parquet"
+size = 40219
+sha256 = "54bb3fcc3987afc3ce0e605343752de94ca227bd4ae13c84b7b1ec9bc3998292"
+
+[[dataset]]
+name = "mmlu_high_school_macroeconomics-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "high_school_macroeconomics"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 390
+content_sha256 = "b0a916a654f4de55a357d611d50dc25221ba150c11484eb29aff29d1e6ff552d"
+file = "cais--mmlu-high_school_macroeconomics-test.jsonl"
+[[dataset.sources]]
+path = "high_school_macroeconomics/test-00000-of-00001.parquet"
+size = 54819
+sha256 = "a0f2d6a33352452442a13ffb947ab04dcf16513e87bee7c52e8957c2bc761a4c"
+
+[[dataset]]
+name = "mmlu_high_school_mathematics-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "high_school_mathematics"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 270
+content_sha256 = "090cb0c64adf8390a185a8839994b1d235d96784af85d9d99e3845f829901014"
+file = "cais--mmlu-high_school_mathematics-test.jsonl"
+[[dataset.sources]]
+path = "high_school_mathematics/test-00000-of-00001.parquet"
+size = 33722
+sha256 = "310628511fac990528ecac65634fa1ab924ce2d4aad7a7d9cded06db17f6cf7d"
+
+[[dataset]]
+name = "mmlu_high_school_microeconomics-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "high_school_microeconomics"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 238
+content_sha256 = "8ca585b6b3dd8f606143024dc3df4e3af12dabd2f64cbb8f9a79643bceac61fb"
+file = "cais--mmlu-high_school_microeconomics-test.jsonl"
+[[dataset.sources]]
+path = "high_school_microeconomics/test-00000-of-00001.parquet"
+size = 38827
+sha256 = "8a55dc2fa10fa86cc4cf5565bb49416bdcf45b545ebb83f6ce8e4360cc65b453"
+
+[[dataset]]
+name = "mmlu_high_school_physics-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "high_school_physics"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 151
+content_sha256 = "43f3f6afca094a1564790ad0a3d17beb9a3fb684a7468afb31e00075d09a34a4"
+file = "cais--mmlu-high_school_physics-test.jsonl"
+[[dataset.sources]]
+path = "high_school_physics/test-00000-of-00001.parquet"
+size = 32950
+sha256 = "48fc84060e4cd032a407da09164e99dfdf81f3ce345bf6c1871bb539ba4ead6c"
+
+[[dataset]]
+name = "mmlu_high_school_psychology-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "high_school_psychology"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 545
+content_sha256 = "0543995cecd63f1eccebec867dde164b0cc1ace8796cbb2eb496a46019826305"
+file = "cais--mmlu-high_school_psychology-test.jsonl"
+[[dataset.sources]]
+path = "high_school_psychology/test-00000-of-00001.parquet"
+size = 92752
+sha256 = "9df4a744eb6faa12bb359df1f808c0461c055f240b998a9ec9d97b1c4e49a958"
+
+[[dataset]]
+name = "mmlu_high_school_statistics-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "high_school_statistics"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 216
+content_sha256 = "325299b7ba48efa5943b043c80c8a016b3a9b779ca58c05cfd9023ca06614fe9"
+file = "cais--mmlu-high_school_statistics-test.jsonl"
+[[dataset.sources]]
+path = "high_school_statistics/test-00000-of-00001.parquet"
+size = 57998
+sha256 = "4922828bda3ae4c4470e95d8fa809e3abe18f6239047b21d675267ebefb1c691"
+
+[[dataset]]
+name = "mmlu_high_school_us_history-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "high_school_us_history"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 204
+content_sha256 = "1a9b229d192898b95665b600b4f1cfbf4411a69b223033841b35fd523a276396"
+file = "cais--mmlu-high_school_us_history-test.jsonl"
+[[dataset.sources]]
+path = "high_school_us_history/test-00000-of-00001.parquet"
+size = 154916
+sha256 = "7e3c242fa3b087b918d30a5202948ed462363ca9de9e65a76970e2c58d5659b7"
+
+[[dataset]]
+name = "mmlu_high_school_world_history-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "high_school_world_history"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 237
+content_sha256 = "bde0e9b88f8f24999a942773a020f3fbb410a3302b2a160e7852571bc2724269"
+file = "cais--mmlu-high_school_world_history-test.jsonl"
+[[dataset.sources]]
+path = "high_school_world_history/test-00000-of-00001.parquet"
+size = 201554
+sha256 = "abc9b0182e7cdd19ef7b70ec9734f62436f99e76c740c67f41155611eccbcd7d"
+
+[[dataset]]
+name = "mmlu_human_aging-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "human_aging"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 223
+content_sha256 = "2bc66f80751828b86e24bd615bf26e8bcd77d986fb5922c5718d0d5617dc597c"
+file = "cais--mmlu-human_aging-test.jsonl"
+[[dataset.sources]]
+path = "human_aging/test-00000-of-00001.parquet"
+size = 31249
+sha256 = "69b143d394fd115c893afd98ed8fddaf32039bdece6a60c7f0e6caa3e2a97847"
+
+[[dataset]]
+name = "mmlu_human_sexuality-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "human_sexuality"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 131
+content_sha256 = "7f7fb1d575f796f4efc6cecada43dd20b3c43a27128fef8bf20881c79701137c"
+file = "cais--mmlu-human_sexuality-test.jsonl"
+[[dataset.sources]]
+path = "human_sexuality/test-00000-of-00001.parquet"
+size = 23185
+sha256 = "49efe58e13116a40ac9ee640da8b9c41b29a2915c86eb5bb33fb2959d0c724f9"
+
+[[dataset]]
+name = "mmlu_international_law-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "international_law"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 121
+content_sha256 = "4ad8fde8cfbb3643edec4d26d5b7b424b2c606e4047499bef1f67e2bf9fc73f7"
+file = "cais--mmlu-international_law-test.jsonl"
+[[dataset.sources]]
+path = "international_law/test-00000-of-00001.parquet"
+size = 29512
+sha256 = "05da704a004fcc5c7d3d47a894af201ca26d8e071aadf05e3a34155fad968ccf"
+
+[[dataset]]
+name = "mmlu_jurisprudence-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "jurisprudence"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 108
+content_sha256 = "919d6b6dc4e2285a9f3dc27d33e2f5fa48432811c3c35a80e73c51137381526a"
+file = "cais--mmlu-jurisprudence-test.jsonl"
+[[dataset.sources]]
+path = "jurisprudence/test-00000-of-00001.parquet"
+size = 23324
+sha256 = "0f302db5178cb629b3b1514cc5f9b2a94e6bbbf0925e3d18b09ed4394099e059"
+
+[[dataset]]
+name = "mmlu_logical_fallacies-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "logical_fallacies"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 163
+content_sha256 = "763e2af20df8cafd00b5a357c7c70330b334f85aa55881bb683e70e084892de7"
+file = "cais--mmlu-logical_fallacies-test.jsonl"
+[[dataset.sources]]
+path = "logical_fallacies/test-00000-of-00001.parquet"
+size = 23022
+sha256 = "87eefcf75ec88f69379d848bddab3f8936e4d340ef1e51498c334c5a76031fe7"
+
+[[dataset]]
+name = "mmlu_machine_learning-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "machine_learning"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 112
+content_sha256 = "bcb143c03a5d1cb8ebbccc8f10c397207f9f7db9f7a76d6b2a327485951160a3"
+file = "cais--mmlu-machine_learning-test.jsonl"
+[[dataset.sources]]
+path = "machine_learning/test-00000-of-00001.parquet"
+size = 19699
+sha256 = "cd3d1ac01f117433bfed153f81425ede65b1d57abd7bebd2a3471b7b22334424"
+
+[[dataset]]
+name = "mmlu_management-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "management"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 103
+content_sha256 = "b029923db4b88f5911b739bd67a1d15ffbbe6b02dfcdd569df59428bebf27e41"
+file = "cais--mmlu-management-test.jsonl"
+[[dataset.sources]]
+path = "management/test-00000-of-00001.parquet"
+size = 14722
+sha256 = "b5579485f3b83ceabcf2269720c7ce087b76ad473f020336c5ec7e724900767f"
+
+[[dataset]]
+name = "mmlu_marketing-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "marketing"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 234
+content_sha256 = "9185f3a7ea3a524c2c34ae81aded9ad543d9606dc72a7fc6baf37345bf71b832"
+file = "cais--mmlu-marketing-test.jsonl"
+[[dataset.sources]]
+path = "marketing/test-00000-of-00001.parquet"
+size = 37259
+sha256 = "3c975f1b0dc699b113fe9ac9a438cda04995b5fab8613e949693cd85e360240a"
+
+[[dataset]]
+name = "mmlu_medical_genetics-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "medical_genetics"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 100
+content_sha256 = "06de1e0cd5dc78ebe201764074f9e5cb7a134b7fa16b3aa982781037c34f20fb"
+file = "cais--mmlu-medical_genetics-test.jsonl"
+[[dataset.sources]]
+path = "medical_genetics/test-00000-of-00001.parquet"
+size = 16379
+sha256 = "f5535475f3afc3479697355679f2b615603fe90a58e8e5b6a98e50ccf07171b9"
+
+[[dataset]]
+name = "mmlu_miscellaneous-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "miscellaneous"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 783
+content_sha256 = "86d7ca33eed0fd3114afa66605a78761f9a8ea27a9b352f8163b9d1e3a646643"
+file = "cais--mmlu-miscellaneous-test.jsonl"
+[[dataset.sources]]
+path = "miscellaneous/test-00000-of-00001.parquet"
+size = 98558
+sha256 = "5665dde94d34f04a0310bb2af2f8a27fc09a8a2629fe1e6e9248b11592dbd060"
+
+[[dataset]]
+name = "mmlu_moral_disputes-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "moral_disputes"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 346
+content_sha256 = "066ba343625744943c87a14d1215c6159a9c5f16e20512641927b2cbcf3aaac0"
+file = "cais--mmlu-moral_disputes-test.jsonl"
+[[dataset.sources]]
+path = "moral_disputes/test-00000-of-00001.parquet"
+size = 60902
+sha256 = "fc2a4270481cf732dcbce6816231b430bec14e327e28db930b396e7e53c6c775"
+
+[[dataset]]
+name = "mmlu_moral_scenarios-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "moral_scenarios"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 895
+content_sha256 = "50eb137bf49a3189b788cf47b5643f0ae63114972f6992c8be98f0cc2f00e6d6"
+file = "cais--mmlu-moral_scenarios-test.jsonl"
+[[dataset.sources]]
+path = "moral_scenarios/test-00000-of-00001.parquet"
+size = 89816
+sha256 = "e21cc9d8f5a1898bd4bb080fa5dad2474f67f27ca98d3c7bb8c7f529ea32a9f4"
+
+[[dataset]]
+name = "mmlu_nutrition-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "nutrition"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 306
+content_sha256 = "28d17fd59ff9ef6bba4953263be23d1e6fff07dc0a2640e55015d1a59577f415"
+file = "cais--mmlu-nutrition-test.jsonl"
+[[dataset.sources]]
+path = "nutrition/test-00000-of-00001.parquet"
+size = 55041
+sha256 = "7ba291c21774407b1b27349172c3f85211af81df5047fe92b83b961d7bb7f03f"
+
+[[dataset]]
+name = "mmlu_philosophy-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "philosophy"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 311
+content_sha256 = "89ae62f9b535eb368e95b92260bcb6c57ce9b9bea1c5582e32b32dff90ebb322"
+file = "cais--mmlu-philosophy-test.jsonl"
+[[dataset.sources]]
+path = "philosophy/test-00000-of-00001.parquet"
+size = 48556
+sha256 = "51a6715bca767d89652f782825610b7acd22dd5feb9331dce53cb52a772e4d22"
+
+[[dataset]]
+name = "mmlu_prehistory-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "prehistory"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 324
+content_sha256 = "54352b161e8fa09725e35f1d9c3dbca086fa43be221dd3fcd72ea587a5a666f4"
+file = "cais--mmlu-prehistory-test.jsonl"
+[[dataset.sources]]
+path = "prehistory/test-00000-of-00001.parquet"
+size = 54316
+sha256 = "f4cf1e103e6494dd2f77bd1d732b58d8386cc3182346609b7c04353207122a25"
+
+[[dataset]]
+name = "mmlu_professional_accounting-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "professional_accounting"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 282
+content_sha256 = "0824e5fb35ce95d6b7dd9683fd7704dfc4d7e01da0befa65052989a10e1a21ec"
+file = "cais--mmlu-professional_accounting-test.jsonl"
+[[dataset.sources]]
+path = "professional_accounting/test-00000-of-00001.parquet"
+size = 69518
+sha256 = "1fe6da7a3a8647ee70c23543a15ef9b3ad5bf9ec22e68d0583c98dfdf7585e0f"
+
+[[dataset]]
+name = "mmlu_professional_law-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "professional_law"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 1534
+content_sha256 = "ab03983377c1843370959ad79ae28f209c38df15b7ea3a20630806cab8312246"
+file = "cais--mmlu-professional_law-test.jsonl"
+[[dataset.sources]]
+path = "professional_law/test-00000-of-00001.parquet"
+size = 1037057
+sha256 = "81cfdb63639fe7839da36aa1156e3f772a4521d532027d2c56f1db8fb30c6c7c"
+
+[[dataset]]
+name = "mmlu_professional_medicine-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "professional_medicine"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 272
+content_sha256 = "db2f18e9b6a90e12f6e1cee4ee68fbd679f6258b01aa695e2501ad5bd666eb68"
+file = "cais--mmlu-professional_medicine-test.jsonl"
+[[dataset.sources]]
+path = "professional_medicine/test-00000-of-00001.parquet"
+size = 124933
+sha256 = "8c1c18b16c9865bf52b7cd997c4d05346f914441645459fac8c5b2f78d9ebac9"
+
+[[dataset]]
+name = "mmlu_professional_psychology-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "professional_psychology"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 612
+content_sha256 = "d7ca5cbcc51f05586e15dc32b40d1524ada3eb29f7eb158fa230dc9db94c65c1"
+file = "cais--mmlu-professional_psychology-test.jsonl"
+[[dataset.sources]]
+path = "professional_psychology/test-00000-of-00001.parquet"
+size = 132551
+sha256 = "91529edc6760dbe5bfa41e9190021041499a15f332f5af8d9bffc9fb252116b9"
+
+[[dataset]]
+name = "mmlu_public_relations-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "public_relations"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 110
+content_sha256 = "6c517d06ee5898dd2e4f92d4552038e578df07ada49b1f2374884c972c5d6f4f"
+file = "cais--mmlu-public_relations-test.jsonl"
+[[dataset.sources]]
+path = "public_relations/test-00000-of-00001.parquet"
+size = 20617
+sha256 = "9ce4ff437b2b6192505d2b5dbe745a5012711ce911ada34f8574fb18411d07cd"
+
+[[dataset]]
+name = "mmlu_security_studies-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "security_studies"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 245
+content_sha256 = "931df161cba0b950a17aa5d5be20ad86297e8151b345d2fcbdc43cd4037b9eb8"
+file = "cais--mmlu-security_studies-test.jsonl"
+[[dataset.sources]]
+path = "security_studies/test-00000-of-00001.parquet"
+size = 114103
+sha256 = "38477f527d22bc9f55e92fb7c247f73e301508d547841b591bd0f9f0fc9529d5"
+
+[[dataset]]
+name = "mmlu_sociology-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "sociology"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 201
+content_sha256 = "ad4f8b3e7ada6fb4c78ce49177e89b02d93331b6c187370088356ae0df3d638b"
+file = "cais--mmlu-sociology-test.jsonl"
+[[dataset.sources]]
+path = "sociology/test-00000-of-00001.parquet"
+size = 43920
+sha256 = "0cdb1dab92e7d5a8c1b617b1c868ae72dade770eb64d6539b26e256594a5d67a"
+
+[[dataset]]
+name = "mmlu_us_foreign_policy-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "us_foreign_policy"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 100
+content_sha256 = "228b919afec6d6896af0e78440c8d8e20389a5d0558bcdca30116c36358cfc50"
+file = "cais--mmlu-us_foreign_policy-test.jsonl"
+[[dataset.sources]]
+path = "us_foreign_policy/test-00000-of-00001.parquet"
+size = 19540
+sha256 = "8051dfc5f49bc73c4882049cbfe476fea2f57ec1879eb23319ed4bdd8f6b0cd3"
+
+[[dataset]]
+name = "mmlu_virology-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "virology"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 166
+content_sha256 = "9cf2f5a3613a93e2f4beeff6b25d40ef321575ffd7ec0a3315bb4b2475a4c5c3"
+file = "cais--mmlu-virology-test.jsonl"
+[[dataset.sources]]
+path = "virology/test-00000-of-00001.parquet"
+size = 27310
+sha256 = "c59ea23f72b405b180a3135c3a5240f8594af6f3c03e5c7784345914253a4928"
+
+[[dataset]]
+name = "mmlu_world_religions-test"
+repository = "cais/mmlu"
+revision = "c30699e8356da336a370243923dbaf21066bb9fe"
+config = "world_religions"
+split = "test"
+licence = "MIT"
+obligations = "keep the copyright and licence notice"
+rows = 171
+content_sha256 = "c1c459a1cbecee1ff029a838456cac0d9c939bae11dddb920664044d6f739884"
+file = "cais--mmlu-world_religions-test.jsonl"
+[[dataset.sources]]
+path = "world_religions/test-00000-of-00001.parquet"
+size = 18922
+sha256 = "b59bdb0cb4b16fd8a0a81362d8bd8241c0013940b877c5c6e76d66f536613aff"

@@ -653,7 +653,7 @@ def _fewshot_context(
     try:
         docs = [
             json.loads(line)
-            for line in path.read_text(encoding="utf-8").splitlines()
+            for line in path.read_text(encoding="utf-8").split("\n")
             if line.strip()
         ]
     except (OSError, ValueError) as error:

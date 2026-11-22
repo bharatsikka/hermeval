@@ -13,6 +13,38 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-11-22
+
+### Added
+
+- `hermeval suite core ENGINE --data DIR`: the core suite, core-1.0 —
+  GSM8K (5-shot), ARC-Challenge and MMLU (0-shot, 57 subjects as one
+  group) with lm-evaluation-harness 0.4.13's task files, unchanged. hermeval
+  ships the task files and a lock file pinning each split (source files,
+  rows, content hash, each row's hash, licence), not the data. It checks
+  the data offline, names the command that fetches what is missing
+  (`--fetch` fetches it), writes and runs one spec per task resumably, and
+  gives one score per benchmark with its level and comparability, plus
+  Every Eval Ever records. It checks one task of each benchmark before
+  running anything, so an engine that cannot score by answer probability
+  (llama.cpp, Ollama) stops it at the start. See docs/suite.md.
+- `suite fetch core` and `suite verify core`: the core suite's lock.
+- `[local] rows_path`: each pinned row's hash. A run on other rows says
+  which rows differ, in `check` and `run` as in `suite verify`; a partial
+  run whose questions are the pinned rows is comparable on them
+  (`dataset.rows_verified` in the manifest).
+
+### Fixed
+
+- JSON Lines with Unicode line separators (U+2028 and others, left as they
+  are in the text) were split mid-row when read from the Hub, uv's pyarrow
+  output or a few-shot file. GSM8K's train split has them.
+- From the eighth expert review: a damaged Parquet file's message gives
+  the error once, without the temporary path or a chopped traceback (T1);
+  an old run resumed on another file with the pinned rows stays comparable
+  (T2); a prompt-pin difference under `--allow-mismatch` no longer claims
+  the rows as its only possible cause (T3).
+
 ## [0.6.7] - 2026-11-22
 
 ### Fixed
@@ -1034,7 +1066,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.7...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.8...HEAD
+[0.6.8]: https://github.com/bharatsikka/hermeval/compare/v0.6.7...v0.6.8
 [0.6.7]: https://github.com/bharatsikka/hermeval/compare/v0.6.6...v0.6.7
 [0.6.6]: https://github.com/bharatsikka/hermeval/compare/v0.6.5...v0.6.6
 [0.6.5]: https://github.com/bharatsikka/hermeval/compare/v0.6.4...v0.6.5

@@ -211,7 +211,7 @@ def test_run_with_allow_mismatch_goes_past_the_prompt_pin(engine, write_spec, tm
     reasons = " ".join(manifest["not_comparable_because"])
     assert "rows hash to" in reasons
     if manifest["prompts"].get("pin_differs"):
-        assert "(other rows)" in reasons
+        assert "rows differ from the pin" in reasons
 
 
 def test_resuming_a_run_from_before_content_hashes(engine, write_spec, tmp_path):
