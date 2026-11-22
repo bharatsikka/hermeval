@@ -13,6 +13,36 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.9] - 2026-11-22
+
+### Fixed
+
+From the ninth expert review, which found `suite core` agreeing with
+lm-evaluation-harness 0.4.13 item for item on ARC-Challenge (50 of 50) and
+MMLU (285 of 285) on a CPU:
+
+- `run` hashes a model directory as `check` and `hermeval weights` do, by
+  its weights, configuration and tokenizer files, so a download folder with
+  a `.cache/` or `.git/` can be pinned and run (U1). A pin over every file
+  (before 0.4.0) still runs.
+- ARC-Challenge is reported under acc_norm as well as acc, in the suite's
+  summary and its Every Eval Ever records (U3).
+- The reference server takes a list of prompts in one request (texts or
+  token lists), and with `echo` gives the prompt's log-probabilities before
+  any generated token, as lm-evaluation-harness's `local-completions`
+  reads them (U4).
+- A suite run can be *verified* and *hermetic*: each core task's prompt
+  text is pinned over its whole split (`suites/core-1.0/prompts.toml`), and
+  `[prompt] text_sha256` is now checked for `render = "plain"` too (U2).
+- A `--limit N` run whose first N rows are the locked rows starts without
+  `--allow-mismatch` (`same-rows`), and is comparable on them (U5).
+- `--fetch` downloads only the splits the chosen benchmarks need; data
+  messages name the lock `core`; GSM8K is decoded greedily whatever the
+  engine spec's temperature; Every Eval Ever records give the rows' content
+  hash (U6).
+- A truncated or foreign `.safetensors` file no longer stops the weights'
+  precision being read.
+
 ## [0.6.8] - 2026-11-22
 
 ### Added
@@ -1066,7 +1096,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.8...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.9...HEAD
+[0.6.9]: https://github.com/bharatsikka/hermeval/compare/v0.6.8...v0.6.9
 [0.6.8]: https://github.com/bharatsikka/hermeval/compare/v0.6.7...v0.6.8
 [0.6.7]: https://github.com/bharatsikka/hermeval/compare/v0.6.6...v0.6.7
 [0.6.6]: https://github.com/bharatsikka/hermeval/compare/v0.6.5...v0.6.6

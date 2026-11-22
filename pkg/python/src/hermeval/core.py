@@ -55,6 +55,13 @@ def lock_path() -> Path:
     return DIRECTORY / "core.lock.toml"
 
 
+def prompt_pins() -> dict[str, str]:
+    """Each task's prompt text (`render = "plain"`), pinned over its whole
+    split when the suite was made (`prompts.toml`)."""
+    path = DIRECTORY / "prompts.toml"
+    return tomllib.loads(path.read_text()) if path.is_file() else {}
+
+
 @dataclass
 class CoreTask:
     name: str  # the harness task: gsm8k, arc_challenge, mmlu_anatomy, ...
@@ -101,13 +108,46 @@ def needed_entries(selected: list[CoreTask]) -> set[str]:
 
 
 def check_data(
-    data: Path, selected: list[CoreTask], allow_mismatch: bool = False
+    data: Path,
+    selected: list[CoreTask],
+    allow_mismatch: bool = False,
+    limit: int | None = None,
 ) -> list[suite.Verdict]:
-    """The lock's verdict on each split the chosen tasks need, offline."""
+    """The lock's verdict on each split the chosen tasks need, offline.
+    With `limit`, a split of questions whose first `limit` rows are the
+    locked rows, row by row, is `same-rows`: a run on them is comparable,
+    whatever the rest of the file (few-shot examples must match whole)."""
+    from hermeval import datasets
+
     wanted = needed_entries(selected)
-    return [
-        v for v in suite.verify(lock_path(), data, allow_mismatch) if v.name in wanted
-    ]
+    questions = {t.data for t in selected}
+    _, entries = suite.read_lock(lock_path())
+    by_name = {e.name: e for e in entries}
+    found = []
+    for verdict in suite.verify(lock_path(), data, allow_mismatch):
+        if verdict.name not in wanted:
+            continue
+        # The suite's lock is `core` to the user, not a path in the store.
+        verdict.message = verdict.message.replace(str(lock_path()), "core")
+        entry = by_name[verdict.name]
+        if (
+            limit
+            and verdict.status in ("mismatch", "not-comparable")
+            and verdict.name in questions
+            and entry.row_sha256
+        ):
+            paths = suite.locate(entry, data)
+            rows = [r for p in paths for r in datasets.read_rows(p)]
+            same, differs = datasets.rows_asked_match(rows, entry.row_sha256, limit)
+            if same:
+                verdict = suite.Verdict(
+                    entry.name,
+                    "same-rows",
+                    f"the first {limit} rows are the locked rows; the file differs "
+                    f"further on ({differs})",
+                )
+        found.append(verdict)
+    return found
 
 
 def fetch_command(data: Path) -> str:
@@ -144,6 +184,7 @@ def spec_for(
     entries: dict[str, suite.Entry],
     limit: int | None = None,
     repeats: int | None = None,
+    rows_only: set[str] | None = None,
 ) -> dict[str, Any]:
     """The spec for one task: the engine spec's engine, model, settings and
     hardware; the dataset pinned by the lock's content hash, with its row
@@ -191,6 +232,14 @@ def spec_for(
         "sha256": tasks_module.harness_sha256(files),
     }
     spec["prompt"] = {"template": "{question}", "render": "plain"}
+    pinned = prompt_pins().get(task.name)
+    if pinned and task.data not in (rows_only or set()):
+        # Pinned over the whole split when the suite was made: a run on it,
+        # or on its first rows, is checked against it. Not for a split whose
+        # file differs after the rows asked (`rows_only`): the pin covers the
+        # whole locked split, so it cannot verify their prompts, and such a
+        # run is *declared*, comparable on its rows.
+        spec["prompt"]["text_sha256"] = pinned
     if task.fewshot:
         (shots,) = suite.locate(entries[task.fewshot], data)
         local["fewshot_path"] = str(shots.resolve())
@@ -206,6 +255,10 @@ def spec_for(
         until = kwargs.get("until") or [config.get("fewshot_delimiter", "\n\n")]
         settings["stop"] = [until] if isinstance(until, str) else list(until)
         settings["max_tokens"] = kwargs.get("max_gen_toks", 256)
+        if not kwargs.get("do_sample", False):
+            # Greedy, as the task says, whatever the engine spec's
+            # temperature.
+            settings["temperature"] = float(kwargs.get("temperature", 0.0))
     spec["settings"] = settings
     for table in ("determinism", "batching", "hardware"):
         if engine.get(table):
@@ -222,6 +275,7 @@ def write_specs(
     selected: list[CoreTask],
     limit: int | None = None,
     repeats: int | None = None,
+    rows_only: set[str] | None = None,
 ) -> list[tuple[CoreTask, Path]]:
     engine = tomllib.loads(engine_path.read_text())
     for table in ("local", "engine", "model"):
@@ -236,8 +290,9 @@ def write_specs(
     written = []
     for task in selected:
         spec = spec_for(
-            task, engine, engine_path.parent.resolve(), data, by_name, limit, repeats
-        )
+            task, engine, engine_path.parent.resolve(), data, by_name, limit,
+            repeats, rows_only,
+        )  # fmt: skip
         path = folder / f"{task.name}.toml"
         path.write_text(dump(spec))
         written.append((task, path))
@@ -267,9 +322,22 @@ def summarise(results: dict[str, list[Path]]) -> dict[str, Any]:
                 for reason in m.get("not_comparable_because") or []
             }
         )
+        # A task the harness scores by acc and acc_norm (ARC) is reported
+        # under both: leaderboards and model cards quote acc_norm for ARC.
+        reported = [m for m in ((manifests[0].get("task") or {}).get("metrics") or [])]
+        norm = (
+            harness.group(runs, metric="acc_norm") if "acc_norm" in reported else None
+        )
         found.append(
             {
                 "benchmark": benchmark,
+                "acc_norm": None
+                if norm is None
+                else {
+                    "score": norm["score"],
+                    "interval_low": norm["interval_low"],
+                    "interval_high": norm["interval_high"],
+                },
                 "tasks": len(runs),
                 "items": grouped["items"],
                 "metric": grouped["metric"],
@@ -306,6 +374,15 @@ def as_markdown(summary: dict[str, Any]) -> str:
             + ("yes" if b["comparable"] else "no: other data than the lock")
             + " |"
         )
+        if b.get("acc_norm"):
+            norm = b["acc_norm"]
+            lines.append(
+                f"| {b['benchmark']} | {b['tasks']} | {b['items']} | acc_norm "
+                f"| {100 * norm['score']:.1f} | {100 * norm['interval_low']:.1f} to "
+                f"{100 * norm['interval_high']:.1f} | {b['level']} | "
+                + ("yes" if b["comparable"] else "no: other data than the lock")
+                + " |"
+            )
     lines += [
         "",
         "A benchmark's score is its tasks' first-pass scores weighted by their "
@@ -368,16 +445,16 @@ def run_suite(
 
     engine_path, data, out = Path(engine_path), Path(data), Path(out)
     selected = chosen(only)
-    verdicts = check_data(data, selected, allow_mismatch)
+    verdicts = check_data(data, selected, allow_mismatch, limit)
     missing = [v for v in verdicts if v.status == "missing"]
     if missing and fetch:
         say(
             f"fetching {len(missing)} split(s) of {NAME}-{VERSION} from the "
             f"Hugging Face Hub at their pinned commits into {data}"
         )
-        for line in suite.fetch(lock_path(), data):
+        for line in suite.fetch(lock_path(), data, {v.name for v in missing}):
             say("  " + line)
-        verdicts = check_data(data, selected, allow_mismatch)
+        verdicts = check_data(data, selected, allow_mismatch, limit)
     for verdict in verdicts:
         if verdict.status not in ("ok", "same-content"):
             say(f"{verdict.status:15} {verdict.name}: {verdict.message}")
@@ -392,7 +469,8 @@ def run_suite(
             f"{data} does not hold the locked data (see above); --allow-mismatch "
             "runs on it anyway, marked not comparable"
         )
-    written = write_specs(engine_path, data, out, selected, limit, repeats)
+    rows_only = {v.name for v in verdicts if v.status == "same-rows"}
+    written = write_specs(engine_path, data, out, selected, limit, repeats, rows_only)
     _check_first(written, allow_mismatch)
     results: dict[str, list[Path]] = {}
     for number, (task, spec_path) in enumerate(written, start=1):

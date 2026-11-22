@@ -227,10 +227,15 @@ def lock_entry(
     )
 
 
-def fetch(lock: str | Path, out: str | Path) -> list[str]:
-    """Every dataset of the lock file into `out`, as JSON Lines, each checked
-    against its sources' hashes and its content hash. Returns what it did."""
+def fetch(
+    lock: str | Path, out: str | Path, names: set[str] | None = None
+) -> list[str]:
+    """Every dataset of the lock file (or those `names` names) into `out`,
+    as JSON Lines, each checked against its sources' hashes and its content
+    hash. Returns what it did."""
     _, entries = read_lock(lock)
+    if names is not None:
+        entries = [e for e in entries if e.name in names]
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     done = []

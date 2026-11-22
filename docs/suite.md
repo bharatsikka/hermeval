@@ -76,9 +76,14 @@ hermeval suite core engine.toml --data data --out core-results
    engine, model, settings and hardware; the dataset pinned by the lock's
    content hash, with its row hashes (`local.rows_path`); the few-shot
    examples pinned; the task pinned by its files' hash; and what the task
-   asks of generation (GSM8K's stop strings and 256 tokens). Prompts are
-   sent as text, with no chat template, as the harness's
-   `local-completions` model sends them;
+   asks of generation (GSM8K's stop strings, 256 tokens and greedy
+   decoding, whatever the engine spec says). Prompts are sent as text, with
+   no chat template, as the harness's `local-completions` model sends them,
+   and are pinned: each task's prompt text over its whole split
+   (`[prompt] text_sha256`, from the suite's `prompts.toml`), so a suite
+   run can be *verified* (with the weights pinned) and *hermetic* (with
+   the hardware pinned and `--repeats 2`). A run on the first N rows is
+   checked against the same pin;
 3. checks one task of each benchmark before running anything, so an
    engine that cannot run a benchmark stops the suite at the start: ARC
    and MMLU are scored by answer probability, which needs the
@@ -88,15 +93,16 @@ hermeval suite core engine.toml --data data --out core-results
    `--only gsm8k`. Then it runs each task with the same checks as
    `hermeval run`, resumably: run it again after a stop and it continues;
 4. writes `summary.md` and `summary.json` (one score per benchmark, with
-   its 95% interval, level and comparability), the runs in `results/`,
-   and Every Eval Ever records in `eee/`.
+   its 95% interval, level and comparability; ARC under acc and acc_norm,
+   as the harness reports it), the runs in `results/`, and Every Eval Ever
+   records in `eee/` (with the rows' content hash).
 
 | Option | |
 |---|---|
 | `--only gsm8k` | only that benchmark (repeatable); only its data is needed |
 | `--limit N` | the first N questions of each task |
 | `--repeats N` | passes over the questions (the level *hermetic* needs at least 2) |
-| `--fetch` | download what is missing first |
+| `--fetch` | download what is missing first (only the splits the chosen benchmarks need) |
 | `--allow-mismatch` | run on other rows than the lock's, marked not comparable |
 | `--resume-anyway` | continue runs another setup started |
 
@@ -109,8 +115,10 @@ hermeval suite core engine.toml --data data --out core-results
   differ ("1 row not in the lock (item 3)").
 - **A partial run on the locked rows:** with `--limit N`, a run whose N
   questions are the locked rows, row by row, is comparable on those rows,
-  even if the file differs further on. Its manifest records
-  `dataset.rows_verified`.
+  even if the file differs further on, with no `--allow-mismatch` needed
+  (the data check says `same-rows`). Its manifest records
+  `dataset.rows_verified`. Its prompts can't be checked against the pin,
+  which covers the whole locked split, so such a run is *declared*.
 - **A new version of the data** makes a new suite version (core-1.1), not
   a silent change.
 

@@ -9,6 +9,7 @@ made for those rows."""
 
 import json
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -83,6 +84,22 @@ def small_suite(tmp_path, monkeypatch):
         datasets.write_jsonl(rows, data / entry.file)
     suite.write_lock(folder / "core.lock.toml", {"name": "core"}, entries)
     monkeypatch.setattr(core, "DIRECTORY", folder)
+    # Each task's prompt text pinned over its whole split, as the maintainer
+    # pins core-1.0's.
+    from hermeval import runner
+    from hermeval.spec import load_spec
+
+    by_name = {e.name: e for e in entries}
+    engine = {"local": {"endpoint": "http://127.0.0.1:1/v1"},
+              "engine": {"name": "vllm"}, "model": {"name": "any"}}  # fmt: skip
+    pins = []
+    for task in core.tasks():
+        path = tmp_path / f"pin-{task.name}.toml"
+        path.write_text(core.dump(core.spec_for(task, engine, tmp_path, data, by_name)))
+        spec = load_spec(path)
+        rows = runner.load_items(Path(spec["local"]["dataset_path"]), None, None)
+        pins.append(f'{task.name} = "{runner.plain_text_sha256(spec, path, rows)}"')
+    (folder / "prompts.toml").write_text("\n".join(pins) + "\n")
     return folder, data
 
 
@@ -116,6 +133,8 @@ def test_the_shipped_suite_is_complete():
     assert by_name["arc_challenge-test"].rows == 1172
     assert sum(by_name[t.data].rows for t in found if t.benchmark == "mmlu") == 14042
     assert (core.DIRECTORY / "tasks" / "LICENSE-lm-evaluation-harness").is_file()
+    pins = core.prompt_pins()
+    assert set(pins) == {t.name for t in found}
 
 
 def re_commit(text):
@@ -140,8 +159,32 @@ def test_the_suite_runs_and_scores_each_benchmark(engine, small_suite, tmp_path)
     assert 'content_sha256 = "' in gsm8k and "fewshot_sha256" in gsm8k
     assert 'stop = ["Question:", "</s>", "<|im_end|>"]' in gsm8k
     assert "max_tokens = 256" in gsm8k
-    assert (out / "summary.md").read_text().count("| yes |") == 3
+    markdown = (out / "summary.md").read_text()
+    # ARC is reported under acc and acc_norm, as the harness reports it.
+    assert (
+        markdown.count("| yes |") == 4
+        and "| arc_challenge | 1 | 2 | acc_norm |" in markdown
+    )
+    assert by_name["arc_challenge"]["acc_norm"] is not None
+    assert by_name["mmlu"]["acc_norm"] is None
+    arc_eee = [
+        json.loads(p.read_text())
+        for p in (out / "eee").rglob("*.json")
+        if "arc_challenge" in str(p)
+    ]
+    ids = {r["evaluation_result_id"] for r in arc_eee[0]["evaluation_results"]}
+    assert ids == {"arc_challenge.accuracy", "arc_challenge.acc_norm"}
+    source = arc_eee[0]["evaluation_results"][0]["source_data"]["additional_details"]
+    assert source["content_sha256"]
     assert list((out / "eee").rglob("*.json"))
+    # Each task's prompt text is pinned, and the checklist verifies it.
+    from hermeval import preflight
+
+    assert "text_sha256" in gsm8k
+    for name in ("gsm8k", "arc_challenge", "mmlu_anatomy"):
+        checks = preflight.preflight(out / "specs" / f"{name}.toml")
+        (prompt,) = [c for c in checks if c.name == "prompt"]
+        assert prompt.status == "ok", (name, prompt.message)
     # Five examples before each GSM8K question, as the harness asks.
     gsm8k_requests = [r for r in engine.requests if "2 + 3?" in json.dumps(r)]
     assert gsm8k_requests[0]["prompt"].count("Question:") == 6
@@ -187,8 +230,7 @@ def test_a_partial_run_on_the_locked_rows_is_comparable(engine, small_suite, tmp
     out = tmp_path / "out"
     # The first two questions are the locked rows: comparable on them.
     main(["suite", "core", str(engine_spec(engine, tmp_path)), "--data", str(data),
-          "--out", str(out), "--only", "gsm8k", "--limit", "2",
-          "--allow-mismatch"])  # fmt: skip
+          "--out", str(out), "--only", "gsm8k", "--limit", "2"])  # fmt: skip
     summary = json.loads((out / "summary.json").read_text())
     (gsm8k,) = summary["benchmarks"]
     assert gsm8k["comparable"] is True and gsm8k["items"] == 2
@@ -221,3 +263,26 @@ def test_an_engine_that_cannot_run_a_benchmark_stops_before_any_run(
         main(["suite", "core", str(spec), "--data", str(data), "--out", str(out)])
     assert "arc_challenge" in str(stopped.value) and "mmlu" in str(stopped.value)
     assert not (out / "results").exists()
+
+
+def test_the_tasks_greedy_decoding_wins_over_the_engine_spec(
+    engine, small_suite, tmp_path
+):
+    folder, data = small_suite
+    spec = engine_spec(engine, tmp_path)
+    spec.write_text(spec.read_text() + "temperature = 0.7\n")
+    _, entries = suite.read_lock(core.lock_path())
+    import tomllib
+
+    written = core.write_specs(spec, data, tmp_path / "out", core.chosen(["gsm8k"]))
+    gsm8k = tomllib.loads(written[0][1].read_text())
+    assert gsm8k["settings"]["temperature"] == 0.0
+
+
+def test_missing_lines_name_the_lock_core(engine, small_suite, tmp_path):
+    folder, data = small_suite
+    (data / suite.flat_name("allenai/ai2_arc", "ARC-Challenge", "test")).unlink()
+    verdicts = core.check_data(data, core.chosen(["arc_challenge"]))
+    (missing,) = [v for v in verdicts if v.status == "missing"]
+    assert "hermeval suite fetch core --out" in missing.message
+    assert str(core.lock_path()) not in missing.message
