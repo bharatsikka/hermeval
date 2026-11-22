@@ -13,6 +13,20 @@ that produced it.
 
 ## [Unreleased]
 
+### Fixed
+
+From the twelfth expert review, which ran ARC and MMLU from the Suite tab on
+the reference engine (MMLU matching the harness) and found Stop and resume
+working:
+
+- **Run** no longer starts while the suite is running (and the other way
+  round): one job at a time on the engine, across both tabs (W1).
+- The Suite tab: the data folder's path is shown as it is, not in
+  capitals; the data list is checked again after **Fetch missing**; a
+  missing split points to **Fetch missing**; a task already answered shows
+  its stored answers, not "0 of ?"; and a **Seconds per answer, at most**
+  field (`--timeout`) (W2).
+
 ## [0.6.11] - 2026-11-22
 
 ### Added

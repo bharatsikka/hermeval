@@ -452,13 +452,14 @@ def run_suite(
     cancel=None,
     on_task=None,
     progress=None,
+    on_start=None,
 ) -> dict[str, Any]:
     """Check the data, write the specs, run every task, and write the
     summary (`summary.json`, `summary.md`) and Every Eval Ever records in
     `out`. Returns the summary. `cancel` (a threading.Event) stops it after
     the answers in flight, as for `hermeval run` (`runner.Stopped`);
     `on_task(number, total, name)` is called as each task starts and
-    `progress` is passed to each run."""
+    `progress` and `on_start` are passed to each run."""
     from hermeval import harness, runner
 
     engine_path, data, out = Path(engine_path), Path(data), Path(out)
@@ -502,6 +503,7 @@ def run_suite(
             allow_mismatch=allow_mismatch,
             cancel=cancel,
             progress=progress,
+            on_start=on_start,
         )
         results.setdefault(task.benchmark, []).append(directory)
     summary = summarise(results)

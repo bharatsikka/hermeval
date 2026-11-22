@@ -342,7 +342,8 @@ prompt, stop strings and token limit.
   cannot give; with those engines, choose GSM8K only. The suite checks one
   task of each benchmark before it runs anything, and says so if the engine
   cannot run one.
-- **Questions per task** (0 for all) and **Repeats** (0 keeps the spec's).
+- **Questions per task** (0 for all), **Repeats** (0 keeps the spec's) and
+  **Seconds per answer, at most** (the command line's `--timeout`).
 - **Run the suite** writes one spec per task in the **Results folder**, then
   runs every task, showing which task of how many and its answers so far.
   **Stop** stops after the answers already asked for; **Run the suite**
@@ -350,6 +351,9 @@ prompt, stop strings and token limit.
   with its interval, level and whether it is comparable. **Allow other
   data** and **Continue a run started on another setup**, on the Run tab,
   apply to the suite too.
+
+One job runs at a time across the Run and Suite tabs: while the suite runs,
+**Run** says so and does not start, and the other way round.
 
 The steps on the left, the checklist and the other tabs describe the spec,
 not the suite.
