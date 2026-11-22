@@ -163,8 +163,9 @@ def _main(arguments: list[str] | None = None) -> None:
     run.add_argument(
         "--allow-mismatch",
         action="store_true",
-        help="run on a dataset whose rows differ from the pinned content; the "
-        "results are marked not comparable",
+        help="run on a dataset whose rows differ from the pinned content (its "
+        "prompts then differ from their pin too); the results are marked not "
+        "comparable",
     )
     run.add_argument(
         "--resume-anyway",
@@ -182,6 +183,12 @@ def _main(arguments: list[str] | None = None) -> None:
     )
     check.add_argument("spec", help="the spec file (TOML)")
     check.add_argument("--json", action="store_true", help="the checklist as JSON")
+    check.add_argument(
+        "--allow-mismatch",
+        action="store_true",
+        help="check as `run --allow-mismatch` would: other data than the pinned "
+        "content (and so other prompts) is not an item to fix, but not comparable",
+    )
 
     pin = commands.add_parser(
         "pin",
@@ -380,6 +387,15 @@ def _main(arguments: list[str] | None = None) -> None:
     )
     hashing.add_argument("spec", help="the spec file (TOML)")
 
+    # --offline is accepted anywhere: `hermeval suite fetch ... --offline`
+    # as well as `hermeval --offline suite ...`.
+    arguments = list(sys.argv[1:] if arguments is None else arguments)
+    if (
+        "--offline" in arguments
+        and "--" not in arguments[: arguments.index("--offline")]
+    ):
+        arguments.remove("--offline")
+        arguments.insert(0, "--offline")
     options = parser.parse_args(arguments)
     if options.offline:
         os.environ["HERMEVAL_OFFLINE"] = "1"
@@ -416,16 +432,9 @@ def _main(arguments: list[str] | None = None) -> None:
                 sys.exit(1)
         return
     if options.command == "convert-dataset":
-        from hermeval import datasets, harness
+        from hermeval import datasets
 
-        source = Path(options.dataset)
-        if source.suffix.lower() == ".parquet":
-            try:
-                rows = datasets.read_rows(source)
-            except ValueError:
-                rows = harness._parquet_rows(source.read_bytes())
-        else:
-            rows = datasets.read_rows(source)
+        rows = datasets.read_rows(Path(options.dataset))
         datasets.write_jsonl(rows, Path(options.out))
         print(
             f"wrote {len(rows)} rows to {options.out}; content_sha256 = "
@@ -470,7 +479,9 @@ def _main(arguments: list[str] | None = None) -> None:
         print(_summary_line(summary), file=sys.stderr)
         print(directory)
     elif options.command == "check":
-        checks = preflight.preflight(options.spec)
+        checks = preflight.preflight(
+            options.spec, allow_mismatch=options.allow_mismatch
+        )
         if options.json:
             print(json.dumps(preflight.as_json(checks), indent=2))
         else:
@@ -692,6 +703,8 @@ def _summary_line(summary: dict) -> str:
             line += f" ({summary['level_reason']})"
     else:
         line += f"; hermetic: {'yes' if summary.get('hermetic') else 'no'}"
+    if summary.get("comparable") is False:
+        line += "; not comparable (other data than the pin)"
     return line
 
 

@@ -153,8 +153,14 @@ def analyse(
             path = Path(run["directory"])
             run["name"] = f"{path.parent.name}/{path.name}"
     measured = [metrics.measure(run) for run in runs]
+    for run, one in zip(runs, measured, strict=True):
+        one["comparable"] = run["manifest"].get("comparable", True) is not False
     _reproduced(runs, measured)
     compared = [metrics.compare(runs[0], run, margin) for run in runs[1:]]
+    for one, run in zip(compared, measured[1:], strict=True):
+        # A run on other data than its pin, or a baseline on other data:
+        # the test's p says nothing about the pinned data.
+        one["comparable"] = measured[0]["comparable"] and run["comparable"]
     adjusted = (
         metrics.adjust([one["p_value"] for one in compared])
         if adjustment == "bh"
@@ -247,6 +253,14 @@ def _number(value: float | None, digits: int = 1) -> str:
     return "–" if value is None else f"{value:.{digits}f}"
 
 
+def _p(comparison: dict, key: str, fallback: str | None = None) -> str:
+    """A comparison's p, or "–" when a run in it is not comparable."""
+    if comparison.get("comparable") is False:
+        return "–"
+    value = comparison.get(key, comparison.get(fallback) if fallback else None)
+    return "–" if value is None else f"{value:.3f}"
+
+
 def _yes(value: bool | None) -> str:
     return "–" if value is None else ("yes" if value else "no")
 
@@ -312,6 +326,7 @@ def table(
             "Score range",
             "Spread",
             "Level",
+            "Comparable",
         ],  # fmt: skip
         [
             [
@@ -328,6 +343,7 @@ def table(
                 f"{_points(r['score_min'])} to {_points(r['score_max'])}",
                 _points(r["score_spread"]),
                 _level(r),
+                "yes" if r.get("comparable", True) else "no: other data than the pin",
             ]  # fmt: skip
             for r in runs
         ],
@@ -515,8 +531,8 @@ def table(
                 _points(c["difference"]),
                 f"{_points(c['interval_low'])} to {_points(c['interval_high'])}",
                 _yes(c["interval_excludes_zero"]),
-                f"{c['p_value']:.3f}",
-                f"{c['p_adjusted']:.3f}",
+                _p(c, "p_value"),
+                _p(c, "p_adjusted"),
                 _points(c["minimum_detectable_difference"]),
             ]
             if margin is not None:
@@ -527,8 +543,8 @@ def table(
             row += [
                 _points(c["difference_mean"]),
                 _range(c["difference_mean_low"], c["difference_mean_high"]),
-                f"{c.get('p_value_mean', c['p_value']):.3f}",
-                f"{c.get('p_adjusted_mean', c['p_adjusted']):.3f}",
+                _p(c, "p_value_mean", "p_value"),
+                _p(c, "p_adjusted_mean", "p_adjusted"),
             ]
             rows.append(row)
         lines += [

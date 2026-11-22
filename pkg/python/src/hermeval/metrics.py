@@ -1033,4 +1033,7 @@ def summarise(directory: str | Path) -> dict[str, Any]:
         "seconds_total": round(sum(seconds), 2),
         "wall_seconds": _wall(run),
         **measured,
+        # False when the run read other data than its pin (--allow-mismatch).
+        "comparable": run["manifest"].get("comparable", True),
+        "not_comparable_because": run["manifest"].get("not_comparable_because"),
     }

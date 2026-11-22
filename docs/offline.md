@@ -29,13 +29,24 @@ The content decides:
 - **Other rows:** the run is refused. `hermeval run --allow-mismatch` runs
   it anyway, but the manifest marks it `comparable = false`, its level is
   *declared*, and the report says it is not comparable with runs on the
-  pinned data. It is never only a warning.
+  pinned data: a *Comparable* column, and no p for its comparisons. The
+  summary line, and the UI's run panel, say *not comparable*. It is never
+  only a warning. The prompts of other rows differ from their pin too, so
+  with `--allow-mismatch` a prompt pin that no longer matches is not a second
+  item to fix. `hermeval check --allow-mismatch` shows the checklist such a
+  run would have.
+- **A stopped run on other rows:** a run continues where it stopped only on
+  the rows it started with. If the dataset file changed in between, it is
+  refused; `--resume-anyway` continues it, asks again every question whose
+  item changed, and marks the whole run not comparable.
 
 A dataset can be JSON Lines, JSON (a list of objects, or an object with a
 `data` list), Parquet (with pyarrow) or CSV (every value as text, for your
 own datasets). The format comes from the file's extension, or
-`[dataset] format`. `hermeval convert-dataset FILE --out FILE.jsonl` writes
-any of them as JSON Lines, with its content hash.
+`[dataset] format`. Without pyarrow, a Parquet file is read with pyarrow's
+wheel through uv, from uv's cache when offline. `hermeval convert-dataset
+FILE --out FILE.jsonl` writes any of them as JSON Lines, with its content
+hash.
 
 ## Getting a dataset: fetch-dataset and suite fetch
 
@@ -74,24 +85,48 @@ hermeval suite fetch core.lock.toml --out data
 hermeval --offline suite verify core.lock.toml --data data
 ```
 
+`suite lock` also keeps each row's hash beside the lock file, in
+`core.lock.toml.rows/<name>.sha256`; keep that folder with the lock.
+
 `suite fetch` checks each source file's size and sha256 against the lock,
 converts Parquet to JSON Lines there and then (so nothing needs pyarrow
-afterwards), and checks the rows' content hash. `suite verify` accepts:
+afterwards), checks the rows' content hash, and copies the lock file (and
+its row hashes) into `--out`, so that the one folder can be carried and
+verified on its own. `suite verify` accepts:
 
 - the folder `suite fetch` wrote;
 - a copy of the repository's own layout (`data/openai/gsm8k/main/...`);
 - a Hugging Face cache (`data/datasets--openai--gsm8k/snapshots/<commit>/...`,
   or with a `hub/` folder above it).
 
-A missing dataset is reported with the command that fetches it. Other
-content is refused, or with `--allow-mismatch` reported as not comparable.
+Each dataset gets one of these:
+
+| Status | Means |
+|---|---|
+| `ok` | the locked source files, byte for byte (their sha256, without reading them), or the file `suite fetch` wrote with the locked rows |
+| `same-content` | other files with the locked rows: another format, escaping or split |
+| `mismatch` | other rows; the message says which, from the row hashes: rows not in the lock and locked rows missing, with their positions, or the same rows in another order |
+| `not-comparable` | other rows, allowed with `--allow-mismatch` |
+| `missing` | not in the folder: the message gives the command that fetches it |
+| `unreadable` | there, but it cannot be read (for example Parquet without pyarrow or uv's cache): the message gives the command that converts it |
+
+`missing`, `mismatch` and `unreadable` fail `suite verify` (exit status 1),
+with `--allow-mismatch` too.
 
 ## --offline
 
-`hermeval --offline ...` (or `HERMEVAL_OFFLINE=1`) makes any network use
-other than the engine's an error: listing or downloading from the Hub, and
-installing pyarrow with uv to read Parquet. On an air-gapped machine it
+`hermeval --offline ...` (or `HERMEVAL_OFFLINE=1`, or Hugging Face's own
+`HF_HUB_OFFLINE=1`) makes any network use other than the engine's an
+error: listing or downloading from the Hub. On an air-gapped machine it
 turns a forgotten download into a clear message instead of a timeout.
+`--offline` may come anywhere on the command line (`hermeval suite verify
+LOCK --data data --offline`).
+
+Offline, Parquet is still read through uv when pyarrow is not installed,
+but only with a pyarrow already in uv's cache (`uv run --offline`).
+`hermeval harness` runs lm-evaluation-harness with `HF_HUB_OFFLINE=1`,
+`HF_DATASETS_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`, so that it reads
+from its caches only, and its manifest records that it ran offline.
 
 ## Carrying an evaluation to an air-gapped machine
 
@@ -99,21 +134,26 @@ On a machine with a network, gather four things:
 
 1. **hermeval and its engines.** Build the shell you will use, write its
    environment to a script, and copy its closure (about 2.6 GB for the
-   default shell) into a folder you can carry:
+   default shell; about 400 MB compressed) into a folder you can carry:
 
    ```sh
-   nix develop github:bharatsikka/hermeval/v0.6.5 --profile ./hermeval-shell -c true
+   nix develop github:bharatsikka/hermeval/v0.6.6 --profile ./hermeval-shell -c true
    nix print-dev-env ./hermeval-shell > hermeval-env.sh
    nix copy --to file://$PWD/nix-store ./hermeval-shell
    ```
 
    On the air-gapped machine, import the closure and load the environment
-   in bash 4 or later (any current Linux; on macOS, whose own bash is 3.2,
-   use the bash in the closure):
+   in bash 4 or later:
 
    ```sh
    nix copy --from file://$PWD/nix-store --no-check-sigs ./hermeval-shell
    bash -c 'source ./hermeval-env.sh && exec bash'
+   ```
+
+   On macOS, whose own bash is 3.2, use the bash in the closure:
+
+   ```sh
+   "$(nix path-info -r ./hermeval-shell | grep -m1 -E '/[a-z0-9]+-bash-[0-9]')/bin/bash" -c 'source ./hermeval-env.sh && exec bash'
    ```
 
    `nix develop ./hermeval-shell` also works where Nix can reach its
@@ -130,7 +170,8 @@ On a machine with a network, gather four things:
    `data` and the lock file.
 4. **For parity runs against lm-evaluation-harness**, the harness's own
    tokenizer files (the model's `tokenizer.json` and its configuration),
-   with `HF_HUB_OFFLINE=1` set for the harness.
+   in the Hugging Face cache; `hermeval --offline harness ...` runs the
+   harness with `HF_HUB_OFFLINE=1`.
 
 Then, on the air-gapped machine: `hermeval --offline suite verify LOCK
 --data data`, `hermeval check`, and `hermeval run`.

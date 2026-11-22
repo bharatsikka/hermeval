@@ -311,27 +311,44 @@ def apply_fixes(
     return spec, count
 
 
+def read_preview(
+    path: Path, count: int = 3, declared_format: str | None = None
+) -> tuple[list[dict[str, Any]], str | None]:
+    """The first items of a dataset file (JSON Lines, JSON, Parquet or CSV),
+    and why it cannot be read when it cannot (None when it is not there). A
+    JSON Lines file is read only as far as needed."""
+    from hermeval import datasets
+
+    path = Path(path)
+    if not path.is_file():
+        return [], None
+    try:
+        if datasets.format_of(path, declared_format) != "jsonl":
+            return datasets.read_rows(path, declared_format)[:count], None
+        items = []
+        with open(path, encoding="utf-8") as file:
+            for number, line in enumerate(file, start=1):
+                if not line.strip():
+                    continue
+                try:
+                    item = json.loads(line)
+                except ValueError as error:
+                    return items, f"line {number} is not JSON ({error})"
+                if not isinstance(item, dict):
+                    return items, f"line {number} is not a JSON object"
+                items.append(item)
+                if len(items) == count:
+                    break
+    except (OSError, ValueError) as error:
+        return [], str(error)
+    return items, None
+
+
 def preview_items(
     path: Path, count: int = 3, declared_format: str | None = None
 ) -> list[dict[str, Any]]:
-    """The first items of a dataset file (JSON Lines, JSON, Parquet or CSV);
-    empty when it cannot be read. A JSON Lines file is read only as far as
-    needed."""
-    from hermeval import datasets
-
-    try:
-        if datasets.format_of(Path(path), declared_format) != "jsonl":
-            return datasets.read_rows(Path(path), declared_format)[:count]
-        items = []
-        with open(path, encoding="utf-8") as file:
-            for line in file:
-                if line.strip():
-                    items.append(json.loads(line))
-                if len(items) == count:
-                    break
-    except (OSError, ValueError):
-        return []
-    return [item for item in items if isinstance(item, dict)]
+    """The first items of a dataset file; empty when it cannot be read."""
+    return read_preview(path, count, declared_format)[0]
 
 
 CHOICE_METHODS = ("multiple_choice", "choice_logprob")

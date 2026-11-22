@@ -81,16 +81,22 @@ def read_rows(path: Path, declared: str | None = None) -> list[dict[str, Any]]:
 
 
 def _parquet(path: Path) -> list[dict[str, Any]]:
+    """A Parquet file's rows: with pyarrow when installed, else with
+    pyarrow's wheel through uv (from uv's cache when offline)."""
     try:
         import pyarrow.parquet as parquet
-    except ImportError as error:
-        raise ValueError(
-            f"{path} is Parquet, which needs pyarrow (pip install "
-            '"hermeval[hub]"). Without it, convert the file to JSON Lines on a '
-            "machine that has it or a network: `hermeval convert-dataset "
-            f"{path.name} --out {path.stem}.jsonl` (which uses uv to install "
-            "pyarrow when needed)"
-        ) from error
+    except ImportError:
+        from hermeval import harness
+
+        try:
+            return harness._parquet_rows(path.read_bytes())
+        except ValueError as error:
+            raise ValueError(
+                f"{path} is Parquet, which needs pyarrow ({error}). Install "
+                '"hermeval[hub]", or convert the file to JSON Lines on a machine '
+                f"that has pyarrow or a network: `hermeval convert-dataset {path} "
+                f"--out {path.with_suffix('.jsonl')}`"
+            ) from error
     return parquet.read_table(path).to_pylist()
 
 
@@ -99,6 +105,38 @@ def content_sha256(rows: list[dict[str, Any]]) -> str:
     order. Values Parquet stores as numpy or date types are written as
     their JSON or text form first."""
     return sha256_text("\n".join(canonical_json(_plain(row)) for row in rows))
+
+
+def row_sha256s(rows: list[dict[str, Any]]) -> list[str]:
+    """Each row's hash (its canonical JSON), in order: what a lock file
+    keeps beside it, so a mismatch can say which rows differ."""
+    return [sha256_text(canonical_json(_plain(row))) for row in rows]
+
+
+def row_differences(locked: list[str], found: list[str], shown: int = 5) -> str:
+    """Which rows differ, by their hashes: rows that are not among the locked
+    ones (with their positions), locked rows that are missing, or the same
+    rows in another order."""
+    locked_set, found_set = set(locked), set(found)
+    new = [i for i, h in enumerate(found, start=1) if h not in locked_set]
+    gone = [i for i, h in enumerate(locked, start=1) if h not in found_set]
+
+    def where(positions: list[int]) -> str:
+        head = ", ".join(str(i) for i in positions[:shown])
+        return head + (", ..." if len(positions) > shown else "")
+
+    parts = []
+    if new:
+        parts.append(f"{len(new)} rows not in the lock (items {where(new)})")
+    if gone:
+        parts.append(
+            f"{len(gone)} locked rows missing (items {where(gone)} of the lock)"
+        )
+    if not parts:
+        if sorted(locked) == sorted(found):
+            return "the same rows in another order"
+        return "the same rows, repeated another number of times"
+    return "; ".join(parts)
 
 
 def _plain(value: Any) -> Any:

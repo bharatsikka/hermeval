@@ -40,9 +40,12 @@ from hermeval import datasets
 
 
 def offline() -> bool:
-    """Whether hermeval may use the network for anything but the engine
-    (`--offline`, or HERMEVAL_OFFLINE=1)."""
-    return os.environ.get("HERMEVAL_OFFLINE", "") not in ("", "0")
+    """Whether hermeval is offline: it uses no network but the engine's
+    (`--offline`, HERMEVAL_OFFLINE=1, or Hugging Face's HF_HUB_OFFLINE=1)."""
+    return any(
+        os.environ.get(name, "").lower() not in ("", "0", "false", "no")
+        for name in ("HERMEVAL_OFFLINE", "HF_HUB_OFFLINE")
+    )
 
 
 def refuse_network(what: str) -> None:
@@ -77,6 +80,16 @@ class Entry:
     licence: str | None = None
     obligations: str | None = None
     sources: list[Source] = field(default_factory=list)
+    # Each row's hash, kept beside the lock file (`<lock>.rows/<name>.sha256`)
+    # rather than in it; None when there is none.
+    row_sha256: list[str] | None = None
+
+
+def rows_file(lock: str | Path, name: str) -> Path:
+    """Where a dataset's row hashes are kept, beside the lock file."""
+    lock = Path(lock)
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "-", name)
+    return lock.with_name(lock.name + ".rows") / f"{safe}.sha256"
 
 
 def read_lock(path: str | Path) -> tuple[dict[str, Any], list[Entry]]:
@@ -84,7 +97,11 @@ def read_lock(path: str | Path) -> tuple[dict[str, Any], list[Entry]]:
     entries = []
     for item in data.get("dataset", []):
         sources = [Source(**s) for s in item.pop("sources", [])]
-        entries.append(Entry(**item, sources=sources))
+        entry = Entry(**item, sources=sources)
+        hashes = rows_file(path, entry.name)
+        if hashes.is_file():
+            entry.row_sha256 = hashes.read_text().split()
+        entries.append(entry)
     return data.get("suite", {}), entries
 
 
@@ -116,6 +133,11 @@ def write_lock(path: str | Path, suite: dict[str, Any], entries: list[Entry]) ->
             if source.sha256:
                 lines.append(f"sha256 = {_toml(source.sha256)}")
     Path(path).write_text("\n".join(lines) + "\n")
+    for entry in entries:
+        if entry.row_sha256 is not None:
+            hashes = rows_file(path, entry.name)
+            hashes.parent.mkdir(parents=True, exist_ok=True)
+            hashes.write_text("\n".join(entry.row_sha256) + "\n")
 
 
 def flat_name(repository: str, config: str | None, split: str) -> str:
@@ -201,6 +223,7 @@ def lock_entry(
         content_sha256=datasets.content_sha256(rows),
         file=flat_name(repository, config, split),
         sources=sources,
+        row_sha256=datasets.row_sha256s(rows),
     )
 
 
@@ -229,6 +252,17 @@ def fetch(lock: str | Path, out: str | Path) -> list[str]:
             )
         datasets.write_jsonl(rows, target)
         done.append(f"{entry.name}: {len(rows)} rows to {target.name}")
+    # The lock file goes with the data, so the folder verifies on its own.
+    import shutil
+
+    lock = Path(lock)
+    copy = out / lock.name
+    if copy.resolve() != lock.resolve():
+        shutil.copyfile(lock, copy)
+        rows_dir = lock.with_name(lock.name + ".rows")
+        if rows_dir.is_dir():
+            shutil.copytree(rows_dir, out / rows_dir.name, dirs_exist_ok=True)
+        done.append(f"the lock file, copied to {copy}")
     return done
 
 
@@ -267,8 +301,34 @@ def locate(entry: Entry, data: Path) -> list[Path]:
 @dataclass
 class Verdict:
     name: str
-    status: str  # ok, same-content, missing, mismatch
+    status: str  # ok, same-content, not-comparable, missing, mismatch, unreadable
     message: str
+
+
+def _sha256_file(path: Path) -> str:
+    import hashlib
+
+    digest = hashlib.sha256()
+    with open(path, "rb") as file:
+        for block in iter(lambda: file.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _same_sources(entry: Entry, paths: list[Path]) -> bool:
+    """Whether `paths` are the locked source files, byte for byte (the Hub's
+    sha256 of each): then the rows are the locked ones, with no need to read
+    them (nor pyarrow for Parquet)."""
+    if len(paths) != len(entry.sources) or not entry.sources:
+        return False
+    for path, source in zip(paths, entry.sources, strict=True):
+        if not source.sha256 or path.name != Path(source.path).name:
+            return False
+        if source.size is not None and path.stat().st_size != source.size:
+            return False
+        if _sha256_file(path) != source.sha256:
+            return False
+    return True
 
 
 def verify(
@@ -292,15 +352,31 @@ def verify(
                 )
             )
             continue
+        where = ", ".join(str(p.relative_to(data)) for p in paths)
+        if _same_sources(entry, paths):
+            found.append(
+                Verdict(
+                    entry.name,
+                    "ok",
+                    f"{entry.rows} rows, the locked source files ({where})",
+                )
+            )
+            continue
         try:
             rows: list[dict] = []
             for path in paths:
                 rows += datasets.read_rows(path)
         except (OSError, ValueError) as error:
-            found.append(Verdict(entry.name, "mismatch", f"cannot be read: {error}"))
+            hint = (
+                f"convert it on a machine with pyarrow or a network: `hermeval "
+                f"convert-dataset {paths[0]} --out {data / entry.file}`"
+                if len(paths) == 1
+                else f"or write the flat file with `hermeval suite fetch {lock} "
+                f"--out {data}` on a machine with a network"
+            )
+            found.append(Verdict(entry.name, "unreadable", f"{where}: {error}; {hint}"))
             continue
         content = datasets.content_sha256(rows)
-        where = ", ".join(str(p.relative_to(data)) for p in paths)
         if content == entry.content_sha256:
             same_file = len(paths) == 1 and paths[0].name == entry.file
             found.append(
@@ -311,22 +387,28 @@ def verify(
                     + ("" if same_file else "; other files, the same rows"),
                 )
             )
-        else:
-            found.append(
-                Verdict(
-                    entry.name,
-                    "not-comparable" if allow_mismatch else "mismatch",
-                    f"{where}: {len(rows)} rows hash to {content}, the lock pins "
-                    f"{entry.rows} rows, {entry.content_sha256}"
-                    + (
-                        "; allowed (--allow-mismatch): results on it are not comparable"
-                        if allow_mismatch
-                        else ""
-                    ),
-                )
+            continue
+        which = (
+            "; "
+            + datasets.row_differences(entry.row_sha256, datasets.row_sha256s(rows))
+            if entry.row_sha256 is not None
+            else ""
+        )
+        found.append(
+            Verdict(
+                entry.name,
+                "not-comparable" if allow_mismatch else "mismatch",
+                f"{where}: {len(rows)} rows hash to {content}, the lock pins "
+                f"{entry.rows} rows, {entry.content_sha256}{which}"
+                + (
+                    "; allowed (--allow-mismatch): results on it are not comparable"
+                    if allow_mismatch
+                    else ""
+                ),
             )
+        )
     return found
 
 
 def failed(verdicts: list[Verdict]) -> bool:
-    return any(v.status in ("missing", "mismatch") for v in verdicts)
+    return any(v.status in ("missing", "mismatch", "unreadable") for v in verdicts)

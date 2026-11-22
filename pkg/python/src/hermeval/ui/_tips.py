@@ -212,6 +212,9 @@ COLUMNS = {
     "Spread": "Standard deviation of the score over the passes.",
     "Level": "Declared, verified, hermetic or reproduced: see Start here. Runs from "
     "before 0.4.0 show what their hermetic meant then.",
+    "Comparable": "No when the run read other data than its pin (run with "
+    "--allow-mismatch): its differences from other runs say nothing about the "
+    "pinned data, so its comparisons give no p.",
     "Hermetic": "Whether the dataset and weights were pinned and the engine loaded "
     "those weights.",
     "Answers changed": "Questions whose answer text differs in any of the repeats of "

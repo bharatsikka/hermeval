@@ -177,3 +177,4 @@ ol.hv-guide li { margin-bottom: .35rem; }
 .hv-chip.ok { background: var(--hv-ok-soft); color: var(--hv-ok); }
 .hv-declared { opacity: .75; font-style: italic; }
 @media (max-width: 720px) { .hv-levels { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hv-warn { color: var(--bs-danger, #b02a37); margin: 0 0 .8rem; }

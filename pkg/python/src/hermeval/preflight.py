@@ -63,12 +63,17 @@ def is_setting(table: str, key: str) -> bool:
     something hermeval observed (a hash, a version, the hardware): a setting
     in [settings] (other than the context length the engine reports) or
     [determinism], how answers are scored ([scoring]), how requests are
-    sent ([batching]) and who applies the chat template (`prompt.render`).
+    sent ([batching]), who applies the chat template (`prompt.render`) and
+    how many questions are asked (`dataset.items`).
     `hermeval pin` and the UI fill in observations; settings only when
     asked."""
     if table in ("settings", "determinism"):
         return key != "context_length"
-    return table in ("scoring", "batching") or (table, key) == ("prompt", "render")
+    # How many questions are asked is what is measured, too.
+    return table in ("scoring", "batching") or (table, key) in (
+        ("prompt", "render"),
+        ("dataset", "items"),
+    )
 
 
 def blocked(checks: list[Check]) -> bool:
@@ -265,6 +270,17 @@ def preflight(
     _hosted(spec, add)
     _token_detail(spec, add, task)
     _environment(add)
+    if any(c.name == "comparability" for c in checks):
+        # Other data, allowed (--allow-mismatch): its prompts differ from
+        # the pinned ones because its questions do. The run is already marked
+        # not comparable, so that difference is not a second item to fix.
+        for check in checks:
+            if check.name == "prompt" and check.status == BLOCKED:
+                check.status = WARNING
+                check.message += (
+                    " (other data than the pin, allowed with --allow-mismatch: "
+                    "not comparable)"
+                )
     return checks
 
 
@@ -753,8 +769,9 @@ def _dataset(spec, spec_path, add, task=None, allow_mismatch=False) -> None:
             else fields[0]
         )
         add("dataset format", OK, f"items have the fields {listed}")
-    with open(path, encoding="utf-8") as file:
-        count = sum(1 for line in file if line.strip())
+    # Rows, as read in any format: a JSON list on one line is many
+    # questions, and a CSV answer may span several lines.
+    count = len(rows)
     wanted = spec["dataset"].get("items")
     if wanted and wanted > count:
         add(

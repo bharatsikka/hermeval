@@ -71,6 +71,13 @@ def test_verify_finds_the_hub_layout_and_a_cache(tmp_path, monkeypatch):
     hub.mkdir(parents=True)
     (hub / "test-00000-of-00001.jsonl").write_bytes(SOURCE)
     (found,) = suite.verify(lock, tmp_path / "hub-copy")
+    # The locked source file itself: known by its sha256, without reading it.
+    assert found.status == "ok" and "the locked source files" in found.message
+    # Other bytes with the same rows: read, and accepted by their content.
+    (hub / "test-00000-of-00001.jsonl").write_text(
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in ROWS)
+    )
+    (found,) = suite.verify(lock, tmp_path / "hub-copy")
     assert found.status == "same-content" and "the same rows" in found.message
     cache = (
         tmp_path
@@ -84,7 +91,7 @@ def test_verify_finds_the_hub_layout_and_a_cache(tmp_path, monkeypatch):
     cache.mkdir(parents=True)
     (cache / "test-00000-of-00001.jsonl").write_bytes(SOURCE)
     (found,) = suite.verify(lock, tmp_path / "hf")
-    assert found.status == "same-content"
+    assert found.status == "ok"
 
 
 def test_missing_and_other_content(tmp_path, monkeypatch, capsys):
@@ -139,3 +146,85 @@ def test_convert_dataset_writes_json_lines(tmp_path, capsys):
     main(["convert-dataset", str(source), "--out", str(tmp_path / "rows.jsonl")])
     out = capsys.readouterr().out
     assert "wrote 2 rows" in out and "content_sha256" in out
+
+
+def test_a_mismatch_says_which_rows_differ(tmp_path, monkeypatch):
+    lock = _lock(tmp_path, monkeypatch)
+    hashes = suite.rows_file(lock, "gsm8k")
+    assert len(hashes.read_text().split()) == 2
+    data = tmp_path / "changed"
+    data.mkdir()
+    changed = [ROWS[0], {"question": "2 + 2?", "answer": "#### 5"}]
+    (data / "openai--gsm8k-main-test.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in changed)
+    )
+    (found,) = suite.verify(lock, data)
+    assert found.status == "mismatch"
+    assert "1 rows not in the lock (items 2)" in found.message
+    assert "1 locked rows missing (items 2 of the lock)" in found.message
+    (data / "openai--gsm8k-main-test.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in reversed(ROWS))
+    )
+    (found,) = suite.verify(lock, data)
+    assert "the same rows in another order" in found.message
+
+
+def test_an_unreadable_file_fails_verify_with_a_working_hint(tmp_path, monkeypatch):
+    lock = _lock(tmp_path, monkeypatch)
+    data = tmp_path / "bad"
+    data.mkdir()
+    (data / "openai--gsm8k-main-test.jsonl").write_text("not json\n")
+    (found,) = suite.verify(lock, data)
+    assert found.status == "unreadable" and suite.failed([found])
+    (found,) = suite.verify(lock, data, allow_mismatch=True)
+    assert suite.failed([found])
+
+
+def test_fetch_copies_the_lock_file_and_offline_goes_anywhere(
+    tmp_path, monkeypatch, capsys
+):
+    lock = _lock(tmp_path, monkeypatch)
+    out = tmp_path / "data"
+    main(["suite", "fetch", str(lock), "--out", str(out)])
+    assert (out / lock.name).is_file()
+    assert (out / (lock.name + ".rows") / "gsm8k.sha256").is_file()
+    capsys.readouterr()
+    # --offline after the command, too; the copied lock verifies on its own.
+    main(["suite", "verify", str(out / lock.name), "--data", str(out), "--offline"])
+    assert capsys.readouterr().out.startswith("ok")
+    import os
+
+    assert os.environ.get("HERMEVAL_OFFLINE") == "1"
+
+
+def test_hf_hub_offline_counts_as_offline(monkeypatch):
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    assert suite.offline()
+    monkeypatch.setenv("HF_HUB_OFFLINE", "0")
+    assert not suite.offline()
+
+
+def test_the_harness_runs_offline_when_hermeval_is(engine, tmp_path, monkeypatch):
+    import sys
+
+    spec = tmp_path / "engine.toml"
+    spec.write_text(
+        f'[local]\nendpoint = "{engine.endpoint}"\n[engine]\nname = "llama.cpp"\n'
+        'version = "77"\n[model]\nname = "fake-model"\n'
+    )
+    out = tmp_path / "out"
+    args = f"base_url={engine.endpoint}/completions,model=fake-model"
+    script = (
+        "import json, os, pathlib; p = pathlib.Path(%r); p.mkdir(); "
+        "(p / 'env.json').write_text(json.dumps({k: os.environ.get(k) for k in "
+        "('HF_HUB_OFFLINE', 'HF_DATASETS_OFFLINE', 'TRANSFORMERS_OFFLINE')}))"
+    ) % str(out)
+    command = [sys.executable, "-c", script, "--model_args", args,
+               "--output_path", str(out)]  # fmt: skip
+    monkeypatch.setenv("HERMEVAL_OFFLINE", "1")
+    assert harness.run_harness(spec, command) == 0
+    seen = json.loads((out / "env.json").read_text())
+    assert set(seen.values()) == {"1"}
+    written = json.loads((out / "hermeval-manifest.json").read_text())
+    assert written["offline"] is True
+    assert written["harness_environment"]["HF_DATASETS_OFFLINE"] == "1"

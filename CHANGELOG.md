@@ -13,6 +13,53 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-11-22
+
+### Fixed
+
+From the sixth expert review:
+
+- A stopped run no longer continues onto other rows: a change in the
+  dataset's content since it started is refused like another engine or
+  GPU, and `--resume-anyway` then marks the whole run not comparable.
+  Stored answers whose question changed are asked again, so a run's
+  answers never belong to other questions.
+- The dataset size check counts rows as read (a JSON list on one line, a
+  CSV answer over several lines), not lines. `[dataset] items` is a
+  setting, so `pin` and **Fill them in** no longer change it.
+- `suite verify`: a file that cannot be read is `unreadable`, which fails
+  verify (it was `mismatch`), with a hint that works (the full path, and
+  `--out` into the data folder, or `suite fetch` for several files).
+  Without pyarrow, Parquet is read through uv, from uv's cache when
+  offline, instead of being refused.
+- `hermeval --offline harness` runs lm-evaluation-harness with
+  `HF_HUB_OFFLINE`, `HF_DATASETS_OFFLINE` and `TRANSFORMERS_OFFLINE` set,
+  and records that in its manifest. `HF_HUB_OFFLINE=1` counts as offline.
+- The UI's dataset preview says why a file cannot be read, and reads it in
+  the declared format.
+- The UI's **Download it** fills in the licence from the dataset's card,
+  replaces the name when the repository changes, and refuses gated
+  datasets with a message.
+- A run on other data than its pin says *not comparable* in its summary
+  line and the UI's run panel; the report has a *Comparable* column, and
+  gives no p for a comparison with such a run.
+- `docs/offline.md` gives the command that finds the closure's bash on
+  macOS, and the carried store's size (about 400 MB compressed).
+
+### Added
+
+- Row hashes: `suite lock` keeps each row's hash beside the lock file
+  (`<lock>.rows/<name>.sha256`), and a `mismatch` says which rows differ
+  (rows not in the lock and locked rows missing, with positions, or the
+  same rows in another order).
+- `suite verify` compares the source files' sha256 first: the Hub's own
+  files are `ok`, with no need to read them.
+- `hermeval check --allow-mismatch`. With `--allow-mismatch`, a prompt pin
+  that no longer matches because the rows changed is not a second item to
+  fix.
+- `--offline` may come anywhere on the command line.
+- `suite fetch` copies the lock file (and its row hashes) into `--out`.
+
 ## [0.6.5] - 2026-11-22
 
 ### Added
@@ -964,7 +1011,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.5...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.6...HEAD
+[0.6.6]: https://github.com/bharatsikka/hermeval/compare/v0.6.5...v0.6.6
 [0.6.5]: https://github.com/bharatsikka/hermeval/compare/v0.6.4...v0.6.5
 [0.6.4]: https://github.com/bharatsikka/hermeval/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/bharatsikka/hermeval/compare/v0.6.2...v0.6.3
