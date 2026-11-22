@@ -13,6 +13,26 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.10] - 2026-11-22
+
+### Fixed
+
+From the tenth expert review, which found a suite run reaching *verified*
+and U1–U3, U5 and U6 fixed:
+
+- The reference server's echo keeps the generated token when it is the end
+  token (an entry with no text, as vLLM gives it). lm-evaluation-harness's
+  `local-completions` reads a choice's log-probability as the echoed
+  tokens minus the last one; without it, the harness cut the choice's own
+  last token, and 80 of 200 ARC choices got a wrong log-probability through
+  that path (V1). hermeval's own scoring was not affected.
+- A `--limit N` run on the locked rows of a file that differs further on is
+  *verified*, not only comparable: core-1.0 ships each prompt's text hash,
+  one per row (`suites/core-1.0/prompts.rows/`, `local.prompt_rows_path`),
+  and the first N prompts are checked against them (V2).
+- `suite core --only` takes a comma-separated list as well as repeated
+  flags (V3).
+
 ## [0.6.9] - 2026-11-22
 
 ### Fixed
@@ -1096,7 +1116,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.9...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.10...HEAD
+[0.6.10]: https://github.com/bharatsikka/hermeval/compare/v0.6.9...v0.6.10
 [0.6.9]: https://github.com/bharatsikka/hermeval/compare/v0.6.8...v0.6.9
 [0.6.8]: https://github.com/bharatsikka/hermeval/compare/v0.6.7...v0.6.8
 [0.6.7]: https://github.com/bharatsikka/hermeval/compare/v0.6.6...v0.6.7

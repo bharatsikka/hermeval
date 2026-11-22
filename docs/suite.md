@@ -80,7 +80,8 @@ hermeval suite core engine.toml --data data --out core-results
    decoding, whatever the engine spec says). Prompts are sent as text, with
    no chat template, as the harness's `local-completions` model sends them,
    and are pinned: each task's prompt text over its whole split
-   (`[prompt] text_sha256`, from the suite's `prompts.toml`), so a suite
+   (`[prompt] text_sha256`, from the suite's `prompts.toml`) and prompt by
+   prompt (`local.prompt_rows_path`, from `prompts.rows/`), so a suite
    run can be *verified* (with the weights pinned) and *hermetic* (with
    the hardware pinned and `--repeats 2`). A run on the first N rows is
    checked against the same pin;
@@ -99,7 +100,7 @@ hermeval suite core engine.toml --data data --out core-results
 
 | Option | |
 |---|---|
-| `--only gsm8k` | only that benchmark (repeatable); only its data is needed |
+| `--only gsm8k` | only that benchmark (repeatable, or `--only gsm8k,arc_challenge`); only its data is needed |
 | `--limit N` | the first N questions of each task |
 | `--repeats N` | passes over the questions (the level *hermetic* needs at least 2) |
 | `--fetch` | download what is missing first (only the splits the chosen benchmarks need) |
@@ -117,8 +118,9 @@ hermeval suite core engine.toml --data data --out core-results
   questions are the locked rows, row by row, is comparable on those rows,
   even if the file differs further on, with no `--allow-mismatch` needed
   (the data check says `same-rows`). Its manifest records
-  `dataset.rows_verified`. Its prompts can't be checked against the pin,
-  which covers the whole locked split, so such a run is *declared*.
+  `dataset.rows_verified`. Its prompts are checked prompt by prompt
+  against the suite's per-row prompt hashes (`prompts.rows/`), so it can
+  be *verified* too.
 - **A new version of the data** makes a new suite version (core-1.1), not
   a silent change.
 

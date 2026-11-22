@@ -367,12 +367,14 @@ def make_server(
     return ThreadingHTTPServer((host, port), Handler)
 
 
-def _decode(backend, prompt, limit, top, stops):
+def _decode(backend, prompt, limit, top, stops, keep_end=False):
     """(token, text, logprob, alternatives, finish) for each generated token,
     then a last entry with the finish reason. Generation stops at the end
-    token (not included, as other engines do), at a stop string (the answer
-    is cut before it), or at the limit. Tokens whose text could be the start
-    of a stop string are held back until it is clear whether it is one."""
+    token (not included, as other engines do, unless `keep_end`: then it is
+    an entry with no text, as vLLM's echo gives it), at a stop string (the
+    answer is cut before it), or at the limit. Tokens whose text could be
+    the start of a stop string are held back until it is clear whether it
+    is one."""
     produced: list[int] = []
     held: list[tuple] = []  # (token, logprob, alternatives) not yet sent
     sent = 0  # characters of the answer already sent
@@ -397,6 +399,14 @@ def _decode(backend, prompt, limit, top, stops):
     for token, logprob, alternatives in backend.generate(prompt, limit, top):
         if backend.is_end(token):
             yield from entries(len(backend.decode(produced)))
+            if keep_end:
+                yield (
+                    token,
+                    "",
+                    logprob,
+                    [(backend.piece(i), v) for i, v in alternatives],
+                    None,
+                )
             yield None, "", None, [], "stop"
             return
         produced.append(token)
@@ -506,8 +516,12 @@ def _completion(backend, served_name, prompt, limit, top, stops, echo) -> dict:
     echoed = _echo(backend, served_name, prompt, top)
     if limit == 0:
         return echoed
+    # The end token is kept, with no text: lm-evaluation-harness reads a
+    # choice's log-probability as the echoed tokens minus the last one, so
+    # the reply must hold the generated token even when it is the end.
     generated = _whole(
-        served_name, _decode(backend, prompt, limit, max(top, 1), stops),
+        served_name,
+        _decode(backend, prompt, limit, max(top, 1), stops, keep_end=True),
         prompt, False, max(top, 1),
     )  # fmt: skip
     head, tail = echoed["choices"][0], generated["choices"][0]

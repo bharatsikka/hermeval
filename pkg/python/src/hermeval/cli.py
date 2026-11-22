@@ -157,8 +157,8 @@ def _main(arguments: list[str] | None = None) -> None:
     core_parser.add_argument(
         "--only",
         action="append",
-        choices=["gsm8k", "arc_challenge", "mmlu"],
-        help="run only this benchmark (repeatable)",
+        help="run only these benchmarks: gsm8k, arc_challenge, mmlu (repeatable, "
+        "or comma-separated)",
     )
     core_parser.add_argument(
         "--fetch",
@@ -482,7 +482,13 @@ def _main(arguments: list[str] | None = None) -> None:
                     options.engine,
                     options.data,
                     options.out,
-                    only=options.only,
+                    only=[
+                        name.strip()
+                        for value in options.only or []
+                        for name in value.split(",")
+                        if name.strip()
+                    ]
+                    or None,
                     fetch=options.fetch,
                     limit=options.limit,
                     repeats=options.repeats,
