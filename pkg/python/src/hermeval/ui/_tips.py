@@ -7,6 +7,17 @@ Kept apart from the layout so they can be read, and tested, in one place.
 
 # Fields, by input id: shown on the (i) beside each label.
 FIELDS = {
+    "suite_data": "The folder with the suite's data: what hermeval suite fetch core "
+    "wrote, a copy of the Hugging Face Hub's layout, or a Hugging Face cache.",
+    "suite_out": "Where the suite writes its specs, runs, summary and Every Eval Ever "
+    "records.",
+    "suite_benchmarks": "GSM8K: maths word problems, 5 solved examples first, exact "
+    "match. ARC-Challenge: science multiple choice, acc and acc_norm. MMLU: 57 "
+    "subjects of multiple choice, weighted by size. Their data only is needed.",
+    "suite_limit": "The first N questions of each task, for a quick run. Comparable "
+    "on those rows when they are the locked ones.",
+    "suite_repeats": "Passes over the questions. The level hermetic needs at least 2; "
+    "0 keeps the spec's [determinism] repeats.",
     # Engine
     "engine__name": "The program that runs the model. hermeval talks to it over its "
     "OpenAI-compatible endpoint; 'Hosted service' is for a provider's API.",
@@ -171,6 +182,15 @@ FIELDS = {
 
 # Buttons, by id.
 BUTTONS = {
+    "suite_check": "Check the data folder against the suite's lock file, with no "
+    "network: each split the chosen benchmarks need is ok, missing or other data.",
+    "suite_fetch": "Download the missing splits from the Hugging Face Hub at their "
+    "pinned commits, checked against the lock, as JSON Lines (hermeval suite fetch "
+    "core). Needs a network.",
+    "suite_start": "Run the chosen benchmarks: the data is checked, one spec per task "
+    "is written, one task of each benchmark is checked first, then every task runs. "
+    "Started again, it continues where it stopped.",
+    "suite_stop": "Stop after the answers already asked for. Nothing is lost.",
     "save": "Write the spec file and check everything it depends on.",
     "recheck": "Check again without changing the file, for example after starting the "
     "engine.",

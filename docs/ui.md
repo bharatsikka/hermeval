@@ -318,7 +318,43 @@ afresh.
 When the run finishes, the tab shows its score, interval and timing, and
 **Compare this run** opens the Compare tab with it.
 
-## 9. Compare
+## 9. Suite
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ui-15-suite-dark.png">
+  <img alt="The Suite tab after a run of GSM8K on two questions" src="images/ui-15-suite.png">
+</picture>
+
+**Suite** runs hermeval's core suite (GSM8K, ARC-Challenge and MMLU, as
+lm-evaluation-harness defines them; see [The core suite](suite.md)) against
+the engine and model of the saved spec, as `hermeval suite core` does with
+it as the engine spec. Nothing else needs filling in: the suite takes the
+spec's endpoint, engine, model, settings and hardware, and each task's own
+prompt, stop strings and token limit.
+
+- **Data folder:** the suite's data, as `hermeval suite fetch core` writes
+  it, a copy of the Hub's layout, or a Hugging Face cache. **Check the
+  data** checks it against the suite's lock with no network and lists any
+  split that is missing or holds other data; **Fetch missing** downloads
+  what is missing (it needs a network).
+- **Benchmarks:** only the chosen ones run, and only their data is needed.
+  ARC and MMLU are scored by answer probability, which llama.cpp and Ollama
+  cannot give; with those engines, choose GSM8K only. The suite checks one
+  task of each benchmark before it runs anything, and says so if the engine
+  cannot run one.
+- **Questions per task** (0 for all) and **Repeats** (0 keeps the spec's).
+- **Run the suite** writes one spec per task in the **Results folder**, then
+  runs every task, showing which task of how many and its answers so far.
+  **Stop** stops after the answers already asked for; **Run the suite**
+  again continues. When it finishes, the tab shows one score per benchmark,
+  with its interval, level and whether it is comparable. **Allow other
+  data** and **Continue a run started on another setup**, on the Run tab,
+  apply to the suite too.
+
+The steps on the left, the checklist and the other tabs describe the spec,
+not the suite.
+
+## 10. Compare
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-11-compare-dark.png">
@@ -336,7 +372,7 @@ in one compared run. The highlighted part is where the two answers stop
 being the same, with the token where they part when token probabilities
 were recorded. Untick **Only answers that differ** to see every question.
 
-## 10. Spec file
+## 11. Spec file
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-9-spec-file-dark.png">

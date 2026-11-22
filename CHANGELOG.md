@@ -13,6 +13,22 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.11] - 2026-11-22
+
+### Added
+
+- The UI's **Suite** tab: `hermeval suite core` against the engine and
+  model of the saved spec. It checks the data folder against the suite's
+  lock, fetches what is missing, runs the chosen benchmarks with progress
+  (task, answers) and **Stop**, and shows one score per benchmark. See
+  docs/ui.md.
+
+### Fixed
+
+- `suite core` takes where answers stop and how long they may be from each
+  task, not from the engine spec, which may be a whole spec for another
+  task (as the UI's is).
+
 ## [0.6.10] - 2026-11-22
 
 ### Fixed
@@ -1116,7 +1132,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.10...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.11...HEAD
+[0.6.11]: https://github.com/bharatsikka/hermeval/compare/v0.6.10...v0.6.11
 [0.6.10]: https://github.com/bharatsikka/hermeval/compare/v0.6.9...v0.6.10
 [0.6.9]: https://github.com/bharatsikka/hermeval/compare/v0.6.8...v0.6.9
 [0.6.8]: https://github.com/bharatsikka/hermeval/compare/v0.6.7...v0.6.8
