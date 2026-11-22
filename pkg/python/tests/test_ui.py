@@ -405,3 +405,19 @@ def test_hub_source_is_split_into_its_parts():
     )
     assert L.hub_parts("hf://cais/mmlu@abc/test") == ("cais/mmlu", "abc", "", "test")
     assert L.hub_parts("my own file") == ("", "", "", "")
+
+
+def test_one_job_at_a_time_across_run_and_suite():
+    """Run refuses while the suite runs, and the suite while a run does."""
+    import threading
+
+    gate = threading.Event()
+    job = threading.Thread(target=gate.wait, daemon=True)
+    job.start()
+    try:
+        assert L.running_job({"thread": None}, {"thread": job}) == "suite"
+        assert L.running_job({"thread": job}, {}) == "run"
+    finally:
+        gate.set()
+        job.join()
+    assert L.running_job({"thread": job}, {"thread": None}) is None

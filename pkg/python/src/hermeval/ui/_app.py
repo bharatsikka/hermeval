@@ -853,6 +853,12 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
                 value=0,
                 min=0,
             ),
+            ui.input_numeric(
+                "suite_timeout",
+                _label("suite_timeout", "Seconds per answer, at most"),
+                value=600,
+                min=1,
+            ),
             class_="hv-grid",
         ),
         tags.div(
@@ -1839,10 +1845,15 @@ def server_with_runs(
         @reactive.effect
         @reactive.event(input.run_start)
         def _run_start() -> None:
-            with lock:
-                busy = state["thread"] is not None and state["thread"].is_alive()
-            if busy:
-                ui.notification_show("A run is already going.", type="warning")
+            # One job at a time on the engine, across Run and Suite.
+            holder = busy()
+            if holder:
+                ui.notification_show(
+                    "The suite is running: stop it first, or wait for it."
+                    if holder == "suite"
+                    else "A run is already going.",
+                    type="warning",
+                )
                 return
             if not path.exists():
                 ui.notification_show("Save the spec first.", type="warning")
@@ -1883,14 +1894,9 @@ def server_with_runs(
             out = path.parent / (input.suite_out().strip() or "core-results")
             return data.resolve(), out.resolve()
 
-        def busy() -> bool:
+        def busy() -> str | None:
             with lock:
-                running = state["thread"] is not None and state["thread"].is_alive()
-                suite_running = (
-                    suite_state.get("thread") is not None
-                    and suite_state["thread"].is_alive()
-                )
-            return running or suite_running
+                return L.running_job(state, suite_state)
 
         def suite_job(kind: str, data: Path, out: Path, options: dict) -> None:
             from hermeval import core, suite
@@ -1904,6 +1910,11 @@ def server_with_runs(
                     suite_state.update(task=number, tasks=total, name=name, stored=0)
 
             def on_progress(stored: int, total: int, record: dict) -> None:
+                with lock:
+                    suite_state.update(stored=stored, total=total)
+
+            def on_start(directory: Path, stored: int, total: int) -> None:
+                # A task already (partly) answered starts at its stored count.
                 with lock:
                     suite_state.update(stored=stored, total=total)
 
@@ -1921,7 +1932,8 @@ def server_with_runs(
                 else:
                     summary = core.run_suite(
                         path, data, out, say=note, cancel=suite_cancel,
-                        on_task=on_task, progress=on_progress, **options,
+                        on_task=on_task, progress=on_progress, on_start=on_start,
+                        **options,
                     )  # fmt: skip
                     outcome = {"status": "finished", "summary": summary}
             except runner.Stopped:
@@ -1939,11 +1951,18 @@ def server_with_runs(
                 "repeats": int(input.suite_repeats() or 0) or None,
                 "allow_mismatch": input.allow_mismatch(),
                 "resume_anyway": input.resume_anyway(),
+                "timeout": float(input.suite_timeout() or 600),
             }
 
         def start_suite(kind: str) -> None:
-            if busy():
-                ui.notification_show("A run is already going.", type="warning")
+            holder = busy()
+            if holder:
+                ui.notification_show(
+                    "A run is going on the Run tab: stop it first, or wait for it."
+                    if holder == "run"
+                    else "The suite is already running.",
+                    type="warning",
+                )
                 return
             if not path.exists():
                 ui.notification_show("Save the spec first.", type="warning")
@@ -1989,6 +2008,29 @@ def server_with_runs(
             start_suite("fetch")
 
         @reactive.effect
+        def _suite_refresh() -> None:
+            # After a fetch, the data list is checked again, so it does not
+            # still say "missing".
+            suite_nudged()
+            with lock:
+                status = suite_state.get("status")
+                done = suite_state.get("rechecked")
+            if status == "fetch":
+                reactive.invalidate_later(1)
+            if status == "fetched" and not done:
+                with lock:
+                    suite_state["rechecked"] = True
+                from hermeval import core
+
+                with reactive.isolate():
+                    only = list(input.suite_benchmarks() or [])
+                    data, _ = suite_paths()
+                    limit = int(input.suite_limit() or 0) or None
+                checked_data.set(
+                    (data, core.check_data(data, core.chosen(only), False, limit))
+                )
+
+        @reactive.effect
         @reactive.event(input.suite_start)
         def _suite_start() -> None:
             start_suite("run")
@@ -2012,13 +2054,26 @@ def server_with_runs(
             for verdict in verdicts:
                 counts[verdict.status] = counts.get(verdict.status, 0) + 1
             rows = [
-                tags.tr(tags.td(v.status), tags.td(v.name), tags.td(v.message))
+                tags.tr(
+                    tags.td(v.status),
+                    tags.td(v.name),
+                    tags.td(
+                        v.message.replace(
+                            "fetch it with `hermeval suite fetch",
+                            "press Fetch missing, or fetch it with `hermeval suite fetch",
+                        )
+                    ),
+                )
                 for v in verdicts
                 if v.status not in ("ok", "same-content")
             ]
             summary = ", ".join(f"{n} {status}" for status, n in sorted(counts.items()))
             return tags.div(
-                tags.div(f"Data in {data}: {summary}", class_="hv-out-label"),
+                tags.div("Data", class_="hv-out-label"),
+                # The path as it is, not in the label's capitals.
+                tags.div(
+                    f"{data}: {summary}", class_="hv-hint", style="margin:0 0 .4rem"
+                ),
                 tags.table(tags.tbody(*rows), class_="hv-table")
                 if rows
                 else tags.div(),
@@ -2046,7 +2101,11 @@ def server_with_runs(
                 task, tasks = now.get("task"), now.get("tasks")
                 where = (
                     f"task {task} of {tasks}: {now.get('name')}, "
-                    f"{now.get('stored', 0)} of {now.get('total') or '?'} answers"
+                    + (
+                        f"{now.get('stored', 0)} of {now['total']} answers"
+                        if now.get("total")
+                        else "starting"
+                    )
                     if task
                     else "checking the data and the engine"
                 )

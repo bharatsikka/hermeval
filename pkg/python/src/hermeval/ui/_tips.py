@@ -16,6 +16,8 @@ FIELDS = {
     "subjects of multiple choice, weighted by size. Their data only is needed.",
     "suite_limit": "The first N questions of each task, for a quick run. Comparable "
     "on those rows when they are the locked ones.",
+    "suite_timeout": "How long one answer may take before the task stops with an "
+    "error (the command line's --timeout).",
     "suite_repeats": "Passes over the questions. The level hermetic needs at least 2; "
     "0 keeps the spec's [determinism] repeats.",
     # Engine

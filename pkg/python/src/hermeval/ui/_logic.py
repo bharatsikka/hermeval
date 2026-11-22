@@ -591,3 +591,14 @@ def hub_parts(source: str) -> tuple[str, str, str, str]:
     split = parts[-1] if parts and parts[-1] else ""
     config = "/".join(parts[:-1])
     return repository, revision, config, split
+
+
+def running_job(run_state: dict[str, Any], suite_state: dict[str, Any]) -> str | None:
+    """Which job holds the engine: "run" (the Run tab), "suite", or None.
+    One at a time across both tabs, so that no run's timing or batching is
+    changed by another."""
+    for name, state in (("run", run_state), ("suite", suite_state)):
+        thread = state.get("thread")
+        if thread is not None and thread.is_alive():
+            return name
+    return None
