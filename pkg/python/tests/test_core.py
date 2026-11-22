@@ -98,7 +98,10 @@ def small_suite(tmp_path, monkeypatch):
         path.write_text(core.dump(core.spec_for(task, engine, tmp_path, data, by_name)))
         spec = load_spec(path)
         rows = runner.load_items(Path(spec["local"]["dataset_path"]), None, None)
-        pins.append(f'{task.name} = "{runner.plain_text_sha256(spec, path, rows)}"')
+        hashes = runner.plain_text_hashes(spec, path, rows)
+        pins.append(f'{task.name} = "{runner.sha256_text(chr(10).join(hashes))}"')
+        core.prompt_rows_file(task.name).parent.mkdir(exist_ok=True)
+        core.prompt_rows_file(task.name).write_text("\n".join(hashes) + "\n")
     (folder / "prompts.toml").write_text("\n".join(pins) + "\n")
     return folder, data
 
@@ -135,6 +138,12 @@ def test_the_shipped_suite_is_complete():
     assert (core.DIRECTORY / "tasks" / "LICENSE-lm-evaluation-harness").is_file()
     pins = core.prompt_pins()
     assert set(pins) == {t.name for t in found}
+    from hermeval.spec import sha256_text
+
+    for task in found:
+        rows = core.prompt_rows_file(task.name).read_text().split()
+        assert len(rows) == by_name[task.data].rows
+        assert sha256_text("\n".join(rows)) == pins[task.name]
 
 
 def re_commit(text):
@@ -238,6 +247,13 @@ def test_a_partial_run_on_the_locked_rows_is_comparable(engine, small_suite, tmp
         json.loads(p.read_text()) for p in (out / "results").glob("*/manifest.json")
     ]
     assert manifest["dataset"]["rows_verified"]["rows"] == 2
+    # Its two prompts are the first pinned ones, row by row: verified.
+    assert manifest["prompts"]["text_sha256_rows"] == 2
+    from hermeval import preflight
+
+    checks = preflight.preflight(out / "specs" / "gsm8k.toml")
+    (prompt,) = [c for c in checks if c.name == "prompt"]
+    assert prompt.status == "ok" and "row by row" in prompt.message
 
 
 def test_fetch_and_verify_accept_core_as_the_lock(small_suite, capsys):
@@ -286,3 +302,16 @@ def test_missing_lines_name_the_lock_core(engine, small_suite, tmp_path):
     (missing,) = [v for v in verdicts if v.status == "missing"]
     assert "hermeval suite fetch core --out" in missing.message
     assert str(core.lock_path()) not in missing.message
+
+
+def test_only_takes_a_comma_separated_list(engine, small_suite, tmp_path):
+    folder, data = small_suite
+    engine.answer = lambda question, count: "#### 5"
+    out = tmp_path / "out"
+    main(["suite", "core", str(engine_spec(engine, tmp_path)), "--data", str(data),
+          "--out", str(out), "--only", "gsm8k,arc_challenge"])  # fmt: skip
+    summary = json.loads((out / "summary.json").read_text())
+    assert [b["benchmark"] for b in summary["benchmarks"]] == ["gsm8k", "arc_challenge"]
+    with pytest.raises(SystemExit, match="hellaswag"):
+        main(["suite", "core", str(engine_spec(engine, tmp_path)), "--data",
+              str(data), "--out", str(out), "--only", "gsm8k,hellaswag"])  # fmt: skip

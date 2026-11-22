@@ -47,6 +47,9 @@ SCHEMA: dict[str, dict[str, str]] = {
         # a run on the first rows of another file be checked row by row, and
         # says which rows differ.
         "rows_path": "text",
+        # Each pinned prompt's text hash, one per row (`suite core` sets
+        # it): a run on the first rows is checked prompt by prompt.
+        "prompt_rows_path": "text",
     },
     "engine": {
         "name": "text",

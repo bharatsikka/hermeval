@@ -55,6 +55,11 @@ def lock_path() -> Path:
     return DIRECTORY / "core.lock.toml"
 
 
+def prompt_rows_file(name: str) -> Path:
+    """Each prompt's text hash for a task, one per row of its split."""
+    return DIRECTORY / "prompts.rows" / f"{name}.sha256"
+
+
 def prompt_pins() -> dict[str, str]:
     """Each task's prompt text (`render = "plain"`), pinned over its whole
     split when the suite was made (`prompts.toml`)."""
@@ -184,7 +189,6 @@ def spec_for(
     entries: dict[str, suite.Entry],
     limit: int | None = None,
     repeats: int | None = None,
-    rows_only: set[str] | None = None,
 ) -> dict[str, Any]:
     """The spec for one task: the engine spec's engine, model, settings and
     hardware; the dataset pinned by the lock's content hash, with its row
@@ -233,13 +237,14 @@ def spec_for(
     }
     spec["prompt"] = {"template": "{question}", "render": "plain"}
     pinned = prompt_pins().get(task.name)
-    if pinned and task.data not in (rows_only or set()):
-        # Pinned over the whole split when the suite was made: a run on it,
-        # or on its first rows, is checked against it. Not for a split whose
-        # file differs after the rows asked (`rows_only`): the pin covers the
-        # whole locked split, so it cannot verify their prompts, and such a
-        # run is *declared*, comparable on its rows.
+    if pinned:
+        # Pinned over the whole split when the suite was made, and prompt
+        # by prompt: a run on the whole split, or on its first rows (even
+        # in a file that differs further on), is checked against them.
         spec["prompt"]["text_sha256"] = pinned
+        rows = prompt_rows_file(task.name)
+        if rows.is_file():
+            local["prompt_rows_path"] = str(rows)
     if task.fewshot:
         (shots,) = suite.locate(entries[task.fewshot], data)
         local["fewshot_path"] = str(shots.resolve())
@@ -275,7 +280,6 @@ def write_specs(
     selected: list[CoreTask],
     limit: int | None = None,
     repeats: int | None = None,
-    rows_only: set[str] | None = None,
 ) -> list[tuple[CoreTask, Path]]:
     engine = tomllib.loads(engine_path.read_text())
     for table in ("local", "engine", "model"):
@@ -291,7 +295,7 @@ def write_specs(
     for task in selected:
         spec = spec_for(
             task, engine, engine_path.parent.resolve(), data, by_name, limit,
-            repeats, rows_only,
+            repeats,
         )  # fmt: skip
         path = folder / f"{task.name}.toml"
         path.write_text(dump(spec))
@@ -469,8 +473,7 @@ def run_suite(
             f"{data} does not hold the locked data (see above); --allow-mismatch "
             "runs on it anyway, marked not comparable"
         )
-    rows_only = {v.name for v in verdicts if v.status == "same-rows"}
-    written = write_specs(engine_path, data, out, selected, limit, repeats, rows_only)
+    written = write_specs(engine_path, data, out, selected, limit, repeats)
     _check_first(written, allow_mismatch)
     results: dict[str, list[Path]] = {}
     for number, (task, spec_path) in enumerate(written, start=1):

@@ -164,6 +164,35 @@ def test_several_prompts_in_one_request_as_the_harness_sends_them(server):
     assert backend.requests[-2:] == [[ord("Q")], [ord("R")]]
 
 
+def test_echo_keeps_the_end_token_the_harness_counts_on(server):
+    """lm-evaluation-harness sums an echoed reply's log-probabilities from
+    the choice's start to the last entry but one, assuming one generated
+    token at the end. When the model would end there, that token is the end
+    token: it must still be in the reply, or the harness cuts the choice's
+    own last token."""
+    base, backend = server
+    backend.answer = ""  # the model ends at once
+    reply = json.loads(
+        post(
+            f"{base}/v1/completions",
+            {"prompt": [[1, 2, 3]], "max_tokens": 1, "echo": True, "logprobs": 1},
+        )
+    )
+    (choice,) = reply["choices"]
+    found = choice["logprobs"]
+    assert found["token_logprobs"] == [None, -1.0, -1.0, -0.5]
+    assert found["tokens"][-1] == "" and choice["finish_reason"] == "stop"
+    # What the harness sums for a choice of the last two prompt tokens: all
+    # of them, not one short.
+    context = 1
+    assert sum(found["token_logprobs"][context:-1]) == -2.0
+    # Without echo, the end token is still left out of the answer.
+    plain = json.loads(post(f"{base}/v1/completions", {"prompt": "Q", "max_tokens": 4}))
+    assert (
+        plain["choices"][0]["text"] == "" and plain["usage"]["completion_tokens"] == 0
+    )
+
+
 def test_sampling_is_refused(server):
     base, _ = server
     with pytest.raises(urllib.error.HTTPError) as refused:

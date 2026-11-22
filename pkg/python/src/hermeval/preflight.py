@@ -1472,6 +1472,21 @@ def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
         # The finished text, pinned: it depends on the task, the template,
         # the examples and the rows, not on the model, so a suite pins it
         # in advance (the tokens would depend on the model's tokenizer).
+        used = [p["text_sha256"] for p in rendered]
+        rows = runner.prompt_rows(spec, spec_path)
+        if (
+            rows
+            and sha256_text("\n".join(used)) != spec["prompt"]["text_sha256"]
+            and used == rows[: len(used)]
+        ):
+            add(
+                "prompt",
+                OK,
+                f"the {_count(len(used), 'prompt')} asked are the first pinned "
+                "ones, row by row (local.prompt_rows_path)",
+                basis="verified",
+            )
+            return
         _pin(
             spec,
             add,

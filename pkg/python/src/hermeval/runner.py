@@ -398,6 +398,7 @@ def prepare(
             spec, spec_path, endpoint, rendered["prompts"], field
         ),
         other_data=bool(mismatch),
+        pinned_rows=lambda: prompt_rows(spec, spec_path),
     )
     for differs in record["prompts"].get("pin_differs", []):
         record["not_comparable_because"].append(
@@ -504,26 +505,35 @@ def _plain_text(messages: list[dict]) -> str:
     )
 
 
-def plain_text_sha256(spec: dict[str, Any], spec_path: Path, items: list[dict]) -> str:
-    """`[prompt] text_sha256` for `render = "plain"`, with no engine: the
-    finished text of every item, each hashed, as `_prompts_summary` combines
-    them. It depends only on the task, the template, the few-shot examples
-    and the rows, not on the model, so a suite can pin it in advance."""
+def plain_text_hashes(
+    spec: dict[str, Any], spec_path: Path, items: list[dict]
+) -> list[str]:
+    """Each item's finished text hash for `render = "plain"`, with no
+    engine. They depend only on the task, the template, the few-shot
+    examples and the rows, not on the model, so a suite pins them in
+    advance."""
     task = tasks.from_spec(spec, spec_path)
     shots = load_fewshot(spec, spec_path, task)
-    texts = [
-        _plain_text(
-            render_messages(
-                spec["prompt"],
-                task.question_at(item, index),
-                task.choices(item),
-                task.labels,
-                shots,
+    return [
+        sha256_text(
+            _plain_text(
+                render_messages(
+                    spec["prompt"],
+                    task.question_at(item, index),
+                    task.choices(item),
+                    task.labels,
+                    shots,
+                )
             )
         )
         for index, item in enumerate(items)
     ]
-    return sha256_text("\n".join(sha256_text(text) for text in texts))
+
+
+def plain_text_sha256(spec: dict[str, Any], spec_path: Path, items: list[dict]) -> str:
+    """`[prompt] text_sha256` for `render = "plain"`: the items' text hashes
+    combined as `_prompts_summary` combines them."""
+    return sha256_text("\n".join(plain_text_hashes(spec, spec_path, items)))
 
 
 def _text_requests(spec, task, endpoint, engine, model, texts, used) -> dict:
@@ -665,8 +675,24 @@ def _pin_cache_store(key: str, value: str) -> None:
         pass
 
 
+def prompt_rows(spec: dict[str, Any], spec_path: Path) -> list[str] | None:
+    """Each pinned prompt's text hash, one per row (`local.prompt_rows_path`,
+    which `suite core` sets), or None."""
+    where = spec.get("local", {}).get("prompt_rows_path")
+    if not where:
+        return None
+    try:
+        return (Path(spec_path).parent / where).read_text().split()
+    except OSError:
+        return None
+
+
 def _prompts_summary(
-    spec: dict[str, Any], prompts: list, whole=None, other_data: bool = False
+    spec: dict[str, Any],
+    prompts: list,
+    whole=None,
+    other_data: bool = False,
+    pinned_rows=None,
 ) -> dict[str, Any]:
     """One hash for all rendered prompts, checked against the spec's.
 
@@ -695,6 +721,18 @@ def _prompts_summary(
                 if over_file == declared:
                     found[f"{field}_whole_file"] = over_file
                     continue
+            # Each pinned prompt's hash (`pinned_rows`, for text): the
+            # prompts asked are the first pinned ones, row by row, whatever
+            # the rest of the file.
+            rows = pinned_rows() if declared and pinned_rows else None
+            if (
+                field == "text_sha256"
+                and rows
+                and declared != combined
+                and hashes == rows[: len(hashes)]
+            ):
+                found[f"{field}_rows"] = len(hashes)
+                continue
             if declared and declared != combined:
                 message = (
                     f"the rendered prompts have {field} {combined}, "
