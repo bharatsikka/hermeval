@@ -13,6 +13,8 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-11-22
+
 ### Added
 
 - `hermeval suite core ENGINE --data DIR`: the core suite, core-1.0 —
@@ -1064,7 +1066,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.7...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.8...HEAD
+[0.6.8]: https://github.com/bharatsikka/hermeval/compare/v0.6.7...v0.6.8
 [0.6.7]: https://github.com/bharatsikka/hermeval/compare/v0.6.6...v0.6.7
 [0.6.6]: https://github.com/bharatsikka/hermeval/compare/v0.6.5...v0.6.6
 [0.6.5]: https://github.com/bharatsikka/hermeval/compare/v0.6.4...v0.6.5
