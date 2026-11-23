@@ -388,6 +388,7 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
                     text("model", "weights_sha256", "Weights hash (GGUF files)"),
                     class_="hv-mono",
                 ),
+                style="flex:1",
             ),
             ui.panel_conditional(
                 "input.model__format !== 'gguf' || input.model__sha256",
@@ -395,6 +396,7 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
                     text("model", "sha256", "File or directory hash"),
                     class_="hv-mono",
                 ),
+                style="flex:1",
             ),
             _button_tip(
                 "hash_model",
