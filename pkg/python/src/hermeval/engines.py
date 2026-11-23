@@ -91,6 +91,8 @@ def rendered_prompt(endpoint: str, engine: str, body: dict) -> dict[str, Any] | 
         "token_count": len(tokens),
         "tokens_sha256": sha256_text(canonical_json(tokens)),
         "text_sha256": sha256_text(text) if text is not None else None,
+        # The text itself, to compare with the model's own template.
+        "text": text,
     }
 
 
@@ -329,6 +331,12 @@ def text_prompt(endpoint: str, engine: str, model: str, text: str) -> dict[str, 
             f"{base}/tokenize",
             {"content": text, "add_special": True, "parse_special": True},
         )["tokens"]
+        if len(tokens) > 1 and tokens[0] == tokens[1]:
+            # The chat template wrote the start token and llama.cpp would add
+            # its own: the prompt is sent as these tokens without the extra
+            # one, so the model gets it once, as the template wrote it.
+            tokens = tokens[1:]
+            found["send_tokens"] = tokens
     elif engine in ("vllm", "transformers"):
         tokens = call(f"{base}/tokenize", {"model": model, "prompt": text})["tokens"]
     if tokens is not None:
@@ -339,6 +347,34 @@ def text_prompt(endpoint: str, engine: str, model: str, text: str) -> dict[str, 
         if len(tokens) > 1 and tokens[0] == tokens[1]:
             found["repeated_start"] = tokens[0]
     return found
+
+
+def ollama_doubles_start(endpoint: str, model: str, start: str) -> bool | None:
+    """Whether Ollama adds its own start token to raw text that already
+    begins with one: two short probes of the same length, with and without
+    `start`, and their prompt token counts. Ollama 0.32 adds one only when
+    it is missing (both counts equal); an Ollama that always adds one counts
+    one more with it. None when Ollama does not say. The probes differ in
+    their text, so Ollama's prompt cache does not shorten the second count."""
+    counts = []
+    for prefix, word in ((start, "alpha"), ("", "omega")):
+        try:
+            reply = call(
+                f"{_base(endpoint)}/api/generate",
+                {
+                    "model": model,
+                    "prompt": f"{prefix}hermeval start-token check {word}",
+                    "raw": True,
+                    "stream": False,
+                    "options": {"num_predict": 1, "temperature": 0},
+                },
+            )
+        except (OSError, ValueError):
+            return None
+        if reply.get("prompt_eval_count") is None:
+            return None
+        counts.append(int(reply["prompt_eval_count"]))
+    return counts[0] > counts[1]
 
 
 def observed(endpoint: str, engine: str, served_name: str) -> dict[str, Any]:

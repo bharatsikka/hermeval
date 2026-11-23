@@ -59,18 +59,22 @@ def spec_for(write_spec, name="s", render=True, **options):
 # ---- a doubled start token
 
 
-def test_llama_cpp_adding_a_second_start_token_is_flagged(
+def test_llama_cpp_gets_the_prompt_as_tokens_with_one_start_token(
     engine, write_spec, model_directory
 ):
+    """The template writes the start token and llama.cpp would add its own:
+    hermeval sends the tokens, without the extra one (expert review 14, Y3),
+    so nothing is doubled and nothing is flagged."""
     model_directory()
     engine.start_token = "<s>"
     engine.adds_start = True
-    checks = preflight.preflight(spec_for(write_spec, engine_name="llama.cpp"))
-    (start,) = named(checks, "start token")
-    assert start.status == "warning"
-    assert "start with the same token twice (token 1)" in start.message
-    assert "add_bos_token=bool:false" in start.fix
-    assert "start token" in preflight.missing_for(checks, "hermetic")
+    kept: dict = {}
+    checks = preflight.preflight(
+        spec_for(write_spec, engine_name="llama.cpp"), keep=kept
+    )
+    assert not named(checks, "start token")
+    sent = kept["rendered"]["bodies"][0]["prompt"]
+    assert isinstance(sent, list) and sent[0] == 1 and sent[1] != 1
 
 
 def test_one_start_token_is_not_flagged(engine, write_spec, model_directory):
@@ -83,12 +87,18 @@ def test_one_start_token_is_not_flagged(engine, write_spec, model_directory):
 def test_ollama_with_a_template_that_writes_the_start_token(
     engine, write_spec, model_directory
 ):
+    """Measured, not assumed (expert review 14, Y1): Ollama 0.32 adds no
+    start token to text that already begins with one."""
     model_directory()
+    engine.start_token = "<s>"
     checks = preflight.preflight(spec_for(write_spec, engine_name="ollama"))
     (start,) = named(checks, "start token")
-    assert start.status == "warning"
-    assert "Ollama cannot report its tokens" in start.message
-    assert 'render = "engine"' in start.fix
+    assert start.status == "ok" and "measured" in start.message
+    # An Ollama that adds one anyway is caught.
+    engine.adds_start = True
+    checks = preflight.preflight(spec_for(write_spec, "o2", engine_name="ollama"))
+    (start,) = named(checks, "start token")
+    assert start.status == "warning" and "one higher" in start.message
 
 
 def test_ollama_with_a_template_without_one(engine, write_spec, model_directory):
@@ -97,7 +107,7 @@ def test_ollama_with_a_template_without_one(engine, write_spec, model_directory)
     assert not named(checks, "start token")
 
 
-def test_the_run_records_how_many_prompts_repeat_their_start(
+def test_a_run_sends_llama_cpp_one_start_token(
     engine, write_spec, model_directory, tmp_path
 ):
     from hermeval import run
@@ -108,7 +118,10 @@ def test_the_run_records_how_many_prompts_repeat_their_start(
     engine.answer = lambda prompt, count: "5"
     directory = run(spec_for(write_spec, engine_name="llama.cpp"), tmp_path / "out")
     found = json.loads((directory / "manifest.json").read_text())["prompts"]
-    assert found["repeated_start_tokens"] == found["items"]
+    # Sent as tokens with one start token: none repeats it.
+    assert "repeated_start_tokens" not in found
+    sent = [r["prompt"] for r in engine.requests if isinstance(r.get("prompt"), list)]
+    assert sent and all(p[0] == 1 and p[1] != 1 for p in sent)
 
 
 # ---- vLLM's sampling defaults from generation_config.json
@@ -322,3 +335,38 @@ def test_parity_counts_a_repeated_item_once_per_document(tmp_path, monkeypatch):
     assert found["matched"] == 3
     assert found["unmatched_items"] == 0 and found["unmatched_samples"] == 0
     assert found["score_harness"] == found["score_hermeval"]
+
+
+# ---- the engine's rendering against the model's own template
+
+
+SAME_AS_ENGINE = (
+    "{% for m in messages %}<{{ m['role'] }}>{{ m['content'] }}</{{ m['role'] }}>"
+    "{% endfor %}<assistant>"
+)
+DROPS_NOTHING_MORE = (
+    "{% for m in messages %}<{{ m['role'] }}>{{ m['content'] }} more text"
+    "</{{ m['role'] }}>{% endfor %}<assistant>"
+)
+
+
+def test_llama_cpps_render_is_compared_with_the_models_template(
+    engine, write_spec, model_directory
+):
+    """llama.cpp b9190 dropped Gemma 3's system message (expert review 14,
+    Y2): with render "engine", the text llama.cpp builds is compared with
+    the model's own template, and a difference keeps the run from hermetic."""
+    model_directory(template=SAME_AS_ENGINE)
+    checks = preflight.preflight(
+        spec_for(write_spec, render=False, engine_name="llama.cpp")
+    )
+    (same,) = named(checks, "chat template")
+    assert same.status == "ok"
+    model_directory(template=DROPS_NOTHING_MORE)
+    checks = preflight.preflight(
+        spec_for(write_spec, "t2", render=False, engine_name="llama.cpp")
+    )
+    (differs,) = named(checks, "chat template")
+    assert differs.status == "warning" and "differs from the model" in differs.message
+    assert "system message may be missing" in differs.message
+    assert "chat template" in preflight.missing_for(checks, "hermetic")

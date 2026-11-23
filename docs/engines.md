@@ -15,16 +15,23 @@ What hermeval checks on each engine, how each is installed, and what has been te
 | Startup options checked against `engine.flags` | context, slots (`/props`) | no | context, KV cache incl. prefix caching (`/v1/models`, `/metrics`) | every option it reports (`/server_info`) | precision and device (`/reference/info`) | no |
 | Tested live | CPU and GPU (build 9190) | CPU and GPU (0.32.3) | GPU (0.33.0) | GPU (0.5.23) | GPU (RTX 4090, A40) | not yet: against a fake service only |
 
-With Ollama, the engine applies the chat template through its chat API
-and does not report the prompt it renders, so a run cannot pin the prompt
-and reaches *declared* at most; Ollama also applies its own repetition
-penalty (1.1) unless the model's Modelfile sets `PARAMETER repeat_penalty
-1.0`. `render = "hermeval"` sends finished text through Ollama's native API
-and sets the penalty, but Ollama adds a start token of its own, so with a
-template that writes one (Gemma, Llama, Mistral) prompts start with it twice.
-For *verified* or *hermetic*, serve the same model file with llama.cpp
-(`llama-server -m` the file Ollama's `--modelfile` names after `FROM`):
-it reports the tokens it renders and takes the penalty per request.
+With Ollama and the default `render = "engine"`, Ollama applies the chat
+template through its chat API and does not report the prompt it renders,
+so the prompt cannot be pinned and a run reaches *declared* at most. Ollama
+also applies its own repetition penalty (1.1) unless the model's Modelfile
+sets `PARAMETER repeat_penalty 1.0`. With `render = "hermeval"`, hermeval
+applies the model's own template and sends the finished text through
+Ollama's native API, setting the penalty in each request; the prompt text
+is pinned, and runs reach *verified* and *hermetic*. Whether Ollama adds a
+start token of its own to text that already begins with one is measured,
+not assumed: Ollama 0.32 adds none.
+
+llama.cpp reports the tokens it renders. With `render = "hermeval"`, when
+llama.cpp would add a start token to text whose template already wrote one,
+hermeval sends the prompt as tokens with a single start token. With
+`render = "engine"`, the text llama.cpp builds is compared with the model's
+own template where hermeval has it (`local.model_path`): llama.cpp b9190
+drops Gemma 3's system message, which the checklist reports.
 
 The reference engine is hermeval's own: `hermeval reference-server MODEL`
 serves a model directory with Hugging Face transformers, one request at a

@@ -114,8 +114,19 @@ class FakeEngine:
                 native API (one JSON object per line when streamed)."""
                 engine.requests.append(body)
                 engine.paths.append(self.path)
-                text = engine.answer(body["prompt"], len(engine.requests))
-                count = len(body["prompt"]) + engine.extra_prompt_tokens
+                prompt = body["prompt"]
+                if isinstance(prompt, list):
+                    # Tokens (llama.cpp): characters' code points, 1 the start.
+                    prompt = "".join(chr(t) for t in prompt if t != 1)
+                text = engine.answer(prompt, len(engine.requests))
+                count = len(prompt) + engine.extra_prompt_tokens
+                start = engine.start_token
+                if self.path == "/api/generate" and start:
+                    # Ollama counts tokens: the start token is one; it adds one
+                    # when the text has none, and with adds_start always.
+                    has = prompt.startswith(start)
+                    rest = prompt[len(start) :] if has else prompt
+                    count = len(rest) + 1 + (1 if has and engine.adds_start else 0)
 
                 def token(character):
                     return {

@@ -547,9 +547,15 @@ def _text_requests(spec, task, endpoint, engine, model, texts, used) -> dict:
             "prompts": prompts,
             "template": used,
         }
+    bodies = [engines.raw_body(spec, text) for text in texts]
+    for body, prompt in zip(bodies, prompts, strict=True):
+        if prompt and prompt.get("send_tokens"):
+            # llama.cpp would add a second start token to the text: the
+            # tokens, without it, are sent instead (`engines.text_prompt`).
+            body["prompt"] = prompt["send_tokens"]
     return {
         "route": engines.raw_route(engine),
-        "bodies": [engines.raw_body(spec, text) for text in texts],
+        "bodies": bodies,
         "prompts": prompts,
         "template": used,
     }
@@ -1224,6 +1230,16 @@ def run(
             stopped.set()
             for future in pending:
                 future.cancel()
+            if any(not f.done() for f in pending):
+                # Say why nothing seems to happen: an answer in flight (with
+                # cold_start, the model is loaded again first) is kept.
+                import sys
+
+                print(
+                    "hermeval: stopping after the answers in flight (they are kept)",
+                    file=sys.stderr,
+                    flush=True,
+                )
             # The answers in flight are kept as they arrive.
             for future in pending:
                 if not future.cancelled():
