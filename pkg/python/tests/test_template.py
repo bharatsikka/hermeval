@@ -157,3 +157,28 @@ def test_a_template_cannot_reach_python():
     found = {"template": "{{ raise_exception('no system role') }}"}
     with pytest.raises(ValueError, match="no system role"):
         template.render(found, [{"role": "user", "content": "x"}])
+
+
+def test_a_template_that_reads_content_as_parts():
+    """Gemma 3's template reads a system message's content as a list of
+    parts; the same messages in that form render."""
+    from hermeval import template
+
+    gemma = (
+        "{{ bos_token }}{%- if messages[0]['role'] == 'system' -%}"
+        "{%- set prefix = messages[0]['content'][0]['text'] + '\n\n' -%}"
+        "{%- set rest = messages[1:] -%}{%- else -%}{%- set prefix = '' -%}"
+        "{%- set rest = messages -%}{%- endif -%}"
+        "{%- for m in rest -%}<start_of_turn>{{ m['role'] }}\n"
+        "{{ prefix if loop.first else '' }}"
+        "{%- if m['content'] is string -%}{{ m['content'] }}"
+        "{%- else -%}{%- for p in m['content'] -%}{{ p['text'] }}{%- endfor -%}"
+        "{%- endif -%}<end_of_turn>\n{%- endfor -%}<start_of_turn>model\n"
+    )
+    text = template.render(
+        {"template": gemma, "bos_token": "<bos>"},
+        [{"role": "system", "content": "Solve."}, {"role": "user", "content": "2+2?"}],
+    )
+    # The system message opens the first user turn, as Gemma does it.
+    assert text.startswith("<bos><start_of_turn>user\nSolve.\n\n2+2?<end_of_turn>")
+    assert text.endswith("<start_of_turn>model")

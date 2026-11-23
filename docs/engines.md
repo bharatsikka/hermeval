@@ -15,6 +15,17 @@ What hermeval checks on each engine, how each is installed, and what has been te
 | Startup options checked against `engine.flags` | context, slots (`/props`) | no | context, KV cache incl. prefix caching (`/v1/models`, `/metrics`) | every option it reports (`/server_info`) | precision and device (`/reference/info`) | no |
 | Tested live | CPU and GPU (build 9190) | CPU and GPU (0.32.3) | GPU (0.33.0) | GPU (0.5.23) | GPU (RTX 4090, A40) | not yet: against a fake service only |
 
+With Ollama, the engine applies the chat template through its chat API
+and does not report the prompt it renders, so a run cannot pin the prompt
+and reaches *declared* at most; Ollama also applies its own repetition
+penalty (1.1) unless the model's Modelfile sets `PARAMETER repeat_penalty
+1.0`. `render = "hermeval"` sends finished text through Ollama's native API
+and sets the penalty, but Ollama adds a start token of its own, so with a
+template that writes one (Gemma, Llama, Mistral) prompts start with it twice.
+For *verified* or *hermetic*, serve the same model file with llama.cpp
+(`llama-server -m` the file Ollama's `--modelfile` names after `FROM`):
+it reports the tokens it renders and takes the penalty per request.
+
 The reference engine is hermeval's own: `hermeval reference-server MODEL`
 serves a model directory with Hugging Face transformers, one request at a
 time, greedily, in fp32 by default (`--dtype`), the plainest way to run a

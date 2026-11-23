@@ -13,6 +13,31 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.13] - 2026-11-23
+
+### Fixed
+
+From a first run on Ollama with Gemma 3 through the UI:
+
+- The *hidden defaults* advice for Ollama gives the commands that make a
+  copy of the model with `repeat_penalty 1.0`, and says that
+  `render = "hermeval"` doubles the start token on Ollama for templates that
+  write one, and that llama.cpp on the same file can pin the prompt.
+- A chat template that reads a message's content as a list of parts
+  (Gemma 3's, with a system message) renders: hermeval retries with the
+  messages in that form.
+- A hash field that holds something else, such as a model's path pasted
+  into `model.sha256`, is refused, with where the path belongs.
+- The UI clears the prompt hashes when who applies the chat template
+  changes; they described the prompts as rendered before.
+- From the thirteenth expert review: a task already answered shows
+  "starting", not the previous task's count, while its checks run (X1).
+
+### Documentation
+
+- docs/engines.md: what Ollama can and cannot verify, and serving its model
+  file with llama.cpp for *verified* or *hermetic*.
+
 ## [0.6.12] - 2026-11-22
 
 ### Fixed
@@ -1148,7 +1173,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.12...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.13...HEAD
+[0.6.13]: https://github.com/bharatsikka/hermeval/compare/v0.6.12...v0.6.13
 [0.6.12]: https://github.com/bharatsikka/hermeval/compare/v0.6.11...v0.6.12
 [0.6.11]: https://github.com/bharatsikka/hermeval/compare/v0.6.10...v0.6.11
 [0.6.10]: https://github.com/bharatsikka/hermeval/compare/v0.6.9...v0.6.10

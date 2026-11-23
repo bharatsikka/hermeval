@@ -34,3 +34,16 @@ def test_missing_table_is_an_error(tmp_path):
     path.write_text('[engine]\nname = "x"\n')
     with pytest.raises(ValueError, match="model, dataset, prompt, settings"):
         load_spec(path)
+
+
+def test_a_hash_field_refuses_a_path():
+    """A model's location pasted into its hash field is caught, with where
+    it belongs."""
+    from hermeval.spec import problems
+
+    errors, _ = problems(
+        {"model": {"sha256": "/Users/someone/.ollama/models/blobs/sha256-7cd4"}}
+    )
+    assert any("model.sha256 must be a sha256" in e and "local.model_path" in e
+               for e in errors), errors  # fmt: skip
+    assert not problems({"model": {"weights_sha256": "f7b3" * 16}})[0]
