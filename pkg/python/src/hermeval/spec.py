@@ -219,6 +219,20 @@ def _like(word: str, choices) -> str:
     return f" Did you mean {close[0]}?" if close else ""
 
 
+# Values that are sha256 hashes: a hash pins only if it is one.
+HASH_KEYS = (
+    ("model", "sha256"),
+    ("model", "weights_sha256"),
+    ("dataset", "sha256"),
+    ("dataset", "content_sha256"),
+    ("prompt", "text_sha256"),
+    ("prompt", "tokens_sha256"),
+    ("prompt", "chat_template_sha256"),
+    ("prompt", "fewshot_sha256"),
+    ("task", "sha256"),
+)
+
+
 def problems(spec: dict[str, Any]) -> tuple[list[str], list[str]]:
     """What is wrong with a spec's keys and values: (errors, warnings).
 
@@ -266,6 +280,23 @@ def problems(spec: dict[str, Any]) -> tuple[list[str], list[str]]:
                         else ""
                     )
                 )
+    for table, key in HASH_KEYS:
+        value = (
+            (spec.get(table) or {}).get(key)
+            if isinstance(spec.get(table), dict)
+            else None
+        )
+        if isinstance(value, str) and value and not re.fullmatch(r"[0-9a-f]+", value):
+            where = (
+                " It looks like a path: a model's location goes in local.model_path"
+                " (the Model tab's Model file or directory)"
+                if table == "model" and ("/" in value or "\\" in value)
+                else ""
+            )
+            errors.append(
+                f"{table}.{key} must be a sha256 (64 hexadecimal characters), not "
+                f"{value!r}.{where}"
+            )
     engine = spec.get("engine", {})
     name = engine.get("name") if isinstance(engine, dict) else None
     if isinstance(name, str) and name not in ENGINE_NAMES:

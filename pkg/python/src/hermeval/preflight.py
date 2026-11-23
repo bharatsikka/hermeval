@@ -1182,10 +1182,16 @@ def _hidden_defaults(spec, add, task=None) -> None:
                 "the model does not set a repetition penalty, so Ollama applies "
                 "its own default (1.1 in the versions studied), which changes "
                 "answers",
-                "Add `PARAMETER repeat_penalty 1.0` to the model's Modelfile "
-                "and run `ollama create` again, or let hermeval apply the chat "
-                'template (`[prompt] render = "hermeval"`): requests through '
-                "Ollama's native API then set the penalty themselves.",
+                "Make a copy of the model with the penalty off and use it: "
+                "`ollama show MODEL --modelfile > Modelfile`, add the line "
+                "`PARAMETER repeat_penalty 1.0`, then `ollama create NEW-NAME -f "
+                "Modelfile` (the same weights file, so the weights pin still "
+                "holds). Letting hermeval apply the chat template "
+                '(`[prompt] render = "hermeval"`) also sets the penalty, but Ollama '
+                "adds its own start token to finished text, so with a template "
+                "that writes one (Gemma, Llama, Mistral) prompts would start with "
+                "it twice. For a prompt hermeval can pin, serve the same model "
+                "file with llama.cpp.",
             )
         else:
             add(

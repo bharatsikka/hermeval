@@ -1272,6 +1272,29 @@ def make_app(path: str | Path) -> App:
             fill(settings=True)
 
         @reactive.effect
+        @reactive.event(input.prompt__render, ignore_init=True)
+        def _render_changed() -> None:
+            # Prompt pins describe the prompts as rendered before: by another
+            # party they render differently (and a text pin cannot be checked
+            # when the engine renders), so they no longer apply.
+            stale = [
+                field
+                for field in ("prompt__text_sha256", "prompt__tokens_sha256")
+                if input[field]().strip()
+            ]
+            if not stale:
+                return
+            for field in stale:
+                ui.update_text(field, value="")
+            ui.notification_show(
+                "The prompt hashes were for the previous setting of who applies "
+                "the chat template, so they are cleared. Save and check, then "
+                "Fill them in to pin the prompts as they render now.",
+                type="message",
+                duration=10,
+            )
+
+        @reactive.effect
         @reactive.event(input.hash_dataset)
         def _hash_dataset() -> None:
             target = resolve(input.local__dataset_path())
@@ -1907,7 +1930,11 @@ def server_with_runs(
 
             def on_task(number: int, total: int, name: str) -> None:
                 with lock:
-                    suite_state.update(task=number, tasks=total, name=name, stored=0)
+                    # Until the task's own count arrives (`on_start`, after its
+                    # checks), it is "starting", not the last task's count.
+                    suite_state.update(
+                        task=number, tasks=total, name=name, stored=0, total=None
+                    )
 
             def on_progress(stored: int, total: int, record: dict) -> None:
                 with lock:

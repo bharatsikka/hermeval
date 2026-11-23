@@ -135,12 +135,32 @@ def render(
     moment = datetime.fromisoformat(date) if date else datetime.now(UTC)
     environment.globals["strftime_now"] = lambda form: moment.strftime(form)
     try:
-        return environment.from_string(found["template"]).render(
-            messages=messages,
+        compiled = environment.from_string(found["template"])
+    except TemplateError as error:
+        raise ValueError(f"the chat template failed: {error}") from error
+
+    def apply(given: list[dict]) -> str:
+        return compiled.render(
+            messages=given,
             add_generation_prompt=True,
             bos_token=found.get("bos_token") or "",
             eos_token=found.get("eos_token") or "",
             tools=None,
         )
+
+    try:
+        return apply(messages)
     except TemplateError as error:
-        raise ValueError(f"the chat template failed: {error}") from error
+        # Some templates (Gemma 3's) read a message's content only as a list
+        # of parts ([{"type": "text", "text": ...}]), the form newer tools
+        # send: the same messages, in that form.
+        parts = [
+            {**m, "content": [{"type": "text", "text": m["content"]}]}
+            if isinstance(m.get("content"), str)
+            else m
+            for m in messages
+        ]
+        try:
+            return apply(parts)
+        except TemplateError:
+            raise ValueError(f"the chat template failed: {error}") from error
