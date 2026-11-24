@@ -3,7 +3,7 @@
 
 """Hermetic LLM evaluation: every input that can change a score is pinned."""
 
-__version__ = "0.6.13"
+__version__ = "0.6.14"
 
 from hermeval.runner import run
 from hermeval.spec import load_spec, spec_hash, unpinned

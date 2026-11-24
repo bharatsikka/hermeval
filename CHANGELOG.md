@@ -13,6 +13,8 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.14] - 2026-11-24
+
 ### Fixed
 
 From the fourteenth expert review, of Ollama and llama.cpp end to end (Qwen
@@ -1198,7 +1200,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.13...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.14...HEAD
+[0.6.14]: https://github.com/bharatsikka/hermeval/compare/v0.6.13...v0.6.14
 [0.6.13]: https://github.com/bharatsikka/hermeval/compare/v0.6.12...v0.6.13
 [0.6.12]: https://github.com/bharatsikka/hermeval/compare/v0.6.11...v0.6.12
 [0.6.11]: https://github.com/bharatsikka/hermeval/compare/v0.6.10...v0.6.11
