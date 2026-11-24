@@ -43,7 +43,9 @@ FIELDS = {
     "model__quantisation": "How far the weights are compressed, for example Q4_K_M, "
     "Q8_0 or fp16. Recorded with the run; it changes answers.",
     "local__model_path": "The model file or directory on this machine. Lets hermeval "
-    "hash it and read its chat template. Not part of the spec's hash.",
+    "hash it and read its chat template. Not part of the spec's hash. With Ollama "
+    "it is optional (hermeval asks Ollama which weights it loaded); the file is "
+    "the one after FROM in `ollama show MODEL --modelfile`.",
     "model__weights_sha256": "A fingerprint of a GGUF file's contents that does not "
     "depend on their order, so it matches the same weights in every engine "
     "(Ollama reorders the file it imports). It leaves out the split.* keys a "

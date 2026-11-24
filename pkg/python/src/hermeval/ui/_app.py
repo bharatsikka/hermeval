@@ -379,10 +379,22 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
             class_="hv-grid",
         ),
         tags.div(
-            tags.div(
-                text("model", "weights_sha256", "Weights hash (GGUF files)"),
-                class_="hv-mono",
-                style="flex:1",
+            # The hash that fits the format: a GGUF file's weights hash, or
+            # a file or directory hash for other formats. A field that holds
+            # a value stays shown whatever the format.
+            ui.panel_conditional(
+                "input.model__format === 'gguf' || input.model__weights_sha256",
+                tags.div(
+                    text("model", "weights_sha256", "Weights hash (GGUF files)"),
+                    class_="hv-mono",
+                ),
+            ),
+            ui.panel_conditional(
+                "input.model__format !== 'gguf' || input.model__sha256",
+                tags.div(
+                    text("model", "sha256", "File or directory hash"),
+                    class_="hv-mono",
+                ),
             ),
             _button_tip(
                 "hash_model",
@@ -392,14 +404,10 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
             ),
             class_="hv-row",
         ),
-        tags.div(
-            text("model", "sha256", "File or directory hash (other formats)"),
-            class_="hv-mono hv-wide",
-        ),
         _hint(
-            "Fill in one of the two hashes. The button computes it from the "
-            "path above; the checklist also offers the hash of what the engine "
-            "loaded."
+            "A hash, not a path: the model's location goes in Model file or "
+            "directory above. Hash the model computes the hash from it; the "
+            "checklist also offers the hash of what the engine loaded."
         ),
         ui.output_ui("checks_model"),
     )

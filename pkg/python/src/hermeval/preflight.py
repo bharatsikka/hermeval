@@ -96,6 +96,8 @@ HERMETIC_CLEAN = (
     "engine flags",
     "hidden defaults",
     "start token",
+    # The engine's prompt is the model's own template (where it can be seen).
+    "chat template",
     "hardware",
     "engine build",
     "environment",
@@ -850,6 +852,23 @@ def _engine(spec, add) -> bool:
     endpoint = spec["local"]["endpoint"].rstrip("/")
     try:
         listing = engines.call(f"{endpoint}/models", timeout=10)
+    except urllib.error.HTTPError as error:
+        # Something answered: the engine runs, at another path.
+        hint = (
+            f"Add /v1 to the address ({endpoint}/v1): the OpenAI-compatible API "
+            "of Ollama, llama.cpp and vLLM is under /v1."
+            if not endpoint.endswith("/v1")
+            else "Check the address: the engine's OpenAI-compatible API lists "
+            "its models at /v1/models."
+        )
+        add(
+            "engine",
+            BLOCKED,
+            f"the engine answered at {endpoint} but not at {endpoint}/models "
+            f"(HTTP {error.code})",
+            hint,
+        )
+        return False
     except (urllib.error.URLError, OSError, ValueError) as error:
         reason = getattr(error, "reason", error)
         start = START.get(name)
@@ -1186,12 +1205,10 @@ def _hidden_defaults(spec, add, task=None) -> None:
                 "`ollama show MODEL --modelfile > Modelfile`, add the line "
                 "`PARAMETER repeat_penalty 1.0`, then `ollama create NEW-NAME -f "
                 "Modelfile` (the same weights file, so the weights pin still "
-                "holds). Letting hermeval apply the chat template "
-                '(`[prompt] render = "hermeval"`) also sets the penalty, but Ollama '
-                "adds its own start token to finished text, so with a template "
-                "that writes one (Gemma, Llama, Mistral) prompts would start with "
-                "it twice. For a prompt hermeval can pin, serve the same model "
-                "file with llama.cpp.",
+                "holds). Or let hermeval apply the chat template "
+                '(`[prompt] render = "hermeval"`): requests through Ollama\'s '
+                "native API then set the penalty themselves, and hermeval can pin "
+                "the prompt text.",
             )
         else:
             add(
@@ -1450,6 +1467,8 @@ def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
         _probe(spec, add, task, items[0], found["bodies"][0])
     if mode in ("hermeval", "plain"):
         _start_token(spec, spec_path, add, rendered, found["bodies"])
+    if mode == "engine":
+        _engine_template(spec, spec_path, add, rendered, found["bodies"])
     if mode == "hermeval":
         _template_date(spec, spec_path, add)
         template = found["template"]
@@ -1530,12 +1549,55 @@ def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
     )
 
 
+def _engine_template(spec, spec_path, add, rendered, bodies) -> None:
+    """The engine's rendering of the chat template against the model's own
+    template, where the engine says what text it built (llama.cpp) and
+    hermeval has the model's template (local.model_path). The review found
+    llama.cpp b9190 dropping Gemma 3's system message (its template reads
+    the message as a list of parts), and the run was rated hermetic."""
+    if not rendered or not rendered[0] or rendered[0].get("text") is None:
+        return
+    from hermeval import template
+
+    try:
+        found = template.find(spec, Path(spec_path))
+        ours = template.render(found, bodies[0]["messages"], template.prompt_date(spec))
+    except (OSError, ValueError, KeyError):
+        return
+    theirs = rendered[0]["text"]
+    start = found.get("bos_token") or ""
+    # The start token: written as text by one, added as a token by the other.
+    if start:
+        ours, theirs = ours.removeprefix(start), theirs.removeprefix(start)
+    if ours == theirs:
+        add(
+            "chat template",
+            OK,
+            "the engine renders the first prompt as the model's own chat template does",
+        )
+        return
+    shorter = len(theirs) < len(ours)
+    system = any(m.get("role") == "system" for m in bodies[0]["messages"])
+    add(
+        "chat template",
+        WARNING,
+        f"the engine's prompt differs from the model's own chat template "
+        f"({abs(len(ours) - len(theirs))} characters "
+        f"{'shorter' if shorter else 'longer'})"
+        + (": the system message may be missing" if shorter and system else ""),
+        'Use render = "hermeval", so the prompt is the model\'s template as it '
+        "is written (hermeval sends llama.cpp the tokens with one start token).",
+    )
+
+
 def _start_token(spec, spec_path, add, rendered, bodies) -> None:
     """A start token written twice: by the chat template, and again by an
     engine that adds its own when it tokenizes finished text. The review's
-    GPU runs found llama.cpp and Ollama doing so with Mistral's and
-    DeepSeek's templates; the pinned token count included the extra token,
-    so nothing else caught it."""
+    GPU runs found llama.cpp doing so with Mistral's and DeepSeek's
+    templates; the pinned token count included the extra token, so nothing
+    else caught it. For finished text, hermeval now sends llama.cpp the
+    tokens without the extra one; Ollama is measured (it adds none to text
+    that begins with one, in 0.32)."""
     name = spec["engine"]["name"]
     label = _ENGINE_LABELS.get(name, name)
     repeated = [p for p in rendered if p and p.get("repeated_start") is not None]
@@ -1565,14 +1627,31 @@ def _start_token(spec, spec_path, add, rendered, bodies) -> None:
     except (OSError, ValueError, KeyError):
         return
     text = bodies[0].get("prompt") or ""
-    if start and text.startswith(start):
+    if not (start and isinstance(text, str) and text.startswith(start)):
+        return
+    # Measured, not assumed: Ollama 0.32 adds a start token only when the
+    # text has none.
+    served = spec["model"].get("served_name", spec["model"]["name"])
+    doubles = engines.ollama_doubles_start(
+        spec["local"]["endpoint"].rstrip("/"), served, start
+    )
+    if doubles:
         add(
             "start token",
             WARNING,
+            f"the chat template writes the start token {start}, and this Ollama "
+            "adds its own to finished text that already has one (measured: its "
+            "prompt token count is one higher with it), so prompts start with "
+            "it twice",
+            "Serve the same model file with llama.cpp, which hermeval sends "
+            "the prompt to as tokens with one start token.",
+        )
+    elif doubles is False:
+        add(
+            "start token",
+            OK,
             f"the chat template writes the start token {start}, and Ollama adds "
-            "its own to finished text, so prompts start with it twice (Ollama "
-            "cannot report its tokens to confirm)",
-            'Use render = "engine", so Ollama applies the template itself.',
+            "none of its own to text that begins with it (measured)",
         )
 
 

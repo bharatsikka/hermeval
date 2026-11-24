@@ -13,6 +13,33 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.14] - 2026-11-24
+
+### Fixed
+
+From the fourteenth expert review, of Ollama and llama.cpp end to end (Qwen
+reaches *hermetic* on both; Gemma 3 with a system prompt did not):
+
+- Ollama's start token is measured, not assumed: two short probes, with and
+  without it, compare Ollama's prompt token counts. Ollama 0.32 adds none
+  to text that begins with one, so a Gemma 3 run through
+  `render = "hermeval"` is no longer held below *hermetic* (Y1).
+- With `render = "hermeval"` on llama.cpp, a prompt whose template writes
+  the start token is sent as tokens with a single start token, rather than
+  as text llama.cpp would give a second one (Y3).
+- With `render = "engine"` on llama.cpp, the text llama.cpp builds is
+  compared with the model's own chat template (where `local.model_path`
+  gives it). A difference, such as llama.cpp b9190 dropping Gemma 3's
+  system message, is reported and keeps the run from *hermetic* (Y2).
+- An engine that answers at its address but not at `/models` is reported as
+  such, with "add /v1 to the address", not as unreachable (Y4).
+- The Model tab shows the hash field that fits the format, says that a
+  hash is not a path, and its model-path tip says where Ollama keeps the
+  file (Y5).
+- Ctrl-C on the command line says it is stopping after the answers in
+  flight. The hidden-defaults advice and docs/engines.md are corrected to
+  match (Y6).
+
 ## [0.6.13] - 2026-11-23
 
 ### Fixed
@@ -1173,7 +1200,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.13...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.14...HEAD
+[0.6.14]: https://github.com/bharatsikka/hermeval/compare/v0.6.13...v0.6.14
 [0.6.13]: https://github.com/bharatsikka/hermeval/compare/v0.6.12...v0.6.13
 [0.6.12]: https://github.com/bharatsikka/hermeval/compare/v0.6.11...v0.6.12
 [0.6.11]: https://github.com/bharatsikka/hermeval/compare/v0.6.10...v0.6.11
