@@ -569,7 +569,7 @@ def _text_requests(
         doubles = engines.doubles_start(endpoint, engine, model, start)
         for body, prompt, text in zip(bodies, prompts, texts, strict=True):
             prompt["engine_adds_start"] = doubles
-            if doubles and text.startswith(start):
+            if doubles is True and text.startswith(start):
                 body["prompt"] = text[len(start) :]
                 prompt["start_sent_by_engine"] = True
     return {

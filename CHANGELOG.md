@@ -13,6 +13,22 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.16] - 2026-11-25
+
+### Fixed
+
+From the sixteenth expert review, of 0.6.15 on llama-server, Ollama and
+proxies of the reviewer's own:
+
+- Multiple choice by probability scored a context whose template writes the
+  start token with two (vLLM, SGLang), and 0.6.15 no longer warned about it
+  on vLLM. The context is now scored with one, as generation is sent (AA1).
+- The start-token measurement read any extra prompt tokens as a start
+  token. A server that adds more than one of its own to every prompt (it
+  templates completions, as Ollama's `/v1` does) is now refused for
+  `render = "hermeval"` instead of passing (AA2).
+- The checklist names Ollama as "Ollama" (AA4).
+
 ## [0.6.15] - 2026-11-25
 
 ### Fixed
@@ -1227,7 +1243,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.15...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.16...HEAD
+[0.6.16]: https://github.com/bharatsikka/hermeval/compare/v0.6.15...v0.6.16
 [0.6.15]: https://github.com/bharatsikka/hermeval/compare/v0.6.14...v0.6.15
 [0.6.14]: https://github.com/bharatsikka/hermeval/compare/v0.6.13...v0.6.14
 [0.6.13]: https://github.com/bharatsikka/hermeval/compare/v0.6.12...v0.6.13

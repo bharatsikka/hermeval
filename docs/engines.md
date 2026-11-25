@@ -34,7 +34,11 @@ its own is measured from its prompt token counts (SGLang 0.5.23 does); when
 it does, hermeval sends the text without the template's start token, so the
 model gets one. The same measurement is made for any other server run as
 `engine.name = "hosted"` (TGI, LMDeploy, a provider); when it cannot be
-made, the checklist says so and the run stays below *hermetic*. With `render = "plain"`, any engine's prompts can be pinned
+made, the checklist says so and the run stays below *hermetic*. A server
+that adds more than one token of its own to every prompt (one that applies
+a chat template to completions, as Ollama's `/v1` does) is refused for
+`render = "hermeval"`, since the text would be templated twice. For multiple
+choice by probability, the context is scored with one start token too. With `render = "plain"`, any engine's prompts can be pinned
 by their text (`text_sha256`). With
 `render = "engine"`, the text llama.cpp builds is compared with the model's
 own template where hermeval has it (`local.model_path`): llama.cpp b9190
