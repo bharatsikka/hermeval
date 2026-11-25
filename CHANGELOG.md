@@ -13,6 +13,33 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.15] - 2026-11-25
+
+### Fixed
+
+From the fifteenth expert review, of vLLM 0.33.0 and SGLang 0.5.23 on an
+RTX 4090 (`suite core` reached *hermetic* on both and agreed with
+lm-evaluation-harness item by item):
+
+- On SGLang, `render = "hermeval"` with a template that writes the start
+  token (Mistral's `<s>`) gave every prompt two, and the run was rated
+  *hermetic*. Whether SGLang adds its own is now measured from its prompt
+  token counts; when it does, the text is sent without the template's, and
+  when it cannot be measured the run stays below *hermetic* (Z1). The same
+  measurement covers any other server run as `engine.name = "hosted"`
+  (TGI, LMDeploy, a provider), which had no start-token check at all.
+- On vLLM, the same prompt is sent as tokens with a single start token, as
+  on llama.cpp, so `render = "hermeval"` reaches *hermetic* with any
+  template. A `tokens_sha256` pinned with the doubled token no longer
+  matches (Z2).
+- With `render = "plain"` on an engine that reports no tokens (SGLang),
+  `check` offers and verifies `text_sha256`, as `suite core` does (Z3).
+- The engine's lock file is also found beside the environment its process
+  runs from (`engines/<engine>/.venv`), for a spec kept outside the
+  hermeval checkout (Z4).
+- A second Ctrl-C while hermeval reports the stop no longer prints a
+  traceback (Z5).
+
 ## [0.6.14] - 2026-11-24
 
 ### Fixed
@@ -1200,7 +1227,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.14...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.15...HEAD
+[0.6.15]: https://github.com/bharatsikka/hermeval/compare/v0.6.14...v0.6.15
 [0.6.14]: https://github.com/bharatsikka/hermeval/compare/v0.6.13...v0.6.14
 [0.6.13]: https://github.com/bharatsikka/hermeval/compare/v0.6.12...v0.6.13
 [0.6.12]: https://github.com/bharatsikka/hermeval/compare/v0.6.11...v0.6.12

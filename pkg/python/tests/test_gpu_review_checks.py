@@ -98,7 +98,7 @@ def test_ollama_with_a_template_that_writes_the_start_token(
     engine.adds_start = True
     checks = preflight.preflight(spec_for(write_spec, "o2", engine_name="ollama"))
     (start,) = named(checks, "start token")
-    assert start.status == "warning" and "one higher" in start.message
+    assert start.status == "ok" and "without the template's" in start.message
 
 
 def test_ollama_with_a_template_without_one(engine, write_spec, model_directory):

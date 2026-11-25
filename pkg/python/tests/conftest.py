@@ -115,6 +115,7 @@ class FakeEngine:
                 engine.requests.append(body)
                 engine.paths.append(self.path)
                 prompt = body["prompt"]
+                tokens_sent = isinstance(prompt, list)
                 if isinstance(prompt, list):
                     # Tokens (llama.cpp): characters' code points, 1 the start.
                     prompt = "".join(chr(t) for t in prompt if t != 1)
@@ -127,6 +128,15 @@ class FakeEngine:
                     has = prompt.startswith(start)
                     rest = prompt[len(start) :] if has else prompt
                     count = len(rest) + 1 + (1 if has and engine.adds_start else 0)
+                elif self.path == "/v1/completions" and start and not tokens_sent:
+                    # Text (SGLang): the start token is one token, and an
+                    # engine with adds_start puts its own before the text.
+                    count = (
+                        len(prompt)
+                        - prompt.count(start) * (len(start) - 1)
+                        + (1 if engine.adds_start else 0)
+                        + engine.extra_prompt_tokens
+                    )
 
                 def token(character):
                     return {

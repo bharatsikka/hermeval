@@ -488,7 +488,9 @@ def render_all(
         # The date the template saw, when it prints one into the prompt.
         "date": date if template.prints_date(found) else None,
     }
-    return _text_requests(spec, task, endpoint, engine, model, texts, used)
+    return _text_requests(
+        spec, task, endpoint, engine, model, texts, used, found.get("bos_token")
+    )
 
 
 def _plain_text(messages: list[dict]) -> str:
@@ -536,9 +538,12 @@ def plain_text_sha256(spec: dict[str, Any], spec_path: Path, items: list[dict]) 
     return sha256_text("\n".join(plain_text_hashes(spec, spec_path, items)))
 
 
-def _text_requests(spec, task, endpoint, engine, model, texts, used) -> dict:
+def _text_requests(
+    spec, task, endpoint, engine, model, texts, used, start=None
+) -> dict:
     """Requests that send finished text: to generate from it, or, for
-    multiple choice by probability, the text each choice is scored after."""
+    multiple choice by probability, the text each choice is scored after.
+    `start`: the start token the chat template writes, if any."""
     prompts = [engines.text_prompt(endpoint, engine, model, text) for text in texts]
     if task.kind == "loglikelihood":
         return {
@@ -550,9 +555,23 @@ def _text_requests(spec, task, endpoint, engine, model, texts, used) -> dict:
     bodies = [engines.raw_body(spec, text) for text in texts]
     for body, prompt in zip(bodies, prompts, strict=True):
         if prompt and prompt.get("send_tokens"):
-            # llama.cpp would add a second start token to the text: the
-            # tokens, without it, are sent instead (`engines.text_prompt`).
+            # llama.cpp or vLLM would add a second start token to the text:
+            # the tokens, without it, are sent instead (`engines.text_prompt`).
             body["prompt"] = prompt["send_tokens"]
+    if (
+        start
+        and engine in engines.MEASURED_START
+        and any(text.startswith(start) for text in texts)
+    ):
+        # An engine that reports no tokens (SGLang, Ollama): whether it adds
+        # its own start token is measured, and if it does, the text is sent
+        # without the template's, so the model gets it once.
+        doubles = engines.doubles_start(endpoint, engine, model, start)
+        for body, prompt, text in zip(bodies, prompts, texts, strict=True):
+            prompt["engine_adds_start"] = doubles
+            if doubles and text.startswith(start):
+                body["prompt"] = text[len(start) :]
+                prompt["start_sent_by_engine"] = True
     return {
         "route": engines.raw_route(engine),
         "bodies": bodies,

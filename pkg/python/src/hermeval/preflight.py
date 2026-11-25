@@ -1489,14 +1489,21 @@ def _prompts(spec, spec_path, add, keep=None, task=None) -> None:
                 spec, spec_path, endpoint, rendered, "text_sha256"
             ),
         )
+    no_tokens = (
+        not rendered
+        or rendered[0] is None
+        or (rendered[0].get("tokens_sha256") is None)
+    )
     if (
         mode == "plain"
-        and spec["prompt"].get("text_sha256")
+        and (spec["prompt"].get("text_sha256") or no_tokens)
         and not spec["prompt"].get("tokens_sha256")
     ):
         # The finished text, pinned: it depends on the task, the template,
         # the examples and the rows, not on the model, so a suite pins it
-        # in advance (the tokens would depend on the model's tokenizer).
+        # in advance (the tokens would depend on the model's tokenizer). It
+        # is also the pin for an engine that cannot report its tokens
+        # (SGLang): the text is hermeval's own, so any engine can be pinned.
         used = [p["text_sha256"] for p in rendered]
         rows = runner.prompt_rows(spec, spec_path)
         if (
@@ -1596,8 +1603,9 @@ def _start_token(spec, spec_path, add, rendered, bodies) -> None:
     GPU runs found llama.cpp doing so with Mistral's and DeepSeek's
     templates; the pinned token count included the extra token, so nothing
     else caught it. For finished text, hermeval now sends llama.cpp the
-    tokens without the extra one; Ollama is measured (it adds none to text
-    that begins with one, in 0.32)."""
+    tokens without the extra one, and so to vLLM; SGLang and Ollama are
+    measured, and given the text without the template's start token when
+    they add their own."""
     name = spec["engine"]["name"]
     label = _ENGINE_LABELS.get(name, name)
     repeated = [p for p in rendered if p and p.get("repeated_start") is not None]
@@ -1616,42 +1624,50 @@ def _start_token(spec, spec_path, add, rendered, bodies) -> None:
             fix,
         )
         return
-    if name != "ollama" or spec["prompt"].get("render") != "hermeval" or not bodies:
+    if (
+        name not in engines.MEASURED_START
+        or spec["prompt"].get("render") != "hermeval"
+        or not rendered
+        or not rendered[0]
+        or "engine_adds_start" not in rendered[0]
+    ):
         return
-    # Ollama cannot report its tokens; it adds a start token to finished
-    # text, so a template that writes one gives two.
+    # SGLang, Ollama and a hosted service report no tokens for text; whether
+    # they add a start token to text that already has one is measured
+    # (`runner`).
+    if name == "hosted":
+        label = "the service"
     from hermeval import template
 
     try:
         start = template.find(spec, spec_path).get("bos_token") or ""
     except (OSError, ValueError, KeyError):
-        return
-    text = bodies[0].get("prompt") or ""
-    if not (start and isinstance(text, str) and text.startswith(start)):
-        return
-    # Measured, not assumed: Ollama 0.32 adds a start token only when the
-    # text has none.
-    served = spec["model"].get("served_name", spec["model"]["name"])
-    doubles = engines.ollama_doubles_start(
-        spec["local"]["endpoint"].rstrip("/"), served, start
-    )
+        start = ""
+    doubles = rendered[0]["engine_adds_start"]
     if doubles:
         add(
             "start token",
-            WARNING,
-            f"the chat template writes the start token {start}, and this Ollama "
-            "adds its own to finished text that already has one (measured: its "
-            "prompt token count is one higher with it), so prompts start with "
-            "it twice",
-            "Serve the same model file with llama.cpp, which hermeval sends "
-            "the prompt to as tokens with one start token.",
+            OK,
+            f"the chat template writes the start token {start}, and {label} adds "
+            "its own to finished text (measured), so hermeval sends the text "
+            "without the template's: the model gets it once",
         )
     elif doubles is False:
         add(
             "start token",
             OK,
-            f"the chat template writes the start token {start}, and Ollama adds "
+            f"the chat template writes the start token {start}, and {label} adds "
             "none of its own to text that begins with it (measured)",
+        )
+    else:
+        add(
+            "start token",
+            WARNING,
+            f"the chat template writes the start token {start}, and hermeval "
+            f"could not measure whether {label} adds its own, so the prompts may "
+            "start with it twice",
+            'Use render = "engine", or serve the model with vLLM or llama.cpp, '
+            "which hermeval sends the prompt to as tokens with one start token.",
         )
 
 
@@ -2066,7 +2082,7 @@ def _engine_build(spec, spec_path, add, process) -> None:
     # Python from the Nix store, which pins only the interpreter.
     python_engine = name in ("vllm", "sglang", "transformers")
     started = process.get("interpreter") or executable
-    lock = manifest.engine_lock(name, Path(spec_path).parent)
+    lock = manifest.engine_lock(name, Path(spec_path).parent, process)
     if lock:
         environment = Path(lock["path"]).parent / ".venv"
         prefixes = (str(environment) + "/", str(environment.resolve()) + "/")

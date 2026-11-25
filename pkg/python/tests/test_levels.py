@@ -161,7 +161,7 @@ def test_a_python_engine_is_identified_by_the_environment_it_started_from(
     monkeypatch.setattr(
         manifest,
         "engine_lock",
-        lambda name, start: {"path": str(lock), "sha256": "a" * 64},
+        lambda name, start, process=None: {"path": str(lock), "sha256": "a" * 64},
     )
     spec = write_spec(engine_name="vllm")
     nix_python = "/nix/store/abc-python3-3.12.14/bin/python3.12"

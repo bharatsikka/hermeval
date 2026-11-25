@@ -331,14 +331,19 @@ def text_prompt(endpoint: str, engine: str, model: str, text: str) -> dict[str, 
             f"{base}/tokenize",
             {"content": text, "add_special": True, "parse_special": True},
         )["tokens"]
-        if len(tokens) > 1 and tokens[0] == tokens[1]:
-            # The chat template wrote the start token and llama.cpp would add
-            # its own: the prompt is sent as these tokens without the extra
-            # one, so the model gets it once, as the template wrote it.
-            tokens = tokens[1:]
-            found["send_tokens"] = tokens
     elif engine in ("vllm", "transformers"):
         tokens = call(f"{base}/tokenize", {"model": model, "prompt": text})["tokens"]
+    if (
+        engine in TOKEN_PROMPTS
+        and tokens is not None
+        and len(tokens) > 1
+        and tokens[0] == tokens[1]
+    ):
+        # The chat template wrote the start token and the engine would add
+        # its own: the prompt is sent as these tokens without the extra
+        # one, so the model gets it once, as the template wrote it.
+        tokens = tokens[1:]
+        found["send_tokens"] = tokens
     if tokens is not None:
         found["token_count"] = len(tokens)
         found["tokens_sha256"] = sha256_text(canonical_json(tokens))
@@ -347,6 +352,54 @@ def text_prompt(endpoint: str, engine: str, model: str, text: str) -> dict[str, 
         if len(tokens) > 1 and tokens[0] == tokens[1]:
             found["repeated_start"] = tokens[0]
     return found
+
+
+# Engines that take a prompt as a list of token ids on /v1/completions, so
+# a start token written by the template is not added again.
+TOKEN_PROMPTS = ("llama.cpp", "vllm")
+
+# Engines that report no tokens for text, whose start token is measured:
+# every engine but those that report their tokens. "hosted" is any other
+# OpenAI-compatible server (TGI, LMDeploy, a provider), so a start token
+# doubled by an engine hermeval does not name is measured too.
+MEASURED_START = ("ollama", "sglang", "hosted")
+
+
+def doubles_start(endpoint: str, engine: str, model: str, start: str) -> bool | None:
+    """Whether the engine adds its own start token to finished text that
+    already begins with one. None when it cannot be measured."""
+    if engine == "ollama":
+        return ollama_doubles_start(endpoint, model, start)
+    return completions_doubles_start(endpoint, model, start)
+
+
+def completions_doubles_start(endpoint: str, model: str, start: str) -> bool | None:
+    """SGLang adds its tokenizer's start token to every text prompt, the
+    review found (Mistral's `<s>`: 94 prompt tokens for 93), as most
+    engines that tokenize text do. Measured on `/v1/completions`, which any
+    OpenAI-compatible server has, from
+    the prompt token counts of the start token alone and written twice:
+    their difference is the start token's own size (one, when it is read
+    as the special token), and what is left over in the first is what the
+    engine adds. None when the engine does not say, or the start token is
+    not read as one token."""
+    counts = []
+    for prompt in (start, start + start):
+        try:
+            reply = call(
+                route_url(endpoint, "completions"),
+                {"model": model, "prompt": prompt, "max_tokens": 1, "temperature": 0},
+            )
+        except (OSError, ValueError):
+            return None
+        used = (reply.get("usage") or {}).get("prompt_tokens")
+        if used is None:
+            return None
+        counts.append(int(used))
+    size = counts[1] - counts[0]
+    if size != 1:
+        return None
+    return counts[0] - size > 0
 
 
 def ollama_doubles_start(endpoint: str, model: str, start: str) -> bool | None:
