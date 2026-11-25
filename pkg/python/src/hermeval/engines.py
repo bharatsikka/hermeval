@@ -365,15 +365,22 @@ TOKEN_PROMPTS = ("llama.cpp", "vllm")
 MEASURED_START = ("ollama", "sglang", "hosted")
 
 
-def doubles_start(endpoint: str, engine: str, model: str, start: str) -> bool | None:
+def doubles_start(
+    endpoint: str, engine: str, model: str, start: str
+) -> bool | int | None:
     """Whether the engine adds its own start token to finished text that
-    already begins with one. None when it cannot be measured."""
+    already begins with one: True or False. A number (more than one): the
+    engine adds that many tokens of its own to every prompt, more than a
+    start token (a chat template applied to completions). None when it
+    cannot be measured."""
     if engine == "ollama":
         return ollama_doubles_start(endpoint, model, start)
     return completions_doubles_start(endpoint, model, start)
 
 
-def completions_doubles_start(endpoint: str, model: str, start: str) -> bool | None:
+def completions_doubles_start(
+    endpoint: str, model: str, start: str
+) -> bool | int | None:
     """SGLang adds its tokenizer's start token to every text prompt, the
     review found (Mistral's `<s>`: 94 prompt tokens for 93), as most
     engines that tokenize text do. Measured on `/v1/completions`, which any
@@ -381,8 +388,14 @@ def completions_doubles_start(endpoint: str, model: str, start: str) -> bool | N
     the prompt token counts of the start token alone and written twice:
     their difference is the start token's own size (one, when it is read
     as the special token), and what is left over in the first is what the
-    engine adds. None when the engine does not say, or the start token is
-    not read as one token."""
+    engine adds: none (False), the start token (True), or more (their
+    number: the review found Ollama's `/v1/completions` wrapping the text
+    in the model's template again, 10 tokens). None when the engine does
+    not say, or the start token is not read as one token.
+
+    The probes share at most the start token with the prompts that follow,
+    so a server's prompt cache holds nothing of theirs that a prompt
+    reuses beyond it."""
     counts = []
     for prompt in (start, start + start):
         try:
@@ -399,7 +412,10 @@ def completions_doubles_start(endpoint: str, model: str, start: str) -> bool | N
     size = counts[1] - counts[0]
     if size != 1:
         return None
-    return counts[0] - size > 0
+    added = counts[0] - size
+    if added < 0:
+        return None
+    return added if added > 1 else added == 1
 
 
 def ollama_doubles_start(endpoint: str, model: str, start: str) -> bool | None:
@@ -676,6 +692,20 @@ def tokenize(endpoint: str, engine: str, model: str, text: str, special: bool) -
     return list(reply["tokens"])
 
 
+def context_tokens(endpoint: str, engine: str, model: str, text: str) -> list:
+    """The context's tokens with the engine's special tokens, as
+    lm-evaluation-harness tokenizes it, but with one start token where the
+    chat template already wrote one: the engine's own is then left out,
+    as for generation (`text_prompt`). The review found vLLM scoring
+    Mistral's prompts with `[1, 1, ...]`."""
+    special = tokenize(endpoint, engine, model, text, True)
+    if len(special) > 1 and special[0] == special[1]:
+        plain = tokenize(endpoint, engine, model, text, False)
+        if len(special) == len(plain) + 1 and special[1:] == plain:
+            return plain
+    return special
+
+
 def _prompt_logprobs(
     endpoint: str, engine: str, model: str, ids: list, timeout: float
 ) -> tuple[dict, dict, list[dict]]:
@@ -771,9 +801,12 @@ def score_choices(
     if engine in NO_PROMPT_LOGPROBS:
         raise ValueError(NO_PROMPT_LOGPROBS[engine])
     results, requests, replies = [], [], []
+    contexts: dict[str, list] = {}
     for continuation in continuations:
         before, after = split_context(context, continuation)
-        context_ids = tokenize(endpoint, engine, model, before, True)
+        if before not in contexts:
+            contexts[before] = context_tokens(endpoint, engine, model, before)
+        context_ids = contexts[before]
         continuation_ids = tokenize(endpoint, engine, model, after, False)
         if not continuation_ids:
             raise ValueError(f"the choice {continuation!r} has no tokens")

@@ -950,6 +950,7 @@ def _engine_version(spec, add) -> None:
 
 _ENGINE_LABELS = {
     "llama.cpp": "llama.cpp",
+    "ollama": "Ollama",
     "vllm": "vLLM",
     "sglang": "SGLang",
     "transformers": "the reference server",
@@ -1644,6 +1645,17 @@ def _start_token(spec, spec_path, add, rendered, bodies) -> None:
     except (OSError, ValueError, KeyError):
         start = ""
     doubles = rendered[0]["engine_adds_start"]
+    if doubles is not None and doubles is not True and doubles is not False:
+        add(
+            "start token",
+            BLOCKED,
+            f"{label} adds {doubles} tokens of its own to every prompt "
+            "(measured), more than a start token: it may apply a chat template "
+            "to completions, so the finished text would be templated twice",
+            "Send the text to an endpoint that takes it as it is (for Ollama, "
+            'engine.name = "ollama"), or use render = "engine".',
+        )
+        return
     if doubles:
         add(
             "start token",
