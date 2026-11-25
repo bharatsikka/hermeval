@@ -7,6 +7,7 @@ import argparse
 import http.client
 import json
 import os
+import signal
 import sys
 import tomllib
 import urllib.error
@@ -43,6 +44,18 @@ def main(arguments: list[str] | None = None) -> None:
     """Run a command; a problem the user can fix is one line, not a traceback."""
     try:
         _main(arguments)
+    except (runner.Stopped, KeyboardInterrupt) as error:
+        # A second Ctrl-C while the stop is reported is ignored.
+        try:
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+        except ValueError:  # not the main thread
+            pass
+        if isinstance(error, runner.Stopped):
+            # Ctrl-C during a run: the answers so far are kept.
+            print(f"hermeval: {error}", file=sys.stderr)
+        else:
+            print("hermeval: stopped", file=sys.stderr)
+        sys.exit(130)
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace").strip()[:300]
         sys.exit(
@@ -51,13 +64,6 @@ def main(arguments: list[str] | None = None) -> None:
         )
     except urllib.error.URLError as error:
         sys.exit(f"hermeval: cannot reach the engine ({error.reason}); is it running?")
-    except runner.Stopped as error:
-        # Ctrl-C during a run: the answers so far are kept.
-        print(f"hermeval: {error}", file=sys.stderr)
-        sys.exit(130)
-    except KeyboardInterrupt:
-        print("hermeval: stopped", file=sys.stderr)
-        sys.exit(130)
     except (http.client.HTTPException, ConnectionError) as error:
         sys.exit(
             f"hermeval: the connection to the engine failed ({type(error).__name__}: "

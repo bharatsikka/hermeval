@@ -26,9 +26,16 @@ is pinned, and runs reach *verified* and *hermetic*. Whether Ollama adds a
 start token of its own to text that already begins with one is measured,
 not assumed: Ollama 0.32 adds none.
 
-llama.cpp reports the tokens it renders. With `render = "hermeval"`, when
-llama.cpp would add a start token to text whose template already wrote one,
-hermeval sends the prompt as tokens with a single start token. With
+llama.cpp and vLLM report the tokens they render. With `render = "hermeval"`,
+when the engine would add a start token to text whose template already
+wrote one (Mistral's `<s>`), hermeval sends the prompt as tokens with a
+single start token. SGLang reports no tokens for text, so whether it adds
+its own is measured from its prompt token counts (SGLang 0.5.23 does); when
+it does, hermeval sends the text without the template's start token, so the
+model gets one. The same measurement is made for any other server run as
+`engine.name = "hosted"` (TGI, LMDeploy, a provider); when it cannot be
+made, the checklist says so and the run stays below *hermetic*. With `render = "plain"`, any engine's prompts can be pinned
+by their text (`text_sha256`). With
 `render = "engine"`, the text llama.cpp builds is compared with the model's
 own template where hermeval has it (`local.model_path`): llama.cpp b9190
 drops Gemma 3's system message, which the checklist reports.

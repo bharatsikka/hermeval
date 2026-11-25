@@ -159,14 +159,24 @@ def cuda_version() -> str | None:
     return match.group(1) if match else None
 
 
-def engine_lock(engine: str, start: Path) -> dict[str, Any] | None:
-    """The lock file an engine was installed from (`engines/<engine>/uv.lock`
-    in this repository or the current directory), with its hash."""
+def engine_lock(
+    engine: str, start: Path, process: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """The lock file an engine was installed from (`engines/<engine>/uv.lock`),
+    with its hash: beside the environment the engine's process runs from
+    (`engines/<engine>/.venv/bin/python`), or in the spec's repository or
+    the current directory. The first finds it for a spec kept apart from
+    the hermeval checkout the engine was installed in."""
     names = {"vllm": "vllm", "sglang": "sglang", "transformers": "transformers"}
     if engine not in names:
         return None
+    bases = []
+    marker = f"/engines/{names[engine]}/.venv/"
+    for path in (process or {}).get("interpreter"), (process or {}).get("executable"):
+        if path and marker in path:
+            bases.append(path.split(marker)[0])
     root = _command("git", "rev-parse", "--show-toplevel", cwd=start)
-    for base in filter(None, [root, str(Path.cwd())]):
+    for base in filter(None, [*bases, root, str(Path.cwd())]):
         lock = Path(base) / "engines" / names[engine] / "uv.lock"
         if lock.is_file():
             return {"path": str(lock), "sha256": sha256_file(lock)}
@@ -503,12 +513,12 @@ def build(
     base = spec_path.parent
     if served.get("path"):
         served = {**served, "path": portable_path(served["path"], base)}
-    lock = engine_lock(spec["engine"]["name"], spec_path.parent)
-    if lock:
-        lock = {**lock, "path": portable_path(lock["path"], base)}
     process = (
         machine.engine_process(endpoint) if spec["engine"]["name"] != "hosted" else None
     )
+    lock = engine_lock(spec["engine"]["name"], spec_path.parent, process)
+    if lock:
+        lock = {**lock, "path": portable_path(lock["path"], base)}
     if process and process.get("executable"):
         process = {
             **process,

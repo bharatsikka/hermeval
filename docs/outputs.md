@@ -360,9 +360,13 @@ spec leaves such a setting to the engine (*hidden defaults*):
 With `render = "hermeval"` or `"plain"`, `check` also warns about a doubled
 start token (*start token*): a chat template that writes one, sent to an
 engine that adds its own. On llama.cpp and vLLM it is seen in the tokens
-(the first two are the same); Ollama cannot report its tokens, so it is
-inferred from a template whose text starts with the start token. Both
-items keep a run below *hermetic*.
+(the first two are the same), and with `render = "hermeval"` the prompt is
+sent as tokens with one. SGLang, Ollama and a hosted service cannot report
+their tokens, so
+it is measured from their prompt token counts, and the text is sent without
+the template's start token when the engine adds its own. A doubled start
+token that remains, or one that could not be measured, keeps a run below
+*hermetic*.
 
 ## responses.jsonl
 
