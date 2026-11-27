@@ -1,0 +1,31 @@
+# The engine spec for the parity runs (see README.md): the reference
+# engine (`hermeval reference-server`, fp32, CPU, one request at a time)
+# serving Qwen2.5-0.5B (base, Apache-2.0, ungated) at a pinned commit.
+# run.sh starts the server from work/, so the model path is relative to it.
+
+[local]
+endpoint = "http://127.0.0.1:8000/v1"
+model_path = "work/models/Qwen2.5-0.5B"
+
+[engine]
+name = "transformers"
+version = "hermeval-reference-0.6.17"
+flags = "hermeval reference-server --dtype float32 --device cpu"
+
+[model]
+name = "Qwen2.5-0.5B"
+served_name = "qwen2.5-0.5b"
+format = "safetensors"
+quantisation = "fp32"
+revision = "060db6499f32faf8b98477b0a26969ef7d8b9987"
+sha256 = "344a7f46e84dc6c8d40f46f4d3eddb83da8fec60866ab8bad038897603b3da16"
+
+[settings]
+# The context the reference server reports for this model.
+context_length = 32768
+
+[batching]
+concurrency = 1
+
+# [hardware] is filled on the machine that runs it, from what `hermeval
+# check` observes there.
