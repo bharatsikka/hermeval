@@ -293,6 +293,9 @@ warning). Among the repeatability items, vLLM's prefix cache (on unless
 vLLM is started with `--no-enable-prefix-caching`) is a warning like
 llama.cpp's `cache_prompt`; in one 1.5B run on vLLM 0.33, 17% of prompt
 tokens came from that cache, and answers changed between repeats.
+SGLang's radix cache is the same kind of warning unless its deterministic
+mode is on: on SGLang 0.5.23 with both defaults, 4 of 10 answers changed
+between repeats, one request at a time.
 
 Every answer in a run comes from the hermeval revision and environment its
 manifest records: a stopped run continues only with those (see

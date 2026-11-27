@@ -77,10 +77,18 @@ OpenAI-compatible server, so they need no engine or GPU.
 On a Linux machine with an NVIDIA GPU, `nix develop .#gpu` gives llama.cpp
 and Ollama built with CUDA (from the NixOS CUDA cache; trust it with
 `tools/install-nix.sh` or the [NixOS wiki](https://wiki.nixos.org/wiki/CUDA)).
-vLLM and SGLang need such a machine too: from a clone, in that shell,
-`cd engines/vllm && uv sync --locked` (vLLM 0.33.0; SGLang 0.5.23 likewise,
-run inside `nix develop .#sglang`, which adds NVIDIA's compiler for the
-kernels SGLang compiles when it starts). Hosted services take `engine.provider` and `local.api_key_env`
+vLLM and SGLang need such a machine too, but not that shell: from a clone,
+in `nix develop`, `cd engines/vllm && uv sync --locked` (vLLM 0.33.0); for
+SGLang 0.5.23 likewise in `engines/sglang`, inside `nix develop .#sglang`,
+which adds NVIDIA's compiler for the kernels SGLang compiles when it starts
+(and leaves out llama.cpp and Ollama). Install one engine at a time: two
+`uv sync` runs share uv's cache, and the second can give up waiting for it
+("Timeout (300s) when waiting for lock"); if you must run them together, set
+`UV_LOCK_TIMEOUT=3600`. With SGLang, start it with
+`--enable-deterministic-inference` (or `--disable-radix-cache`): with its
+radix cache on and its deterministic mode off, answers changed between
+repeats even one request at a time, so the checklist warns and the run stays
+below *hermetic*. Hosted services take `engine.provider` and `local.api_key_env`
 (the name of the environment variable holding the key, which is never
 written to disk); their runs never reach *verified*, since the weights
 behind a hosted model cannot be seen.

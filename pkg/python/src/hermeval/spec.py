@@ -446,6 +446,15 @@ def _task_problems(spec: dict[str, Any]) -> list[str]:
             'prompt.render = "plain" (the prompt as it is) or "hermeval" (with '
             "the model's chat template applied here)"
         )
+    if render == "engine" and prompt.get("text_sha256"):
+        # Left over from an earlier render setting: with render = "engine"
+        # the engine applies the template, so there is no finished text of
+        # hermeval's to pin. Caught here, not only when the run starts.
+        errors.append(
+            "prompt.text_sha256 pins the finished prompt text, which hermeval "
+            'makes only with render = "hermeval" or "plain"; remove '
+            "prompt.text_sha256, or set prompt.render back"
+        )
     if render == "plain" and prompt.get("system"):
         errors.append(
             'prompt.system needs a chat template; with render = "plain" put it '

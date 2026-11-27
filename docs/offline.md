@@ -139,7 +139,7 @@ On a machine with a network, gather four things:
    default shell; about 400 MB compressed) into a folder you can carry:
 
    ```sh
-   nix develop github:bharatsikka/hermeval/v0.6.16 --profile ./hermeval-shell -c true
+   nix develop github:bharatsikka/hermeval/v0.6.17 --profile ./hermeval-shell -c true
    nix print-dev-env ./hermeval-shell > hermeval-env.sh
    nix copy --to file://$PWD/nix-store ./hermeval-shell
    ```

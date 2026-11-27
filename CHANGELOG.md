@@ -13,6 +13,32 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.6.17] - 2026-11-27
+
+### Fixed
+
+From the seventeenth expert review, a GPU re-check of 0.6.16 on vLLM 0.33.0
+and SGLang 0.5.23 (the start-token fixes held on both, for generation and
+for multiple choice):
+
+- SGLang with its radix cache on and its deterministic mode off gave
+  answers that changed between repeats, even one request at a time, and
+  the checklist said nothing before the run. It now warns (blocks with
+  `determinism.required`), and the run stays below *hermetic*, unless SGLang
+  runs with `--enable-deterministic-inference` or `--disable-radix-cache`
+  (BB1).
+- `nix develop .#sglang` no longer includes llama.cpp and Ollama, whose CUDA
+  builds were a long download that SGLang does not use (BB2).
+- A `prompt.text_sha256` left in a spec with `render = "engine"` is now
+  caught by the spec check, with the fix, instead of failing when the run
+  starts.
+
+### Documentation
+
+- docs/engines.md: install vLLM from `nix develop`, one engine at a time
+  (two `uv sync` runs can time out on uv's cache lock), and start SGLang
+  with `--enable-deterministic-inference` (BB3).
+
 ## [0.6.16] - 2026-11-25
 
 ### Fixed
@@ -1243,7 +1269,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.16...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.17...HEAD
+[0.6.17]: https://github.com/bharatsikka/hermeval/compare/v0.6.16...v0.6.17
 [0.6.16]: https://github.com/bharatsikka/hermeval/compare/v0.6.15...v0.6.16
 [0.6.15]: https://github.com/bharatsikka/hermeval/compare/v0.6.14...v0.6.15
 [0.6.14]: https://github.com/bharatsikka/hermeval/compare/v0.6.13...v0.6.14

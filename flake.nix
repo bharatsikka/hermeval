@@ -197,8 +197,12 @@
             # On a Linux machine with an NVIDIA GPU: llama.cpp and Ollama
             # built with CUDA, so that they run on the GPU.
             gpu = runShellWith hermeval cudaEngines linuxPyarrow;
-            # The same, with NVIDIA's compiler for SGLang's kernels.
-            sglang = let base = runShellWith hermeval cudaEngines linuxPyarrow; in pkgs.mkShell {
+            # For SGLang: hermeval and uv, with NVIDIA's compiler for the
+            # kernels SGLang compiles when it starts. No llama.cpp or Ollama:
+            # SGLang does not use them, and their CUDA builds are large
+            # downloads from the NixOS CUDA cache (about 30 minutes on a fresh
+            # GPU machine in review 17).
+            sglang = let base = runShellWith hermeval [ ] linuxPyarrow; in pkgs.mkShell {
               inputsFrom = [ base ];
               packages = [ cudaJit.cc pkgs.ninja ];
               shellHook = base.shellHook + ''
