@@ -1901,6 +1901,27 @@ def _repeatability(spec, add, configuration=None, task=None, process=None) -> No
                     "engine.flags.",
                 )
             )
+    if name == "sglang":
+        # SGLang's radix cache (its prefix cache) is on unless it is started
+        # with --disable-radix-cache. Reusing a cached prefix changed answers
+        # between repeats even one request at a time (GPU review 17: 6 of 10
+        # repeats identical), unless its deterministic mode is on. Its
+        # /server_info says which; without it, the flags are all there is.
+        radix = (configuration or {}).get("prefix_caching")
+        stated = flag_values(flags)
+        if radix is None:
+            radix = "disable_radix_cache" not in stated
+        deterministic, _ = deterministic_mode(spec, configuration, process)
+        if radix and not deterministic:
+            problems.append(
+                (
+                    "SGLang reuses work between requests: its radix cache is on "
+                    "and its deterministic mode is off, so an answer can change "
+                    "between repeats",
+                    "Start SGLang with --enable-deterministic-inference (or "
+                    "--disable-radix-cache) and record it in engine.flags.",
+                )
+            )
     slots = ((configuration or {}).get("reported") or {}).get("total_slots")
     # llama.cpp with one slot (-np 1) answers one request at a time and
     # queues the others: nothing is batched.
