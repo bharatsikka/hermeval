@@ -51,7 +51,7 @@ if [ ! -f data/core.lock.toml ]; then
   say "fetching the core suite's data"
   hermeval suite fetch core --out data
 fi
-hermeval suite verify core data
+hermeval suite verify core --data data
 
 # 2. One engine spec per lane: engine.toml with the lane's port, the model
 #    path from here, and this machine's hardware.
