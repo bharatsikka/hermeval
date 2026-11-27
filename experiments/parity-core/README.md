@@ -47,11 +47,13 @@ fits in a working day on one machine:
 |---|---|
 | 0 | hermeval GSM8K |
 | 1 | hermeval MMLU |
-| 2 | the harness's GSM8K, then hermeval's ARC and the harness's ARC |
-| 3 | the harness's MMLU |
+| 2 | the harness's GSM8K, ARC (both tools) and MMLU humanities |
+| 3 | the harness's other MMLU groups (STEM, social sciences, other) |
 
 So for ARC both tools ask the same server; for GSM8K and MMLU they ask
-two servers that are copies of each other. The log-likelihood comparison
+servers that are copies of each other (ports 9100-9103: the machine image
+used kept 8001 for its own proxy to 8000, which hermeval's engine check
+reported as "the engine runs /usr/sbin/nginx" in the first try). The log-likelihood comparison
 (hypothesis 1) and hermeval's own repeats (hypothesis 4) show whether two
 copies answer alike.
 

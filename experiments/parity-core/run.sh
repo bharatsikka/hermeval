@@ -11,12 +11,13 @@
 #   LIMIT=3 experiments/parity-core/run.sh     # the first 3 questions per task
 #
 # The work runs in four lanes at once, each with its own reference server
-# (the same build, weights and settings) on its own CPU cores:
+# (the same build, weights and settings) on its own CPU cores, on ports
+# 9100-9103 (some machine images keep 8000-8100 for their own proxies):
 #
 #   lane 0: hermeval GSM8K
 #   lane 1: hermeval MMLU
-#   lane 2: the harness's GSM8K, then hermeval's ARC and the harness's ARC
-#   lane 3: the harness's MMLU
+#   lane 2: the harness's GSM8K, ARC (both tools) and MMLU humanities
+#   lane 3: the harness's other MMLU groups (STEM, social sciences, other)
 #
 # THREADS (default: the machine's CPUs / 4) sets each server's threads.
 # Resumable: run it again after a stop and each lane continues where it
@@ -56,8 +57,8 @@ hermeval suite verify core --data data
 # 2. One engine spec per lane: engine.toml with the lane's port, the model
 #    path from here, and this machine's hardware.
 for lane in $(seq 0 $((lanes - 1))); do
-  port=$((8000 + lane))
-  sed -e "s#127.0.0.1:8000#127.0.0.1:$port#" \
+  port=$((9100 + lane))
+  sed -e "s#127.0.0.1:[0-9]*#127.0.0.1:$port#" \
       -e "s#^model_path = .*#model_path = \"models/Qwen2.5-0.5B\"#" \
       "$here/engine.toml" >"engine-$lane.toml"
   python3 - "engine-$lane.toml" <<'EOF'
@@ -74,9 +75,9 @@ with open(sys.argv[1], "a") as spec:
 EOF
 done
 
-# 3. The servers: lane N on port 8000+N, on CPUs N*THREADS..(N+1)*THREADS-1.
+# 3. The servers: lane N on port 9100+N, on CPUs N*THREADS..(N+1)*THREADS-1.
 for lane in $(seq 0 $((lanes - 1))); do
-  port=$((8000 + lane))
+  port=$((9100 + lane))
   if ! curl -sf "http://127.0.0.1:$port/v1/models" >/dev/null; then
     first=$((lane * threads))
     say "reference server $lane: port $port, CPUs $first-$((first + threads - 1))"
@@ -89,7 +90,7 @@ for lane in $(seq 0 $((lanes - 1))); do
 done
 for lane in $(seq 0 $((lanes - 1))); do
   for _ in $(seq 1 120); do
-    curl -sf "http://127.0.0.1:$((8000 + lane))/v1/models" >/dev/null && break
+    curl -sf "http://127.0.0.1:$((9100 + lane))/v1/models" >/dev/null && break
     sleep 5
   done
 done
@@ -102,7 +103,7 @@ harness_run() { # lane tasks
   local name="${2%%,*}"
   [ -f "harness-$name.done" ] && return 0
   HF_HOME="$work/hf-home" "$harness/lm_eval" --model local-completions \
-    --model_args "model=qwen2.5-0.5b,base_url=http://127.0.0.1:$((8000 + $1))/v1/completions,tokenizer=$model,num_concurrent=1,max_retries=3,tokenized_requests=True" \
+    --model_args "model=qwen2.5-0.5b,base_url=http://127.0.0.1:$((9100 + $1))/v1/completions,tokenizer=$model,num_concurrent=1,max_retries=3,tokenized_requests=True" \
     --tasks "$2" --batch_size 1 --log_samples \
     --output_path "harness/$name" ${limit:+--limit "$limit"}
   touch "harness-$name.done"
@@ -113,9 +114,10 @@ say "starting the lanes ($threads threads each)"
 pids=()
 (suite 0 gsm8k >logs/lane-0.log 2>&1) & pids+=($!)
 (suite 1 mmlu >logs/lane-1.log 2>&1) & pids+=($!)
-(harness_run 2 gsm8k && suite 2 arc_challenge && harness_run 2 arc_challenge) \
-  >logs/lane-2.log 2>&1 & pids+=($!)
-(harness_run 3 mmlu >logs/lane-3.log 2>&1) & pids+=($!)
+(harness_run 2 gsm8k && suite 2 arc_challenge && harness_run 2 arc_challenge &&
+  harness_run 2 mmlu_humanities) >logs/lane-2.log 2>&1 & pids+=($!)
+(harness_run 3 mmlu_stem && harness_run 3 mmlu_social_sciences &&
+  harness_run 3 mmlu_other) >logs/lane-3.log 2>&1 & pids+=($!)
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 [ "$failed" = 0 ] || { say "a lane failed: see $work/logs"; exit 1; }

@@ -4,7 +4,7 @@
 # run.sh starts the server from work/, so the model path is relative to it.
 
 [local]
-endpoint = "http://127.0.0.1:8000/v1"
+endpoint = "http://127.0.0.1:9100/v1"
 model_path = "work/models/Qwen2.5-0.5B"
 
 [engine]
