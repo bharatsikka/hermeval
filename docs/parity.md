@@ -8,10 +8,16 @@ through both tools, then compare them question by question with
 
 It needs an engine that reports the probabilities of prompt tokens: vLLM
 or SGLang on a GPU, or the transformers reference engine (on a CPU for
-small models); the comparison itself runs anywhere. One result is
-recorded: on 378 MMLU elementary mathematics questions against the same
-vLLM server, the two tools picked the same choice on every one
-([the review's GPU results, E9](../experiments/review-gpu/RESULTS.md)).
+small models); the comparison itself runs anywhere. Two results are
+recorded:
+
+- the core suite, every question of GSM8K, ARC-Challenge and MMLU, on the
+  reference engine: the same verdict on every one, identical
+  log-likelihoods and GSM8K texts ([the parity results](../experiments/parity-core/RESULTS.md),
+  with the scripts that reproduce them);
+- 378 MMLU elementary mathematics questions against the same vLLM server:
+  the same choice on every one
+  ([the review's GPU results, E9](../experiments/review-gpu/RESULTS.md)).
 
 ## What is compared
 
@@ -28,11 +34,13 @@ then reports, on the matched questions:
 | score | each tool's share right |
 | difference | hermeval's score minus the harness's, with a paired 95% interval and McNemar's test |
 | verdicts agree | the share of questions both call right or both wrong, and Cohen's kappa |
-| choices agree | multiple choice by probability: the share where both picked the same choice (the harness's pick is the choice with the highest log-likelihood in its `resps`) |
+| choices agree | multiple choice by probability: the share where both picked the same choice (the harness's pick is the choice with the highest log-likelihood in its `resps`; for `acc_norm`, the highest per character of the choice, as the harness picks) |
 
 The verdict on the harness's side is its metric: `acc`, `exact_match` or
 `acc_norm`, whichever the samples have first, or the one named with
-`--metric`. A value of 0.5 or more counts as right.
+`--metric`. A value of 0.5 or more counts as right. hermeval's side is
+the same metric: its `acc_norm` verdict and pick for `acc_norm` (a run
+scored by answer probability records both).
 
 ## The procedure
 

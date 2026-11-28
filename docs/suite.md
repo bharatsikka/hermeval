@@ -4,9 +4,14 @@
 defines them, on data you provide, with hermeval's checks and records. It
 is the first step of the [roadmap](roadmap.md) towards a hermeval number on
 a standard benchmark that *is* a harness number, with its evidence
-attached. Parity with the harness, item by item, is the next step: until
-it is published, treat a suite score as hermeval's run of the harness's
-task, not as a harness result.
+attached. Against lm-evaluation-harness 0.4.13 itself, core-1.0 gives the
+harness's verdict on every question of all three benchmarks, and so its
+scores: on the transformers reference engine with Qwen2.5-0.5B, the same
+pick on all 15,214 ARC-Challenge and MMLU questions (acc and acc_norm),
+identical log-likelihoods, the same text for all 1,319 GSM8K answers, and
+every run *hermetic* ([the parity results](../experiments/parity-core/RESULTS.md)).
+That is one model on one engine; on GPU engines, whose batching and kernels
+can change answers, parity is [phase B](roadmap.md) of the roadmap.
 
 ## core-1.0
 

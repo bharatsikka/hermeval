@@ -4,10 +4,9 @@
 #
 # This runs on Linux for every pull request that is ready for review, not
 # again on the push to main a merge makes: the pull request's run already
-# checked that change, and private repositories have a monthly allowance of
-# minutes. A release tag runs the full check again (release.yml), and the
+# checked that change. A release tag runs the full check again (release.yml), and the
 # workflow can be run by hand from Actions > CI > Run workflow. macOS runs
-# only by hand (macos.yml): its minutes count ten times.
+# only by hand (macos.yml).
 name: CI
 
 on:

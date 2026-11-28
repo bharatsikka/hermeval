@@ -42,7 +42,7 @@ first draft of this page.
 Items 1, 2, 3, 5 and 7 are in hermeval 0.6.5 (content hashes, lock files,
 local formats, `suite fetch` and `suite verify`, `--offline`, the offline
 guide). Items 4 and 6 are in 0.6.8: `hermeval suite core` and core-1.0
-([The core suite](suite.md)). Phase A2, parity, comes next.
+([The core suite](suite.md)). Phase A2, parity on a CPU, is done (below).
 
 1. **Content hashes and a suite lock file.** The lock file records, for
    each file: the repository, commit, files with their size and source
@@ -71,14 +71,17 @@ guide). Items 4 and 6 are in 0.6.8: `hermeval suite core` and core-1.0
 7. **Documentation for air-gapped use:** carrying the Nix closure, the
    weights and, for parity runs, the harness's tokenizer files.
 
-## Phase A2: parity for the first wave, now
+## Phase A2: parity for the first wave
 
 8. **Parity reports on a CPU:** each first-wave benchmark through both
    tools, with the transformers reference engine and a small ungated
-   model. The target is item-for-item agreement on log-probability tasks
+   model. The target was item-for-item agreement on log-probability tasks
    and within one point on generative ones, with every difference
-   explained. Parity is what changes minds, so it doesn't wait for the
-   repository to go public. CI re-checks a small subset.
+   explained. **Done, and exceeded:** on every question of GSM8K,
+   ARC-Challenge and MMLU, the two tools agree on every verdict and pick,
+   their log-likelihoods are identical, and so are GSM8K's answers
+   ([the parity results](../experiments/parity-core/RESULTS.md)). Still to
+   come: CI re-checking a small subset.
 
 ## Phase A3: the rest of the core suite
 

@@ -7,7 +7,7 @@
 # on a pull request that changes flake.nix or flake.lock (package
 # definitions, the overrides for Macs, the pinned nixpkgs), and before a
 # release. A change to the Python code alone behaves the same on both
-# systems, and macOS minutes count ten times in a private repository.
+# systems.
 name: CI on macOS
 
 on:

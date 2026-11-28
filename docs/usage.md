@@ -52,10 +52,9 @@ The quick start in full, the command line, the spec file and what a run writes. 
 
 ## Quick start, in full
 
-Open a hermeval shell: `nix develop github:bharatsikka/hermeval`, or, from
-a clone of the repository (needed while it is private), `nix develop` in
-it. Then get a small model and a question set. Qwen2.5-0.5B-Instruct
-(about 490 MB, Apache-2.0) runs on a laptop's CPU, at a few tokens a
+Open a hermeval shell: `nix develop github:bharatsikka/hermeval`, or
+`nix develop` in a clone of the repository. Then get a small model and a
+question set. Qwen2.5-0.5B-Instruct (about 490 MB, Apache-2.0) runs on a laptop's CPU, at a few tokens a
 second; GSM8K's test set (1,319 school maths questions, MIT licence) is
 already in the format hermeval reads:
 

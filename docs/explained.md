@@ -192,6 +192,12 @@ in the [GPU results](../experiments/feasibility/GPU-RESULTS.md) and the
 - **Wrapping the question ourselves works on every program.** With
   hermeval wrapping the questions, all four programs received exactly the
   same prompt, down to the last token.
+- **It marks exactly as the best-known tool does.** We ran three standard
+  benchmarks (school maths, science questions and a broad general-knowledge
+  test, 16,533 questions in all) through hermeval and through
+  lm-evaluation-harness, on the same small model. The two marked every
+  single question the same way and gave the same scores, and each of
+  hermeval's runs, done twice, gave the same answers both times.
 - **The checks catch mistakes.** When we deliberately told hermeval to
   expect the wrong model file or the wrong prompt, it refused to start and
   said what to fix. It also caught a real case: Ollama's copy of the larger

@@ -10,6 +10,9 @@ It changes, in place:
 - `pkg/python/src/hermeval/__init__.py`: `__version__`
 - `CITATION.cff`: `version` and `date-released`
 - `README.md`: the version in the BibTeX entry and the status line
+- `engines/transformers/uv.lock`: hermeval's own version, which the lock
+  records (`uv sync --locked` refuses a lock that names another one; re-run
+  `uv lock` there when hermeval's dependencies change)
 - `CHANGELOG.md`: the "Unreleased" section becomes this version's, dated
   today, with a new empty "Unreleased" above it
 
@@ -71,6 +74,11 @@ def release(root: pathlib.Path, version: str, today: str) -> str:
     readme = root / "README.md"
     replace_one(readme, r"^  version = \{[^}]+\},", f"  version = {{{version}}},")
     replace_one(readme, r"^Status: early \([^)]+\)", f"Status: early ({version})")
+    replace_one(
+        root / "engines/transformers/uv.lock",
+        r'^(name = "hermeval"\nversion = )"[^"]+"',
+        f'\\1"{version}"',
+    )
 
     # The changelog: date this version, open a new Unreleased section, and
     # point the links at the comparisons on GitHub.

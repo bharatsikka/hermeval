@@ -55,6 +55,10 @@ reports, rather than relying on what the user declares.
 - **Many kinds of task**: numbers, exact match, regular expressions, token
   F1, ROUGE-L, BLEU, multiple choice by letter or by probability, and
   lm-evaluation-harness task files with their few-shot examples.
+- **The core suite**: `hermeval suite core` runs GSM8K, ARC-Challenge and
+  MMLU from lm-evaluation-harness 0.4.13's own task files, on data pinned
+  by a lock file, and gives the harness's verdict on every question
+  ([below](#what-we-found)).
 - **Around lm-evaluation-harness, not instead of it**: hermeval checks the
   engine before a harness run and records what it found, reads the
   harness's samples into its report, scores groups of tasks, and exports
@@ -127,7 +131,23 @@ No level says the score is right ([more](docs/outputs.md#hermetic)).
 
 ## What we found
 
-On an RTX 4090 with four engines, two model sizes and 500 GSM8K questions:
+**`suite core` gives lm-evaluation-harness's numbers, question by
+question.** Both tools asked every question of the three benchmarks, with
+Qwen2.5-0.5B on hermeval's transformers reference engine (CPU, fp32):
+
+| Benchmark | Questions | Harness | hermeval | Agree |
+|---|---|---|---|---|
+| ARC-Challenge (acc / acc_norm) | 1,172 | 29.52% / 32.42% | 29.52% / 32.42% | every question |
+| GSM8K (strict-match) | 1,319 | 34.65% | 34.65% | every question, identical text |
+| MMLU (57 subjects) | 14,042 | 47.74% | 47.74% | every question |
+
+The log-likelihoods of all 60,855 answer choices were identical, not merely
+close, and every run was *hermetic*: two full passes, byte-identical
+([the parity results](experiments/parity-core/RESULTS.md)). That is one
+model on one engine; parity on GPU engines is next on the
+[roadmap](docs/roadmap.md).
+
+**On GPUs**, on an RTX 4090 with four engines, two model sizes and 500 GSM8K questions:
 
 - Batching without a deterministic mode changed 78–91% of answers between
   identical runs; vLLM's and SGLang's deterministic modes made ten repeats
@@ -153,10 +173,10 @@ Qwen2.5, Mistral and DeepSeek-R1-Distill models:
 - Changing the prompt's wording changed 17–22% of verdicts, more than
   changing the engine (13%).
 - hermeval and lm-evaluation-harness picked the same answer on all 378
-  MMLU questions tried.
+  MMLU questions tried on vLLM.
 
-These are two GPU types, three model families and two benchmarks, not
-general findings. The [GPU results](experiments/feasibility/GPU-RESULTS.md)
+The GPU findings are two GPU types, three model families and two
+benchmarks, not general findings. The [GPU results](experiments/feasibility/GPU-RESULTS.md)
 and the [review's GPU results](experiments/review-gpu/RESULTS.md) give the
 details, and
 [Background](docs/background.md) the published studies, every finding with
@@ -179,9 +199,10 @@ its scope, and how hermeval relates to other tools.
 | [Licences](docs/licences.md) | the licences of all dependencies, tools, data and models |
 | [The core suite](docs/suite.md) | `hermeval suite core`: GSM8K, ARC-Challenge and MMLU as lm-evaluation-harness defines them, on data you provide, pinned by a lock file |
 | [Datasets, offline and air-gapped use](docs/offline.md) | pinning a dataset by its content, lock files, fetching on one machine and verifying on another, `--offline` |
-| [Roadmap](docs/roadmap.md) | what comes next: a pinned core suite with parity against lm-evaluation-harness, datasets that stay the user's, offline use, and 1.0 |
+| [Roadmap](docs/roadmap.md) | what comes next: the rest of the core suite, parity on GPU engines, and 1.0 |
 | [Changelog](CHANGELOG.md) and [releasing](docs/releasing.md) | what changed in each version, and how a release is made |
 | [Contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md) | how to report a problem or propose a change |
+| [The parity results](experiments/parity-core/RESULTS.md) | `suite core` against lm-evaluation-harness 0.4.13 on every question of GSM8K, ARC-Challenge and MMLU, with the scripts that reproduce it |
 | [The GPU results](experiments/feasibility/GPU-RESULTS.md) | 30 runs on an RTX 4090: four engines, two model sizes, batching, caches, hidden defaults, and a reproduction |
 | [The first experiment](experiments/feasibility/README.md) | the CPU runs it began with, and the GPU plan |
 | [The review's GPU results](experiments/review-gpu/RESULTS.md) | 57 specs on RTX 4090s and A40s that a review asked for: precision, a reference engine, other models, batch invariance, order, a second architecture, misconfigurations caught, prompt format, parity with lm-evaluation-harness; the [plan](experiments/review-gpu/README.md) with its hypotheses came first |
@@ -198,9 +219,9 @@ nix flake check -L     # what CI runs
 [Developing hermeval](docs/development.md) describes the checks and the
 repository's layout.
 
-Status: early (0.6.17). Tested live on llama.cpp and Ollama (CPU and GPU), and
-on vLLM, SGLang and the transformers reference engine (NVIDIA RTX 4090 and
-A40; see the [GPU results](experiments/feasibility/GPU-RESULTS.md) and the
+Status: early (0.6.17). Tested live on llama.cpp and Ollama (CPU and GPU), on
+the transformers reference engine (CPU, the full core suite; and GPU), and
+on vLLM and SGLang (NVIDIA RTX 4090 and A40; see the [GPU results](experiments/feasibility/GPU-RESULTS.md) and the
 [review's GPU results](experiments/review-gpu/RESULTS.md)), including multiple
 choice by probability on vLLM and SGLang
 ([experiments/mc-live](experiments/mc-live/README.md)). Hosted services are

@@ -79,6 +79,39 @@ for lock in sorted(root.glob("engines/*/pyproject.toml")):
     if wanted != "==3.12.*":
         problems.append(f"{lock.relative_to(root)}: requires-python {wanted}, the flake pins 3.12")
 
+# The reference engine's lock is for this hermeval: its version, and its
+# dependencies and extras as pyproject.toml declares them (`uv sync
+# --locked` refuses a lock that does not match).
+project = tomllib.loads((root / "pkg/python/pyproject.toml").read_text())["project"]
+locked = next(
+    p for p in tomllib.loads((root / "engines/transformers/uv.lock").read_text())["package"]
+    if p["name"] == "hermeval"
+)
+if locked["version"] != version:
+    problems.append(
+        f"engines/transformers/uv.lock: names hermeval {locked['version']}, "
+        f"not {version} (run `uv lock` in engines/transformers)"
+    )
+
+
+def requirement(text, extra=None):
+    name, specifier = re.match(r"^([A-Za-z0-9_.-]+)\s*(.*)$", text).groups()
+    return (name.lower(), extra, specifier.strip() or None)
+
+
+declared = {requirement(r) for r in project["dependencies"]}
+for extra, requirements in project.get("optional-dependencies", {}).items():
+    declared |= {requirement(r, extra) for r in requirements}
+recorded = set()
+for r in locked["metadata"]["requires-dist"]:
+    marker = re.match(r"^extra == '([^']+)'$", r.get("marker", ""))
+    recorded.add((r["name"].lower(), marker.group(1) if marker else None, r.get("specifier")))
+if declared != recorded:
+    problems.append(
+        "engines/transformers/uv.lock: hermeval's dependencies differ from pyproject.toml "
+        f"({sorted(declared ^ recorded, key=str)}; run `uv lock` in engines/transformers)"
+    )
+
 # The release script keeps everything in step: run it on a copy.
 import shutil
 import subprocess
@@ -109,7 +142,11 @@ with tempfile.TemporaryDirectory() as scratch:
         moved = tomllib.loads((copy / "pkg/python/pyproject.toml").read_text())["project"]["version"]
         log = (copy / "CHANGELOG.md").read_text()
         cff = (copy / "CITATION.cff").read_text()
-        if moved != after or f"## [{after}] - 2030-01-02" not in log or 'date-released: "2030-01-02"' not in cff:
+        relocked = next(
+            p for p in tomllib.loads((copy / "engines/transformers/uv.lock").read_text())["package"]
+            if p["name"] == "hermeval"
+        )["version"]
+        if moved != after or relocked != after or f"## [{after}] - 2030-01-02" not in log or 'date-released: "2030-01-02"' not in cff:
             problems.append("tools/release.py did not update every place")
         if version != "0.0.1" and f"compare/v{version}...v{after}" not in log:
             problems.append("tools/release.py did not link the comparison with the previous release")

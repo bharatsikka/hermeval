@@ -24,8 +24,9 @@ The studies hermeval builds on, what our own runs found, which inputs hermeval v
 | On one engine, changing the prompt's format changed 17.4–21.6% of verdicts, and dropping "step by step" cost 5.0 and 8.4 points (significant); changing the engine on one format changed 12.6–13.0% | review E8 |
 | Of five misconfigurations (wrong weights, short context, changed dataset, Ollama's default penalty, vLLM's prefix cache), `hermeval check` stopped or warned on each. lm-evaluation-harness, run against the same OpenAI-compatible server (`local-completions`, a mode in which it cannot see the weights), reported a score for each without a warning. Its `hf` and `vllm` modes load the weights themselves and record the model's revision; hermeval's check adds most in server modes | review E7 |
 | On 378 MMLU questions against the same vLLM server, hermeval and lm-evaluation-harness picked the same choice on every one | review E9 |
+| `hermeval suite core` against lm-evaluation-harness 0.4.13 on every question of GSM8K (1,319), ARC-Challenge (1,172) and MMLU (14,042), Qwen2.5-0.5B on the transformers reference engine (CPU): the same verdict and pick on every question (ARC by acc and acc_norm), identical log-likelihoods for all 60,855 choices, the same text for every GSM8K answer, so the same scores; all 59 runs *hermetic* | parity |
 
-Our findings come from two rounds. The first: 30 runs on one RTX 4090 and
+Our findings come from two GPU rounds and a CPU parity run. The first: 30 runs on one RTX 4090 and
 six repeated on a second, Qwen2.5 1.5B and 7B, 500 GSM8K questions scored
 zero-shot by the last number, with llama.cpp, Ollama, vLLM and SGLang (the
 [GPU results](../experiments/feasibility/GPU-RESULTS.md)). The second,
@@ -36,7 +37,12 @@ the transformers reference engine, matched precisions and MMLU (the
 [review's GPU results](../experiments/review-gpu/RESULTS.md), whose plan
 stated each hypothesis before the runs). They show the tool working on
 real engines; with two GPU types, three model families and two benchmarks,
-they are still not general findings. See also the earlier [CPU
+they are still not general findings. The parity run ("parity" above) put
+`hermeval suite core` and lm-evaluation-harness 0.4.13 through every
+question of GSM8K, ARC-Challenge and MMLU on one CPU machine, with
+Qwen2.5-0.5B on the reference engine (the
+[parity results](../experiments/parity-core/RESULTS.md), whose hypotheses
+were set before the run). See also the earlier [CPU
 feasibility runs](../experiments/feasibility/README.md).
 
 **"Equivalent" means within ±5 points, and that margin is wide.** The

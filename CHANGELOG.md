@@ -13,6 +13,36 @@ that produced it.
 
 ## [Unreleased]
 
+### Fixed
+
+From the CPU parity run of `suite core` against lm-evaluation-harness
+0.4.13 (`experiments/parity-core/RESULTS.md`: every question of GSM8K,
+ARC-Challenge and MMLU agrees, and every run is *hermetic*):
+
+- `hermeval parity --metric acc_norm` set the harness's acc_norm verdict
+  against hermeval's plain acc verdict and pick, so on ARC it reported 77.8%
+  of verdicts agreeing where all 1,172 agree. It now compares hermeval's
+  acc_norm verdict (`correct_norm`) and pick (`predicted_norm`), takes the
+  harness's acc_norm pick as the most log-probability per character, as the
+  harness does, and refuses a run that has no acc_norm verdicts. Scores were
+  not affected: runs recorded the right acc_norm verdicts, and the suite
+  summary reported them.
+- `engines/transformers/uv.lock` still named hermeval 0.4.1, so `uv sync
+  --locked` refused it. `tools/release.py` now keeps hermeval's version in
+  that lock, and the flake's consistency check fails when the lock's version
+  or hermeval's dependencies there differ from `pyproject.toml`.
+
+### Documentation
+
+- The parity results (`experiments/parity-core/RESULTS.md`) in the README
+  (what it does, what we found, the documentation table), the core suite
+  guide, the parity guide, Background's findings, the engines table (the
+  reference engine tested live on a CPU, multiple choice by probability
+  included), the plain-language introduction and the roadmap (phase A2
+  done; CI re-checking a subset still to come).
+- Wording that assumed a private repository removed from the usage guide,
+  the development guide and the CI workflows.
+
 ## [0.6.17] - 2026-11-27
 
 ### Fixed
