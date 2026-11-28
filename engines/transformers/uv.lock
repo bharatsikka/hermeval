@@ -145,7 +145,7 @@ wheels = [
 
 [[package]]
 name = "hermeval"
-version = "0.4.1"
+version = "0.6.17"
 source = { directory = "../../pkg/python" }
 dependencies = [
     { name = "jinja2", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
@@ -164,13 +164,14 @@ reference = [
 requires-dist = [
     { name = "jinja2" },
     { name = "numpy" },
+    { name = "pyarrow", marker = "extra == 'hub'", specifier = "==23.0.1" },
     { name = "pyyaml" },
     { name = "scipy" },
     { name = "shiny", marker = "extra == 'ui'", specifier = ">=1.5" },
     { name = "torch", marker = "extra == 'reference'" },
     { name = "transformers", marker = "extra == 'reference'" },
 ]
-provides-extras = ["ui", "reference"]
+provides-extras = ["ui", "reference", "hub"]
 
 [[package]]
 name = "hermeval-engine-transformers"
