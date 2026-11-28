@@ -86,7 +86,7 @@ Check it, run it, and compare runs. The example spec asks 20 questions
 twice (two passes, so that hermeval can see whether every answer repeats,
 which *hermetic* needs), without token probabilities; on a laptop's CPU
 each answer takes under a minute, so the run takes about 10 to 20 minutes
-(13 minutes on a 2019 Intel Mac), and less on Apple silicon or a GPU. Run
+(12.5 minutes on a 2019 Intel Mac), and less on Apple silicon or a GPU. Run
 from `nix develop` with the hashes pinned, it can reach *hermetic*; with
 pip it reaches *verified* ([pip or Nix?](install.md#pip-or-nix)):
 

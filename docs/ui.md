@@ -351,7 +351,10 @@ prompt, stop strings and token limit.
   with its interval, level and whether it is comparable. Opened later, the
   tab shows the last run saved in the results folder (its `summary.json`);
   the picture shows the [parity run](../experiments/parity-core/RESULTS.md)'s,
-  all three benchmarks on the reference engine, every one *hermetic*. **Allow other
+  all three benchmarks on the reference engine, every one *hermetic* (the
+  run's three per-benchmark summaries, combined into one results folder for
+  the picture; the sidebar is the current spec's state, with no engine
+  running). **Allow other
   data** and **Continue a run started on another setup**, on the Run tab,
   apply to the suite too.
 
