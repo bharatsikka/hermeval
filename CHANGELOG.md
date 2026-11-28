@@ -32,6 +32,37 @@ ARC-Challenge and MMLU agrees, and every run is *hermetic*):
   that lock, and the flake's consistency check fails when the lock's version
   or hermeval's dependencies there differ from `pyproject.toml`.
 
+From review 18 (of the parity run, the fix and the repository before it
+goes public):
+
+- `hermeval parity` on acc_norm divides each choice by the length hermeval
+  scored it with, now recorded per choice (`characters`), so a task whose
+  continuation is the label no longer shows false disagreements; a choice
+  record without a length is left out of the picks rather than counted as
+  a disagreement; and samples with acc_norm but no acc are told only what
+  they can do.
+- A dataset pinned by `content_sha256` alone (as `suite core` pins it) is
+  no longer listed as unpinned in the manifest.
+- The parity recipe (`experiments/parity-core/run.sh`) writes the reference
+  server's version into each lane's engine spec, so it runs at any later
+  release; `compare.py` also checks that both tools sent the same prompt
+  (hermeval's `prompt.text_sha256` against the harness's `prompt_hash`):
+  all 16,533 are the same.
+
+### Added
+
+- `examples/quickstart.toml`, the quick start's spec, which the README's
+  quick start downloads; the consistency check keeps it equal to the usage
+  guide's example.
+- An issue template for a result that differs from lm-evaluation-harness.
+
+### Changed
+
+- CI (Linux) runs on every push to `main`, which the README's badge shows,
+  and every Monday, as well as on pull requests; the macOS check runs on
+  pull requests that change `flake.nix` or `flake.lock` and on release
+  tags, as well as by hand.
+
 ### Documentation
 
 - The parity results (`experiments/parity-core/RESULTS.md`) in the README
@@ -42,12 +73,26 @@ ARC-Challenge and MMLU agrees, and every run is *hermetic*):
   done; CI re-checking a subset still to come).
 - Wording that assumed a private repository removed from the usage guide,
   the development guide and the CI workflows.
+- The reviews are described as what they are, reviews by an AI model run
+  in separate sessions ([About the reviews](docs/background.md#about-the-reviews)),
+  and "independent" is gone.
+- MMLU's MIT notice in NOTICE; the data licences in docs/licences.md (MMLU,
+  ARC-Challenge, Qwen2.5-0.5B, and the archived answers on the data
+  prereleases, each now with a `LICENCES.txt`).
+- The parity headline in the README and the introduction says its scope
+  (one model, the CPU reference engine, the harness's `local-completions`
+  path); RESULTS.md says what it does not cover, which commit ran, and what
+  the manifests' hardware means.
+- The roadmap: phase B is next; 1.0's conditions written out (a
+  compatibility policy, JSON Schemas, GPU parity); PyPI and a DOI with the
+  first public release.
+- The status line reads "beta", and the release script keeps the word.
 
 ## [0.6.17] - 2026-11-27
 
 ### Fixed
 
-From the seventeenth expert review, a GPU re-check of 0.6.16 on vLLM 0.33.0
+From the seventeenth review, a GPU re-check of 0.6.16 on vLLM 0.33.0
 and SGLang 0.5.23 (the start-token fixes held on both, for generation and
 for multiple choice):
 
@@ -73,7 +118,7 @@ for multiple choice):
 
 ### Fixed
 
-From the sixteenth expert review, of 0.6.15 on llama-server, Ollama and
+From the sixteenth review, of 0.6.15 on llama-server, Ollama and
 proxies of the reviewer's own:
 
 - Multiple choice by probability scored a context whose template writes the
@@ -89,7 +134,7 @@ proxies of the reviewer's own:
 
 ### Fixed
 
-From the fifteenth expert review, of vLLM 0.33.0 and SGLang 0.5.23 on an
+From the fifteenth review, of vLLM 0.33.0 and SGLang 0.5.23 on an
 RTX 4090 (`suite core` reached *hermetic* on both and agreed with
 lm-evaluation-harness item by item):
 
@@ -116,7 +161,7 @@ lm-evaluation-harness item by item):
 
 ### Fixed
 
-From the fourteenth expert review, of Ollama and llama.cpp end to end (Qwen
+From the fourteenth review, of Ollama and llama.cpp end to end (Qwen
 reaches *hermetic* on both; Gemma 3 with a system prompt did not):
 
 - Ollama's start token is measured, not assumed: two short probes, with and
@@ -156,7 +201,7 @@ From a first run on Ollama with Gemma 3 through the UI:
   into `model.sha256`, is refused, with where the path belongs.
 - The UI clears the prompt hashes when who applies the chat template
   changes; they described the prompts as rendered before.
-- From the thirteenth expert review: a task already answered shows
+- From the thirteenth review: a task already answered shows
   "starting", not the previous task's count, while its checks run (X1).
 
 ### Documentation
@@ -168,7 +213,7 @@ From a first run on Ollama with Gemma 3 through the UI:
 
 ### Fixed
 
-From the twelfth expert review, which ran ARC and MMLU from the Suite tab on
+From the twelfth review, which ran ARC and MMLU from the Suite tab on
 the reference engine (MMLU matching the harness) and found Stop and resume
 working:
 
@@ -200,7 +245,7 @@ working:
 
 ### Fixed
 
-From the tenth expert review, which found a suite run reaching *verified*
+From the tenth review, which found a suite run reaching *verified*
 and U1–U3, U5 and U6 fixed:
 
 - The reference server's echo keeps the generated token when it is the end
@@ -220,7 +265,7 @@ and U1–U3, U5 and U6 fixed:
 
 ### Fixed
 
-From the ninth expert review, which found `suite core` agreeing with
+From the ninth review, which found `suite core` agreeing with
 lm-evaluation-harness 0.4.13 item for item on ARC-Challenge (50 of 50) and
 MMLU (285 of 285) on a CPU:
 
@@ -272,7 +317,7 @@ MMLU (285 of 285) on a CPU:
 - JSON Lines with Unicode line separators (U+2028 and others, left as they
   are in the text) were split mid-row when read from the Hub, uv's pyarrow
   output or a few-shot file. GSM8K's train split has them.
-- From the eighth expert review: a damaged Parquet file's message gives
+- From the eighth review: a damaged Parquet file's message gives
   the error once, without the temporary path or a chopped traceback (T1);
   an old run resumed on another file with the pinned rows stays comparable
   (T2); a prompt-pin difference under `--allow-mismatch` no longer claims
@@ -282,7 +327,7 @@ MMLU (285 of 285) on a CPU:
 
 ### Fixed
 
-From the seventh expert review:
+From the seventh review:
 
 - `run --allow-mismatch` no longer stops on a prompt pin that changed
   because the rows did (only `check` had been relaxed): the difference is
@@ -305,7 +350,7 @@ From the seventh expert review:
 
 ### Fixed
 
-From the sixth expert review:
+From the sixth review:
 
 - A stopped run no longer continues onto other rows: a change in the
   dataset's content since it started is refused like another engine or
@@ -353,7 +398,7 @@ From the sixth expert review:
 ### Added
 
 Datasets that stay the user's, and offline use (the roadmap's first
-foundations, after the expert review's comments on it):
+foundations, after the review's comments on it):
 
 - `[dataset] content_sha256`: the rows' content hash (canonical JSON per
   row, in order), beside the file's `sha256`. The same rows in another file,
@@ -402,7 +447,7 @@ foundations, after the expert review's comments on it):
 
 ### Fixed
 
-After a fifth expert review (of 0.6.3):
+After a fifth review (of 0.6.3):
 
 - Multiple choice by letter matched a choice's text anywhere in the
   answer, so with choices 1, 6, 16 and 61 "The answer is 16." was no
@@ -420,7 +465,7 @@ After a fifth expert review (of 0.6.3):
 
 ### Fixed
 
-After a fourth expert review (of 0.6.2):
+After a fourth review (of 0.6.2):
 
 - Multiple choice by letter credited an answer that opens with the article
   "A" and names another choice in words ("A tricky question. The capital
@@ -445,7 +490,7 @@ After a fourth expert review (of 0.6.2):
 
 ### Changed
 
-After a third expert review (of 0.6.1):
+After a third review (of 0.6.1):
 
 - `hermeval pin` and the UI's **Fill them in** write only what hermeval
   observed (hashes, versions, hardware, the context length the engine
@@ -486,7 +531,7 @@ After a third expert review (of 0.6.1):
 
 ### Fixed
 
-After a second expert review (of 0.6.0):
+After a second review (of 0.6.0):
 
 - A streamed answer cut off before the engine finished (no finish reason,
   no `[DONE]`; on Ollama, no `done`) was stored and scored as a finished
@@ -634,7 +679,7 @@ After a second expert review (of 0.6.0):
   uncorrected value is kept (`variance_between_runs_uncorrected`).
 - The detectable difference is labelled as computed from the comparison's
   own discordance, after the runs.
-- Corrected claims, after an expert review: the first GPU write-up and the
+- Corrected claims, after a review: the first GPU write-up and the
   README mark the vLLM results that had the hidden repetition penalty (the
   "batch-invariant vLLM 4.8 points lower" result is very probably the
   penalty); every "equivalent" says it means within ±5 points and why that

@@ -67,6 +67,8 @@ def _harness_pick(sample: dict, lengths: list[int] | None = None) -> int | None:
     responses = sample.get("resps")
     try:
         values = [float(r[0][0]) for r in responses]
+        if lengths is not None and None in lengths:
+            return None
         if lengths is not None:
             if len(lengths) != len(values):
                 return None
@@ -74,6 +76,18 @@ def _harness_pick(sample: dict, lengths: list[int] | None = None) -> int | None:
     except (TypeError, IndexError, ValueError):
         return None
     return max(range(len(values)), key=values.__getitem__) if values else None
+
+
+def _characters(choice: dict) -> int | None:
+    """The length acc_norm divides a choice's log-probability by: recorded
+    since 0.7.0 (`characters`: the choice's text, or its label when the
+    label is the continuation), else the length of its text; None when the
+    record has neither, so the question is left out of the picks."""
+    if isinstance(choice.get("characters"), int):
+        return choice["characters"]
+    if isinstance(choice.get("text"), str):
+        return len(choice["text"])
+    return None
 
 
 def compare(
@@ -114,22 +128,23 @@ def compare(
         ("correct_norm", "predicted_norm") if norm else ("correct", "predicted")
     )
     if norm and not all(verdict_field in record for _, record, _ in pairs):
+        hint = (
+            "compare by --metric acc, or score the run by answer probability"
+            if any("acc" in sample for sample, _, _ in pairs)
+            else "score the run by answer probability"
+        )
         raise ValueError(
             "the harness samples are scored by acc_norm, but the run has no "
-            "acc_norm verdicts (correct_norm): compare by --metric acc, or "
-            "score the run by answer probability"
+            f"acc_norm verdicts (correct_norm): {hint}"
         )
     harness = [verdict for _, _, verdict in pairs]
     ours = [bool(record[verdict_field]) for _, record, _ in pairs]
     difference, low, high, p_value = stats.paired_difference(harness, ours)
     picks = [
         (
-            _harness_pick(
-                sample,
-                [len(str(choice.get("text", ""))) for choice in record["choices"]]
-                if norm
-                else None,
-            ),
+            _harness_pick(sample, [_characters(c) for c in record["choices"]])
+            if norm
+            else _harness_pick(sample),
             record.get(pick_field),
         )
         for sample, record, _ in pairs

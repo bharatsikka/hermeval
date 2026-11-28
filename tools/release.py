@@ -73,7 +73,7 @@ def release(root: pathlib.Path, version: str, today: str) -> str:
         replace_one(citation, r"^(version: .*)$", f'\\1\ndate-released: "{today}"')
     readme = root / "README.md"
     replace_one(readme, r"^  version = \{[^}]+\},", f"  version = {{{version}}},")
-    replace_one(readme, r"^Status: early \([^)]+\)", f"Status: early ({version})")
+    replace_one(readme, r"^Status: ([a-z]+) \([^)]+\)", f"Status: \\1 ({version})")
     replace_one(
         root / "engines/transformers/uv.lock",
         r'^(name = "hermeval"\nversion = )"[^"]+"',

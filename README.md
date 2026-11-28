@@ -99,16 +99,21 @@ curl -L -o questions.jsonl https://raw.githubusercontent.com/openai/grade-school
 llama-server -m "$PWD/model.gguf" --port 8080 -c 4096 -np 1 --alias my-model
 ```
 
-Write the spec in the browser (`nix run github:bharatsikka/hermeval#ui`, or
-`hermeval ui` in the shell with the UI, `nix develop
-github:bharatsikka/hermeval#ui`), or by hand from the annotated example in
-[Using hermeval](docs/usage.md); then check, run and compare:
+Get the example spec beside them, fill in the hashes hermeval observes,
+then run it and compare runs:
 
 ```sh
-hermeval check run.toml
+curl -L -o run.toml https://raw.githubusercontent.com/bharatsikka/hermeval/main/examples/quickstart.toml
+hermeval check run.toml       # the checklist: what is pinned, what to add
+hermeval pin run.toml         # writes the observed hashes into run.toml
 hermeval run run.toml --out results
 hermeval report results/<baseline> results/<other>
 ```
+
+Or write the spec in the browser (`nix run github:bharatsikka/hermeval#ui`,
+or `hermeval ui` in the shell with the UI, `nix develop
+github:bharatsikka/hermeval#ui`); the annotated example in
+[Using hermeval](docs/usage.md) explains every line.
 
 The example asks 20 questions; on a laptop's CPU the run takes about 5 to
 10 minutes. New to hermeval? `hermeval guide`, or the UI's **Start here**
@@ -131,9 +136,11 @@ No level says the score is right ([more](docs/outputs.md#hermetic)).
 
 ## What we found
 
-**`suite core` gives lm-evaluation-harness's numbers, question by
-question.** Both tools asked every question of the three benchmarks, with
-Qwen2.5-0.5B on hermeval's transformers reference engine (CPU, fp32):
+**On the CPU reference engine, `suite core` gives lm-evaluation-harness's
+numbers, question by question.** Both tools asked every question of the
+three benchmarks, with Qwen2.5-0.5B (base) on hermeval's transformers
+reference engine (fp32), the harness through its OpenAI-compatible
+`local-completions` model:
 
 | Benchmark | Questions | Harness | hermeval | Agree |
 |---|---|---|---|---|
@@ -144,14 +151,14 @@ Qwen2.5-0.5B on hermeval's transformers reference engine (CPU, fp32):
 The log-likelihoods of all 60,855 answer choices were identical, not merely
 close, and every run was *hermetic*: two full passes, byte-identical
 ([the parity results](experiments/parity-core/RESULTS.md)). That is one
-model on one engine; parity on GPU engines is next on the
-[roadmap](docs/roadmap.md).
+model on one engine, and not the harness's `hf` or `vllm` back-ends;
+parity on GPU engines is next on the [roadmap](docs/roadmap.md).
 
 **On GPUs**, on an RTX 4090 with four engines, two model sizes and 500 GSM8K questions:
 
-- Batching without a deterministic mode changed 78–91% of answers between
-  identical runs; vLLM's and SGLang's deterministic modes made ten repeats
-  byte-identical.
+- On vLLM and SGLang, batching (32 questions at once) without a
+  deterministic mode changed 78–91% of answers between identical runs;
+  their deterministic modes made ten repeats byte-identical.
 - Engines and precisions gave scores no test could tell apart on 500
   questions, while 2–17% of verdicts differed: similar scores, different
   questions right. (vLLM's runs here had a hidden repetition penalty,
@@ -159,7 +166,8 @@ model on one engine; parity on GPU engines is next on the
 - Run again on a second machine, five of six setups gave byte-identical
   answers.
 
-A second round, which a review asked for, on RTX 4090s and an A40 with
+A second round, which a review asked for ([by an AI
+model](docs/background.md#about-the-reviews)), on RTX 4090s and an A40 with
 Qwen2.5, Mistral and DeepSeek-R1-Distill models:
 
 - The deterministic setups (vLLM's and SGLang's modes, and a transformers
@@ -219,7 +227,10 @@ nix flake check -L     # what CI runs
 [Developing hermeval](docs/development.md) describes the checks and the
 repository's layout.
 
-Status: early (0.6.17). Tested live on llama.cpp and Ollama (CPU and GPU), on
+Status: beta (0.6.17): the spec format and output files may still change
+before 1.0 ([roadmap](docs/roadmap.md)); every change is in the
+[changelog](CHANGELOG.md), and results written by earlier versions still
+read. Tested live on llama.cpp and Ollama (CPU and GPU), on
 the transformers reference engine (CPU, the full core suite; and GPU), and
 on vLLM and SGLang (NVIDIA RTX 4090 and A40; see the [GPU results](experiments/feasibility/GPU-RESULTS.md) and the
 [review's GPU results](experiments/review-gpu/RESULTS.md)), including multiple

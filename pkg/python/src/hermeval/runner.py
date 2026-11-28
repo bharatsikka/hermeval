@@ -1173,13 +1173,16 @@ def run(
             "text": choices[verdict["predicted"]],
             **verdict,
             # Each choice: its log-probability (summed over its tokens), per
-            # character, whether every token was the most probable one, and
-            # each token with its own log-probability.
+            # character (of `characters`, the text acc_norm divides by: the
+            # choice, or its label when the continuation is the label),
+            # whether every token was the most probable one, and each token
+            # with its own log-probability.
             "choices": [
                 {
                     "text": choice,
                     "continuation": s["continuation"],
                     "logprob": s["logprob"],
+                    "characters": len(t),
                     "logprob_per_character": s["logprob"] / max(len(t), 1),
                     "greedy": s["greedy"],
                     "context_tokens": s["context_tokens"],

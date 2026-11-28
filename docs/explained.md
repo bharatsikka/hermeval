@@ -147,7 +147,9 @@ maths questions. Then we rented a proper graphics card (an NVIDIA RTX 4090)
 for two days and ran two real models (Qwen2.5, a small 1.5B one and a
 larger 7B one) on 500 maths questions, with four of the programs people
 use to run models: llama.cpp, Ollama, vLLM and SGLang. That came to thirty
-runs. An independent reviewer then asked for more, and a second round of
+runs. A review (by an AI model, asked to read hermeval as an evaluation
+expert would; see [Background](background.md#about-the-reviews)) then
+asked for more, and a second round of
 57 runs added a second kind of graphics card (an A40), two more models
 (Mistral, and DeepSeek's reasoning model), a plain "reference" way of
 running a model, and a second kind of question (multiple choice). That is
@@ -192,10 +194,11 @@ in the [GPU results](../experiments/feasibility/GPU-RESULTS.md) and the
 - **Wrapping the question ourselves works on every program.** With
   hermeval wrapping the questions, all four programs received exactly the
   same prompt, down to the last token.
-- **It marks exactly as the best-known tool does.** We ran three standard
-  benchmarks (school maths, science questions and a broad general-knowledge
-  test, 16,533 questions in all) through hermeval and through
-  lm-evaluation-harness, on the same small model. The two marked every
+- **On one small model, on one computer, it marks exactly as the
+  best-known tool does.** We ran three standard benchmarks (school maths,
+  science questions and a broad general-knowledge test, 16,533 questions
+  in all) through hermeval and through lm-evaluation-harness, on the same
+  small model and the same plain way of running it. The two marked every
   single question the same way and gave the same scores, and each of
   hermeval's runs, done twice, gave the same answers both times.
 - **The checks catch mistakes.** When we deliberately told hermeval to

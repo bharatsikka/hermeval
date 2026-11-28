@@ -4,10 +4,11 @@ hermeval is used today **alongside** lm-evaluation-harness: it checks the
 engine, records how a number was produced, and compares setups question by
 question. The aim of the next releases is that a hermeval number on the
 standard benchmarks **is** a harness number, with that evidence attached,
-so that hermeval can be the tool reached for first. This plan follows an
-independent review of hermeval from the point of view of an evaluation
-practitioner who relies on the harness, and that review's comments on a
-first draft of this page.
+so that hermeval can be the tool reached for first. This plan follows a
+review of hermeval from the point of view of an evaluation practitioner who
+relies on the harness, and that review's comments on a first draft of this
+page (reviews by an AI model; see [About the
+reviews](background.md#about-the-reviews)).
 
 ## Principles
 
@@ -16,7 +17,10 @@ first draft of this page.
   against pinned hashes. Downloading is a separate step the user chooses
   (`hermeval fetch-dataset`, or `--fetch` on the suite commands), which
   says what it downloads and from where. Each dataset's licence stays with
-  its source, rather than hermeval redistributing it.
+  its source, rather than hermeval redistributing it. (The experiments'
+  archived answers, kept as evidence beside their results pages, contain
+  rows of the datasets they ran on, with those licences; see
+  [Licences](licences.md#data-and-models-used-in-the-experiments).)
 - **Pin the content, not only the file.** A file's hash changes when a
   dataset is uploaded again, split into other shards or stored in another
   format. Two GSM8K test files with identical rows were found to hash
@@ -80,8 +84,8 @@ guide). Items 4 and 6 are in 0.6.8: `hermeval suite core` and core-1.0
    explained. **Done, and exceeded:** on every question of GSM8K,
    ARC-Challenge and MMLU, the two tools agree on every verdict and pick,
    their log-likelihoods are identical, and so are GSM8K's answers
-   ([the parity results](../experiments/parity-core/RESULTS.md)). Still to
-   come: CI re-checking a small subset.
+   ([the parity results](../experiments/parity-core/RESULTS.md)).
+   Planned, not yet done: CI re-checking a small subset on a schedule.
 
 ## Phase A3: the rest of the core suite
 
@@ -95,7 +99,7 @@ guide). Items 4 and 6 are in 0.6.8: `hermeval suite core` and core-1.0
    - few-shot samples written in the task file;
    - IFEval's rule-based metrics.
 
-## Phase B: GPU evidence (after the repository is public)
+## Phase B: GPU evidence, next
 
 10. **Parity on GPU engines** (vLLM, SGLang) for the suite, refreshed with
     each release.
@@ -110,8 +114,14 @@ guide). Items 4 and 6 are in 0.6.8: `hermeval suite core` and core-1.0
     to give the same answers whatever else is in the batch. The checklist
     says what repeatability that path gives up, and the paired comparison
     shows whether a fast run differs from a careful one.
-14. **1.0:** a frozen spec format and output files, PyPI and a DOI, and
-    task definitions versioned separately from the tool.
+14. **1.0:** a written compatibility policy (the spec format, output
+    files and command line stay compatible within 1.x, with deprecation
+    warnings for at least one minor release, and results from any 1.x
+    release read by every later one), JSON Schemas for the spec and the
+    output files checked in CI, task definitions versioned separately from
+    the tool (as core-1.0 already is), phase B's GPU parity, and some
+    months of public use without a breaking change being needed. PyPI and
+    a DOI come before it, with the first public release.
 15. **Reports only hermeval can give:**
     - which questions changed between two model versions;
     - engine and quantisation audits;

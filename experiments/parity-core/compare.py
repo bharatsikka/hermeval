@@ -14,7 +14,10 @@ picks agreeing), and two direct checks beside it:
 - multiple choice: the largest difference between the two tools'
   log-likelihoods of the same choice of the same question;
 - generation (GSM8K): how many answers are the same text, character for
-  character.
+  character;
+- every task: how many prompts are the same text, by hermeval's
+  `prompt.text_sha256` against the harness's own `prompt_hash` (the
+  SHA-256 of the prompt it sent).
 
 It writes OUT/parity.json (everything) and OUT/parity.md (the tables).
 """
@@ -57,11 +60,16 @@ def direct_checks(run: Path, samples: Path) -> dict:
     for record in first:
         waiting.setdefault(record.get("item_sha256"), []).append(record)
     largest, choices, same_text, texts = 0.0, 0, 0, 0
+    prompts, same_prompt = 0, 0
     for sample in parity.load_samples(samples):
         key = sha256_text(canonical_json(sample.get("doc")))
         if not waiting.get(key):
             continue
         record = waiting[key].pop(0)
+        ours = (record.get("prompt") or {}).get("text_sha256")
+        if ours and sample.get("prompt_hash"):
+            prompts += 1
+            same_prompt += ours == sample["prompt_hash"]
         responses = sample.get("resps") or []
         if isinstance(record.get("choices"), list) and record["choices"]:
             for ours, theirs in zip(record["choices"], responses, strict=False):
@@ -73,7 +81,7 @@ def direct_checks(run: Path, samples: Path) -> dict:
             theirs = responses[0][0] if isinstance(responses[0], list) else responses[0]
             texts += 1
             same_text += record.get("text") == theirs
-    found = {}
+    found = {"prompts_compared": prompts, "prompts_identical": same_prompt}
     if choices:
         found.update(choices_compared=choices, largest_logprob_difference=largest)
     if texts:
@@ -82,10 +90,10 @@ def direct_checks(run: Path, samples: Path) -> dict:
 
 
 def norm_checks(run: Path, samples: Path) -> dict:
-    """acc_norm verdicts and picks on both sides. hermeval 0.6.17's
-    `parity.compare` sets the harness's acc_norm against hermeval's plain
-    acc verdict and pick (`correct`, `predicted`), not `correct_norm` and
-    `predicted_norm`, which the run records; see RESULTS.md."""
+    """acc_norm verdicts and picks on both sides, computed here rather than
+    by `hermeval parity`: an independent check of it. (hermeval 0.6.17's
+    `parity` set the harness's acc_norm against hermeval's plain acc
+    verdict; fixed in 0.7.0. See RESULTS.md.)"""
     first = metrics.load(run)["passes"][0]["records"]
     waiting: dict[str, list[dict]] = {}
     for record in first:
@@ -161,6 +169,8 @@ def main(work: Path, out: Path) -> None:
                 "largest_logprob_difference": 0.0,
                 "texts_compared": 0,
                 "texts_identical": 0,
+                "prompts_compared": 0,
+                "prompts_identical": 0,
                 "levels": set(),
             },
         )
@@ -182,6 +192,8 @@ def main(work: Path, out: Path) -> None:
         )
         total["texts_compared"] += found.get("texts_compared", 0)
         total["texts_identical"] += found.get("texts_identical", 0)
+        total["prompts_compared"] += found.get("prompts_compared", 0)
+        total["prompts_identical"] += found.get("prompts_identical", 0)
         total["levels"].add(found["level"])
     for total in benchmarks.values():
         total["levels"] = sorted(level or "none" for level in total["levels"])
@@ -194,9 +206,9 @@ def main(work: Path, out: Path) -> None:
 
     lines = [
         "| Benchmark | Questions matched | Score, harness | Score, hermeval "
-        "| Verdicts agree | Picks agree | Largest log-prob difference "
-        "| Texts identical | Level |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| Prompts identical | Verdicts agree | Picks agree "
+        "| Largest log-prob difference | Texts identical | Level |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for key, total in benchmarks.items():
         matched = total["matched"]
@@ -204,6 +216,7 @@ def main(work: Path, out: Path) -> None:
             f"| {key} | {matched:,} ({total['unmatched']} unmatched) "
             f"| {100 * total['right_harness'] / matched:.2f}% "
             f"| {100 * total['right_hermeval'] / matched:.2f}% "
+            f"| {share(total['prompts_identical'], total['prompts_compared'])} "
             f"| {share(total['verdicts_agree'], matched)} "
             f"| {share(total['picks_agree'], total['picks_compared'])} "
             + (

@@ -20,7 +20,7 @@ versions = {
 }
 readme_text = (root / "README.md").read_text()
 versions["README.md BibTeX"] = re.search(r"^  version = \{([^}]+)\},", readme_text, re.M).group(1)
-versions["README.md status"] = re.search(r"^Status: early \(([^)]+)\)", readme_text, re.M).group(1)
+versions["README.md status"] = re.search(r"^Status: [a-z]+ \(([^)]+)\)", readme_text, re.M).group(1)
 if len(set(versions.values())) != 1:
     problems.append(f"versions differ: {versions}")
 version = versions["pyproject.toml"]
@@ -61,6 +61,11 @@ else:
     errors, warnings = spec_problems(spec)
     problems += [f"docs/usage.md example spec: {message}" for message in errors + warnings]
 
+# The quick start's example file is the usage guide's example.
+quickstart = (root / "examples/quickstart.toml").read_text()
+if example and tomllib.loads(quickstart) != tomllib.loads(example.group(1)):
+    problems.append("examples/quickstart.toml differs from docs/usage.md's example spec")
+
 # The spec reference documents every key hermeval knows.
 outputs = (root / "docs/outputs.md").read_text()
 reference = outputs.split("## The spec", 1)[1].split("\n## ", 1)[0]
@@ -95,7 +100,10 @@ if locked["version"] != version:
 
 
 def requirement(text, extra=None):
-    name, specifier = re.match(r"^([A-Za-z0-9_.-]+)\s*(.*)$", text).groups()
+    # name[extras] specifier ; marker: the lock records the name and the
+    # specifier (extras and markers would need a fuller parser).
+    text = text.split(";", 1)[0]
+    name, specifier = re.match(r"^([A-Za-z0-9_.-]+)\s*(?:\[[^\]]*\])?\s*(.*)$", text).groups()
     return (name.lower(), extra, specifier.strip() or None)
 
 

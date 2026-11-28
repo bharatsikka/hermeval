@@ -259,6 +259,7 @@ def test_choices_scored_by_log_probability(
     assert first["continuation"] == " Paris" and len(first["tokens"]) == 6
     assert first["logprob"] == pytest.approx(-0.6) and first["greedy"] is True
     assert first["logprob_per_character"] == pytest.approx(-0.6 / 5)
+    assert first["characters"] == 5  # what acc_norm divides by
     body = engine.scored[-1]
     if engine_name == "vllm":
         assert body["echo"] and body["max_tokens"] == 0 and body["logprobs"] == 1

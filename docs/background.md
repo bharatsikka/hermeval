@@ -26,11 +26,13 @@ The studies hermeval builds on, what our own runs found, which inputs hermeval v
 | On 378 MMLU questions against the same vLLM server, hermeval and lm-evaluation-harness picked the same choice on every one | review E9 |
 | `hermeval suite core` against lm-evaluation-harness 0.4.13 on every question of GSM8K (1,319), ARC-Challenge (1,172) and MMLU (14,042), Qwen2.5-0.5B on the transformers reference engine (CPU): the same verdict and pick on every question (ARC by acc and acc_norm), identical log-likelihoods for all 60,855 choices, the same text for every GSM8K answer, so the same scores; all 59 runs *hermetic* | parity |
 
-Our findings come from two GPU rounds and a CPU parity run. The first: 30 runs on one RTX 4090 and
+Our findings come from two GPU rounds and a CPU parity run. The first: 30
+runs on one RTX 4090 and
 six repeated on a second, Qwen2.5 1.5B and 7B, 500 GSM8K questions scored
 zero-shot by the last number, with llama.cpp, Ollama, vLLM and SGLang (the
 [GPU results](../experiments/feasibility/GPU-RESULTS.md)). The second,
-which an independent review asked for ("review" above): 57 specs on RTX
+which a review asked for ("review" above; see [About the
+reviews](#about-the-reviews)): 57 specs on RTX
 4090s and A40s, adding a reasoning model (DeepSeek-R1-Distill-Qwen-7B) and
 a model whose template writes a start token (Mistral-7B-Instruct-v0.3),
 the transformers reference engine, matched precisions and MMLU (the
@@ -44,6 +46,18 @@ Qwen2.5-0.5B on the reference engine (the
 [parity results](../experiments/parity-core/RESULTS.md), whose hypotheses
 were set before the run). See also the earlier [CPU
 feasibility runs](../experiments/feasibility/README.md).
+
+### About the reviews
+
+"Review" and "review N" (in these pages and the changelog) are reviews of
+hermeval written by an AI model, Claude, in sessions separate from the one
+developing it. Each was asked to read hermeval as an evaluation
+practitioner or a researcher would, against the literature and other
+tools; some ran engines themselves, on this Mac or on rented GPUs, and the
+parity run was checked by one against the raw files with code of its own.
+They are not reviews by people, and not peer review. What they asked for
+is meant to stand on its own: hypotheses written down before each run, the
+raw answers and logs archived, and scripts that remake every table.
 
 **"Equivalent" means within ±5 points, and that margin is wide.** The
 second round's plan chose ±5 points because, with 500 questions and the

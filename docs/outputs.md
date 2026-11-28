@@ -384,7 +384,7 @@ One line per answer:
 | `text` | the answer |
 | `predicted`, `expected`, `correct` | the value read from the answer (null if none was found), the reference value, the verdict; for multiple choice, the labels (by letter) or the indexes (by probability) of the chosen and the right choice |
 | `graded` | `token_f1`, `rouge_l`, `bleu`: the answer's value from 0 to 1 (the best over several references) |
-| `choices` | `multiple_choice`: the choices; `choice_logprob`: each choice with its `continuation` (the text scored), `logprob` (summed over its tokens), `logprob_per_character`, `greedy` (whether each of its tokens was the most probable), `context_tokens`, and every `tokens` entry with its id, text and log-probability |
+| `choices` | `multiple_choice`: the choices; `choice_logprob`: each choice with its `continuation` (the text scored), `logprob` (summed over its tokens), `characters` (the length acc_norm divides by: the choice's text, or its label when the label is the continuation; since 0.7.0), `logprob_per_character`, `greedy` (whether each of its tokens was the most probable), `context_tokens`, and every `tokens` entry with its id, text and log-probability |
 | `correct_norm`, `predicted_norm` | `choice_logprob`: the verdict and the pick by log-probability per character (the harness's acc_norm) |
 | `finish_reason` | why the engine stopped; `length` means the answer was cut off |
 | `prompt_tokens`, `completion_tokens` | the engine's own token counts |

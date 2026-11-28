@@ -70,8 +70,10 @@ llama-server -m "$PWD/model.gguf" --port 8080 -c 4096 -np 1 --alias my-model
 ```
 
 Write the spec in the browser (it creates `run.toml`, starts with the first
-20 questions, and fills in the hashes it observes), or by hand by copying
-the [example below](#configuration):
+20 questions, and fills in the hashes it observes), or start from the
+[example below](#configuration), which is also
+[examples/quickstart.toml](../examples/quickstart.toml) (`hermeval pin
+run.toml` fills in its hashes):
 
 ```sh
 hermeval ui

@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
+#
+# The quick start's spec: 20 GSM8K questions on llama.cpp with
+# Qwen2.5-0.5B-Instruct (see the README, or docs/usage.md, "Quick start, in
+# full"). Put it beside model.gguf and questions.jsonl (paths in [local] are
+# relative to this file), then:
+#
+#   hermeval check run.toml    # prints the checklist and the hashes to fill in
+#   hermeval pin run.toml      # writes the observed hashes into this file
+#   hermeval run run.toml --out results
+#
+# The same spec, annotated key by key, is in docs/usage.md (Configuration).
+
+[run]                          # a label; not part of the spec's hash
+name = "qwen-llamacpp-q4"
+
+[local]                        # required: paths on this machine; not part of the hash
+endpoint = "http://127.0.0.1:8080/v1"
+dataset_path = "questions.jsonl"
+model_path = "model.gguf"      # optional: lets hermeval read the chat template
+
+[engine]                       # required
+name = "llama.cpp"             # llama.cpp, ollama, vllm, sglang or hosted
+version = "9190"               # checked against what the engine reports
+flags = "-c 4096 -np 1"        # how it was started
+
+[model]                        # required
+name = "my-model"              # requested under this name (served_name if it differs)
+format = "gguf"
+quantisation = "Q4_K_M"
+weights_sha256 = ""            # from `hermeval check` or `hermeval weights model.gguf`
+
+[dataset]                      # required: JSON Lines, one question per line
+name = "gsm8k"
+items = 20                     # optional: the first N; leave out for all
+sha256 = ""                    # from `hermeval check`
+licence = "MIT"                # the dataset's own licence, from its card
+
+[prompt]                       # required
+system = "Solve the problem step by step. End with the final number alone on the last line."
+template = "{question}"
+render = "engine"              # or "hermeval" (chat template applied here), or "plain"
+# tokens_sha256 = ""           # optional: pins the rendered tokens
+
+[settings]                     # required: sent with every request
+temperature = 0.0
+seed = 0
+max_tokens = 512
+cache_prompt = false           # llama.cpp: no reuse of work between requests
+# logprobs = true              # token probabilities, for token-level comparison
+# top_logprobs = 5             # (much slower on llama.cpp; turn on for a few questions)
+stream = true                  # optional: time to first token and between tokens
+
+[scoring]                      # optional; see "Other kinds of task" below
+method = "gsm8k"               # or last_number, exact_match, regex, token_f1,
+                               # rouge_l, bleu, multiple_choice, choice_logprob
+
+[determinism]                  # optional
+repeats = 1                    # 2 or more to see whether the answers repeat
+# seeds = [0, 1, 2]            # one pass per seed; at temperature 0 they add only time
+cold_start = false             # Ollama: unload the model before each request
+
+[batching]                     # optional
+concurrency = 1                # requests in flight at once
+
+[hardware]                     # optional: needed for the hermetic level
+gpu_count = 0                  # or gpu = "RTX 4090" and gpu_count = 1

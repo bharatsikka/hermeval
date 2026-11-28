@@ -57,11 +57,14 @@ fi
 hermeval suite verify core --data data
 
 # 2. One engine spec per lane: engine.toml with the lane's port, the model
-#    path from here, and this machine's hardware.
+#    path from here, the version the reference server will report (the
+#    hermeval it is installed from), and this machine's hardware.
+engine_version="hermeval-reference-$("$reference/python" -c 'import hermeval; print(hermeval.__version__)')"
 for lane in $(seq 0 $((lanes - 1))); do
   port=$((9100 + lane))
   sed -e "s#127.0.0.1:[0-9]*#127.0.0.1:$port#" \
       -e "s#^model_path = .*#model_path = \"models/Qwen2.5-0.5B\"#" \
+      -e "s#^version = \"hermeval-reference-.*\"#version = \"$engine_version\"#" \
       "$here/engine.toml" >"engine-$lane.toml"
   python3 - "engine-$lane.toml" <<'EOF'
 import json, sys

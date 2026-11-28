@@ -2,15 +2,19 @@
 # package (which runs its tests), builds it again with the browser UI, and
 # runs ruff, all in the Nix sandbox. Nothing is installed with pip.
 #
-# The same check on macOS (Apple Silicon), run by hand: from Actions > CI on
-# macOS > Run workflow, or `gh workflow run macos.yml --ref <branch>`. Run it
-# on a pull request that changes flake.nix or flake.lock (package
-# definitions, the overrides for Macs, the pinned nixpkgs), and before a
-# release. A change to the Python code alone behaves the same on both
-# systems.
+# The same check on macOS (Apple Silicon): on a pull request that changes
+# flake.nix or flake.lock (package definitions, the overrides for Macs, the
+# pinned nixpkgs) or this file, on a release tag, and by hand (Actions > CI
+# on macOS > Run workflow, or `gh workflow run macos.yml --ref <branch>`).
+# A change to the Python code alone behaves the same on both systems.
 name: CI on macOS
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: [flake.nix, flake.lock, .github/workflows/macos.yml]
+  push:
+    tags: ["v*"]
   workflow_dispatch:
 
 # A newer push to the same branch or pull request replaces the run in
@@ -25,6 +29,7 @@ permissions:
 
 jobs:
   nix-flake-check:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
