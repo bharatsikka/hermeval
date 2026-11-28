@@ -6,7 +6,7 @@ What hermeval checks on each engine, how each is installed, and what has been te
 
 | | llama.cpp | Ollama | vLLM | SGLang | Reference (`transformers`) | Hosted |
 |---|---|---|---|---|---|---|
-| Installed by | Nix | Nix | uv lock file | uv lock file | `pip install "hermeval[reference]"` | the provider |
+| Installed by | Nix | Nix | uv lock file | uv lock file | `engines/transformers/uv.lock` (pinned), or `pip install "hermeval[reference]"` (unpinned; Linux or an Apple-silicon Mac) | the provider |
 | Weights verified | file it loaded | blob it serves | model directory | model directory | model directory | no |
 | Rendered tokens reported | yes | no | yes | no | yes | no |
 | Finished text (`render = "hermeval"`) | `/v1/completions` | native API, raw mode | `/v1/completions` | `/v1/completions` | `/v1/completions` | `/v1/completions` |

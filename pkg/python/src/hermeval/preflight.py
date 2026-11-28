@@ -2505,12 +2505,20 @@ def _environment(add) -> None:
     revision = os.environ.get("HERMEVAL_NIX_REVISION")
     from_store = runs_from_store()
     if not revision:
+        installed = "site-packages" in Path(__file__).resolve().parts
         add(
             "environment",
             WARNING,
-            "not in hermeval's Nix environment: the environment is not pinned",
-            "Run inside `nix develop github:bharatsikka/hermeval` (`#ui` for the "
-            "UI), or use `nix run github:bharatsikka/hermeval` (`#ui`)",
+            (
+                "hermeval was installed with pip, so its own environment (its "
+                "Python and libraries) is not pinned: verified is the most "
+                "this installation can reach"
+                if installed
+                else "not in hermeval's Nix environment: the environment is not pinned"
+            ),
+            "For hermetic, run hermeval from its Nix flake: `nix run "
+            "github:bharatsikka/hermeval` (`#ui` for the UI), or inside `nix "
+            "develop github:bharatsikka/hermeval`",
         )
     elif revision.endswith("-dirty") or revision == "unknown":
         add(

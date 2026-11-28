@@ -125,7 +125,7 @@ The last line is the run's **level**, and what it needs for the next one:
 |---|---|
 | declared | the spec is complete and nothing blocks the run |
 | verified | the dataset, the weights the engine reports it loaded, and the rendered prompt are pinned by hash and match |
-| hermetic | also the hardware is pinned, the engine's build identified, hermeval's environment pinned, the settings ask for repeatable answers, a deterministic mode needed for batching is seen running, and the run's repeats (2 or more) gave identical answers |
+| hermetic | also the hardware is pinned, the engine's build identified, hermeval's environment pinned (hermeval run from its Nix flake; see [pip or Nix?](install.md#pip-or-nix)), the settings ask for repeatable answers, a deterministic mode needed for batching is seen running, and the run's repeats (2 or more) gave identical answers |
 | reproduced | `hermeval report` found the same spec, run hermetically by another installation of hermeval, with byte-identical answers; "on another machine" when the recorded hardware differs, "on another installation (same hardware type)" when it does not |
 
 An item the checklist accepts on the spec's word, because the engine does

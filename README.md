@@ -82,8 +82,11 @@ opens the browser UI with nothing installed, and
 llama.cpp, Ollama and uv. With pip (Python 3.12+, bring your own engine):
 
 ```sh
-pip install "git+https://github.com/bharatsikka/hermeval#subdirectory=pkg/python"
+pip install hermeval            # or "hermeval[ui]" for the browser UI
 ```
+
+pip runs every check and reaches *verified*; *hermetic* needs the Nix flake
+([pip or Nix?](docs/install.md#pip-or-nix)).
 
 [Installing hermeval](docs/install.md) has every option, the flake overlay
 and the supported systems; [Supported engines](docs/engines.md) covers GPUs.
@@ -129,7 +132,7 @@ Each run gets a level, and the checklist says what the next one needs:
 |---|---|
 | declared | the spec is complete and nothing blocks the run |
 | verified | the dataset, the weights the engine reports it loaded, and the rendered prompt are pinned by hash and match |
-| hermetic | also the hardware is pinned (on a CPU, the processor), the engine's build verified (a container image by digest, hermeval's lock file, or its Nix build), hermeval's environment pinned, the settings ask for repeatable answers, a deterministic mode needed for batching is seen running, and the run's repeats (2 or more) gave identical answers |
+| hermetic | also the hardware is pinned (on a CPU, the processor), the engine's build verified (a container image by digest, hermeval's lock file, or its Nix build), hermeval's environment pinned (with hermeval run from its Nix flake), the settings ask for repeatable answers, a deterministic mode needed for batching is seen running, and the run's repeats (2 or more) gave identical answers |
 | reproduced | `hermeval report` found the same spec (apart from its hardware), run hermetically by another installation of hermeval, with byte-identical answers; "on other hardware" when the GPU models differ, "on another machine" when other recorded hardware differs, "on another installation (same hardware type)" when nothing does |
 
 No level says the score is right ([more](docs/outputs.md#hermetic)).

@@ -186,13 +186,13 @@ copyright notices are reproduced in [NOTICE](../NOTICE), as those licences
 require.
 
 The answers and logs of the larger runs are kept outside git, as data
-attached to GitHub prereleases (`review-gpu-results`,
-`parity-core-results`): they are the evidence for the results pages, not a
-way of distributing the datasets, which hermeval never does (see the
+attached to GitHub releases (the v0.2.0 release's GPU results, and the
+prereleases `review-gpu-results` and `parity-core-results`): they are the
+evidence for the results pages, not a way of distributing the datasets, which hermeval never does (see the
 [roadmap's principles](roadmap.md#principles)). They contain rows of GSM8K
 and MMLU (MIT) and, in `parity-core-results`, of ARC-Challenge
 (CC-BY-SA-4.0: the files derived from it are under that licence, with
-attribution to the Allen Institute for AI). Each prerelease names its
+attribution to the Allen Institute for AI). Each of these releases names its
 datasets, their sources and licences, and carries a `LICENCES.txt`.
 
 ## Research cited

@@ -10,6 +10,8 @@ It changes, in place:
 - `pkg/python/src/hermeval/__init__.py`: `__version__`
 - `CITATION.cff`: `version` and `date-released`
 - `README.md`: the version in the BibTeX entry and the status line
+- `docs/install.md`, `docs/offline.md`: the examples that pin a tag
+  (`github:bharatsikka/hermeval/v<version>`)
 - `engines/transformers/uv.lock`: hermeval's own version, which the lock
   records (`uv sync --locked` refuses a lock that names another one; re-run
   `uv lock` there when hermeval's dependencies change)
@@ -74,6 +76,16 @@ def release(root: pathlib.Path, version: str, today: str) -> str:
     readme = root / "README.md"
     replace_one(readme, r"^  version = \{[^}]+\},", f"  version = {{{version}}},")
     replace_one(readme, r"^Status: ([a-z]+) \([^)]+\)", f"Status: \\1 ({version})")
+    for page in ("docs/install.md", "docs/offline.md"):
+        path = root / page
+        page_text, count = re.subn(
+            r"github:bharatsikka/hermeval/v\d+\.\d+\.\d+",
+            f"github:bharatsikka/hermeval/v{version}",
+            path.read_text(),
+        )
+        if not count:
+            raise ValueError(f"{path}: no github:bharatsikka/hermeval/v<version> example")
+        path.write_text(page_text)
     replace_one(
         root / "engines/transformers/uv.lock",
         r'^(name = "hermeval"\nversion = )"[^"]+"',

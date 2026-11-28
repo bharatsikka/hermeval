@@ -15,6 +15,8 @@ result can always be traced to the code that produced it.
 | `CITATION.cff` | `version` and `date-released` |
 | `README.md` | the BibTeX entry and the status line |
 | `CHANGELOG.md` | a dated section per version |
+| `docs/install.md`, `docs/offline.md` | the examples that pin a tag (`github:bharatsikka/hermeval/v<version>`) |
+| `engines/transformers/uv.lock` | hermeval's version, as the reference engine's lock records it |
 
 `nix flake check` fails if they disagree, and it runs the release script on
 a copy of the repository to make sure the script keeps them in step.
@@ -45,11 +47,24 @@ Every pull request that changes what users see adds a line to the
    ```
 
    The release workflow checks that the tag matches the version, runs every
-   check, and publishes a GitHub release with that version's changelog
-   section as its notes.
+   check, publishes a GitHub release with that version's changelog section
+   as its notes, and then publishes the wheel and the source distribution
+   to PyPI. Zenodo, connected to the repository, archives the GitHub
+   release and gives it a DOI.
 
 4. Anyone can then use exactly this version, for example
    `nix run github:bharatsikka/hermeval/v0.2.0#ui`, or the tag as a flake
    input.
 
-PyPI is not used yet; it comes when the repository is public.
+## PyPI
+
+The `pypi` job of the release workflow publishes by
+[trusted publishing](https://docs.pypi.org/trusted-publishers/): PyPI
+accepts the upload because it comes from `release.yml` in this repository,
+in the GitHub environment `pypi`, so no token is stored anywhere. It is set
+up once: on PyPI, add a publisher for the project `hermeval` (before its
+first release, a "pending" publisher) with the owner `bharatsikka`, the
+repository `hermeval`, the workflow `release.yml` and the environment
+`pypi`; on GitHub, create the environment `pypi` (Settings, Environments).
+A tag pushed without that setup still makes the GitHub release; only the
+`pypi` job fails, and it can be re-run once the publisher exists.

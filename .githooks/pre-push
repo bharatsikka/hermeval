@@ -1,8 +1,9 @@
 #!/bin/sh
 # Refuse a push to main: changes go through a pull request.
 #
-# GitHub can enforce this itself only for public repositories or on a paid
-# plan, so this hook does it on each machine. Enable it once per checkout:
+# The rule itself is the branch protection on GitHub; this hook is a local
+# convenience that stops the mistake before it reaches the server. Enable it
+# once per checkout:
 #
 #   git config core.hooksPath .githooks
 while read -r local_ref local_sha remote_ref remote_sha; do

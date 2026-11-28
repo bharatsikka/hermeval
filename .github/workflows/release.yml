@@ -3,7 +3,8 @@
 #
 # A release: pushing a tag such as v0.2.0 checks that the tag matches the
 # version in the code, runs every check, and publishes a GitHub release with
-# that version's changelog section as its notes. See docs/releasing.md.
+# that version's changelog section as its notes, then publishes the package
+# to PyPI. See docs/releasing.md.
 name: Release
 
 on:
@@ -48,3 +49,28 @@ jobs:
             on { print }
           ' CHANGELOG.md > notes.md
           gh release create "$GITHUB_REF_NAME" --title "hermeval $version" --notes-file notes.md --verify-tag
+
+  # The same version on PyPI, by trusted publishing: PyPI accepts the upload
+  # because it comes from this workflow in this repository, in the `pypi`
+  # environment, so no token is stored. The publisher is set up once on
+  # PyPI (docs/releasing.md).
+  pypi:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: pypi
+      url: https://pypi.org/project/hermeval/
+    permissions:
+      contents: read
+      id-token: write  # trusted publishing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+      - name: Build the wheel and the source distribution
+        run: nix develop -c uv build pkg/python --out-dir dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist

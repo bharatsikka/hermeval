@@ -13,6 +13,15 @@ that produced it.
 
 ## [Unreleased]
 
+The first public release. hermeval runs a question set against an LLM
+inference engine, records everything the score depends on, checks it
+against what the engine reports, and compares runs answer by answer. With
+it, `hermeval suite core` gives lm-evaluation-harness 0.4.13's verdict on
+every question of GSM8K, ARC-Challenge and MMLU, on the CPU reference
+engine. The status is beta: the spec format and output files may still
+change before 1.0. Versions 0.1 to 0.6 were developed in a private
+repository, in about two weeks, which is why the tag list is long.
+
 ### Fixed
 
 From the CPU parity run of `suite core` against lm-evaluation-harness
@@ -49,8 +58,26 @@ goes public):
   (hermeval's `prompt.text_sha256` against the harness's `prompt_hash`):
   all 16,533 are the same.
 
+From review 19 (the whole repository on launch day, and hermeval installed
+with pip):
+
+- Installed with pip in a virtual environment inside another project's
+  repository, hermeval recorded that project's commit as its own
+  `hermeval_revision`. It now reads git only in its own checkout, and
+  otherwise records none; resuming a run then also compares
+  `hermeval_version`, so an upgrade between two halves of a run is caught.
+- The `reference` extra asks for `torch>=2.6` and `transformers>=5`, so pip
+  refuses a platform without them (Intel Macs) instead of installing a pair
+  that fails on import.
+- The environment item tells a pip install what it is: its own environment
+  is not pinned, *verified* is the most it can reach, and the fix is to run
+  hermeval from its Nix flake.
+
 ### Added
 
+- hermeval on PyPI: `pip install hermeval`. The release workflow publishes
+  each tagged version by trusted publishing; the package page, classifiers
+  and project links are filled in.
 - `examples/quickstart.toml`, the quick start's spec, which the README's
   quick start downloads; the consistency check keeps it equal to the usage
   guide's example.
@@ -77,6 +104,10 @@ goes public):
   in separate sessions ([About the reviews](docs/background.md#about-the-reviews)),
   and "independent" is gone; the section also says that hermeval was
   developed with the help of AI models of the same kind.
+- "pip or Nix?" in the install guide, linked from the README and the
+  levels: both run every check; *hermetic* needs the Nix flake.
+- The release script also moves the tag examples in the install and
+  offline guides.
 - The install guide and the roadmap say that a pip install reaches
   *verified* at most, because only Nix pins hermeval's own environment, and
   that accepting a locked pip environment is a known limitation that may
@@ -126,7 +157,7 @@ for multiple choice):
 ### Fixed
 
 From the sixteenth review, of 0.6.15 on llama-server, Ollama and
-proxies of the reviewer's own:
+proxies written for the review:
 
 - Multiple choice by probability scored a context whose template writes the
   start token with two (vLLM, SGLang), and 0.6.15 no longer warned about it

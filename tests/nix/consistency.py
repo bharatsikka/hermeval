@@ -154,7 +154,11 @@ with tempfile.TemporaryDirectory() as scratch:
             p for p in tomllib.loads((copy / "engines/transformers/uv.lock").read_text())["package"]
             if p["name"] == "hermeval"
         )["version"]
-        if moved != after or relocked != after or f"## [{after}] - 2030-01-02" not in log or 'date-released: "2030-01-02"' not in cff:
+        pinned_tags = all(
+            f"hermeval/v{after}" in (copy / page).read_text()
+            for page in ("docs/install.md", "docs/offline.md")
+        )
+        if moved != after or relocked != after or not pinned_tags or f"## [{after}] - 2030-01-02" not in log or 'date-released: "2030-01-02"' not in cff:
             problems.append("tools/release.py did not update every place")
         if version != "0.0.1" and f"compare/v{version}...v{after}" not in log:
             problems.append("tools/release.py did not link the comparison with the previous release")

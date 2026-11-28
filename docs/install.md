@@ -52,27 +52,34 @@ Supported systems: `x86_64-linux`, `aarch64-linux`, `x86_64-darwin`,
 Python 3.12 or later; bring your own engine.
 
 ```sh
+pip install hermeval
+pip install "hermeval[ui]"     # with the browser UI
+```
+
+The latest commit, before it is released:
+
+```sh
 pip install "git+https://github.com/bharatsikka/hermeval#subdirectory=pkg/python"
 ```
 
-With the UI:
+### pip or Nix?
 
-```sh
-pip install "hermeval[ui] @ git+https://github.com/bharatsikka/hermeval#subdirectory=pkg/python"
-```
+Both run every check: the weights, the dataset and the rendered prompt are
+hashed and verified against the engine however hermeval is installed, the
+settings are checked, and runs are compared answer by answer. So a pip
+install reaches *verified*. *Hermetic* also needs hermeval's own
+environment pinned (its Python and every library, exactly as one commit
+specifies), and today only its Nix flake does that: pip installs whatever
+versions the machine resolves. With pip, the checklist says so
+("environment: hermeval was installed with pip, so its own environment ...
+is not pinned") and the run stays at *verified*.
 
-hermeval is not on PyPI yet, so `pip install hermeval` does not work.
-
-**A pip install reaches *verified* at most, not *hermetic*.** Everything
-works the same way: the weights, the dataset and the prompts are hashed and
-checked against the engine, the settings are checked, and runs are compared
-answer by answer. But *hermetic* also needs hermeval's own environment
-pinned (the Python and every library, exactly as one commit specifies), and
-today only Nix provides that: pip installs whatever versions the machine
-resolves. The checklist says so ("environment: not in hermeval's Nix
-environment") with the fix, which is to run the same spec in `nix develop
-github:bharatsikka/hermeval`. Accepting a locked pip environment (installed
-from a lock file with hashes, and checked at run time) is a known
+Use pip to add hermeval to an existing Python setup; use Nix (`nix run
+github:bharatsikka/hermeval`, or `nix develop`) when a run should be
+*hermetic*. The same spec works with both. The reference engine's pinned
+build comes from `engines/transformers/uv.lock`, not from the pip extra
+`hermeval[reference]`. Counting a locked pip environment (installed from a
+lock file with hashes, and checked at run time) for *hermetic* is a known
 limitation that may be lifted; see the [roadmap](roadmap.md).
 
 For llama.cpp and Ollama built for NVIDIA GPUs, and for vLLM and SGLang, see [Supported engines](engines.md).
