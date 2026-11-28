@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Bharat Sikka
+# SPDX-License-Identifier: Apache-2.0
 # The parity runs: hermeval's `suite core` against lm-evaluation-harness
 # 0.4.13 on the reference engine (Qwen2.5-0.5B, fp32, CPU), compared
 # question by question with `hermeval parity` (see README.md).
