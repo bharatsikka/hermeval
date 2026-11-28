@@ -111,9 +111,11 @@ guide). Items 4 and 6 are in 0.6.8: `hermeval suite core` and core-1.0
 13. **Hermetic without Nix, if it can be made sound:** a pip install
     reaches *verified* at most today, because only Nix pins hermeval's own
     environment. A locked pip environment (installed from a lock file with
-    hashes, checked at run time against what is installed) could count,
-    perhaps as a weaker, named form of *hermetic*, since the interpreter
-    and system libraries are outside the lock. A known limitation of the
+    hashes, checked at run time against what is installed) could count:
+    the same *hermetic*, with its basis (Nix or the lock) recorded in the
+    manifest and the checklist, as the engine's build already is; the
+    interpreter and system libraries are outside the lock, but they can
+    hardly change what hermeval itself computes. A known limitation of the
     first public release.
 
 ## Phase C: speed, stability, and what only hermeval does (towards 1.0)

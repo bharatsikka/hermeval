@@ -78,3 +78,28 @@ def test_resuming_with_another_version_is_refused(tmp_path):
     with pytest.raises(ValueError, match="hermeval version: 0.7.0 then, 0.7.1 now"):
         runner._same_build(path, {**record, "hermeval_version": "0.7.1"}, False)
     runner._same_build(path, dict(record), False)  # the same version resumes
+
+
+def test_the_environment_item_names_the_kind_of_installation(monkeypatch):
+    from hermeval import preflight
+
+    monkeypatch.delenv("HERMEVAL_NIX_REVISION", raising=False)
+
+    def message(path):
+        monkeypatch.setattr(preflight, "__file__", path)
+        found = []
+        preflight._environment(
+            lambda name, status, text, *rest, **kw: found.append(text)
+        )
+        return found[0]
+
+    pip = message(
+        "/home/someone/.venv/lib/python3.12/site-packages/hermeval/preflight.py"
+    )
+    assert "installed with pip" in pip
+    store = message(
+        "/nix/store/abc-hermeval/lib/python3.12/site-packages/hermeval/preflight.py"
+    )
+    assert "runs from the Nix store" in store and "pip" not in store
+    checkout = message("/home/someone/hermeval/pkg/python/src/hermeval/preflight.py")
+    assert "not in hermeval's Nix environment" in checkout

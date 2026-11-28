@@ -2124,6 +2124,19 @@ def server_with_runs(
             if status in ("run", "fetch"):
                 reactive.invalidate_later(1)
             if not status:
+                saved = L.saved_suite_summary(suite_paths()[1])
+                if saved:
+                    from hermeval import core
+
+                    return tags.div(
+                        tags.div(
+                            "The last suite run saved in the results folder. Run "
+                            "the suite to continue or repeat it.",
+                            class_="hv-status neutral",
+                        ),
+                        _report_table(core.as_markdown(saved)),
+                        class_="hv-run",
+                    )
                 return tags.div(
                     "No suite run yet. Save the spec, check the data, then press "
                     "Run the suite.",

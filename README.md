@@ -10,26 +10,29 @@
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pkg/python/pyproject.toml)
 [![Nix flake](https://img.shields.io/badge/nix-flake-5277C3.svg?logo=nixos&logoColor=white)](flake.nix)
 
-**Hermetic LLM evaluation.** hermeval runs a question set against an LLM
-inference engine and records what the result depends on: the weights, the
-engine and its version, the dataset, the sampling settings, the prompt as
-the model receives it, the hardware and the software environment are
-declared in a spec or recorded from the machine, and stored with every
-answer. Where the engine can report it (the weights file it loaded, the
-rendered prompt, its default settings, how it was started), hermeval checks
-the declaration against the engine before the first question and refuses to
-run on a mismatch. Runs can then be compared answer by answer and token by
-token. [What is verified](docs/background.md#what-is-verified-and-what-is-only-declared)
-lists which inputs are checked, which are only declared, and which are not
-covered.
+**Hermetic LLM evaluation.** The same model on the same benchmark can
+score differently depending on the inference engine that serves it: by up
+to 16.6 points in one recent study, most of it from engine defaults no one
+had declared ([Pape et al., 2026](docs/background.md#references)). A score
+is only as good as the record of what produced it.
 
-Published studies show that the choice of inference engine can move
-benchmark scores by up to 16.6 points, most of it from engine defaults no
-one had declared ([Pape et al., 2026](docs/background.md#references)).
+hermeval runs a question set against an LLM inference engine and records
+what the result depends on: the weights, the engine and its version, the
+dataset, the sampling settings, the prompt as the model receives it, the
+hardware and the software environment. Where the engine can report it (the
+weights it loaded, the rendered prompt, its default settings, how it was
+started), hermeval checks the declaration against the engine before the
+first question and refuses to run on a mismatch. Runs can then be compared
+answer by answer and token by token, and `hermeval suite core` gives
+lm-evaluation-harness's numbers on GSM8K, ARC-Challenge and MMLU with that
+record attached ([parity](#what-we-found)).
+
 hermeval applies the build-system notion of hermeticity to LLM evaluation:
 it implements most of the reporting recommended by Pape et al. and related
-work, and verifies the parts that engines expose against what the engine
-reports, rather than relying on what the user declares.
+work, and verifies what engines expose rather than relying on what the
+user declares. [What is verified](docs/background.md#what-is-verified-and-what-is-only-declared)
+lists which inputs are checked, which are only declared, and which are not
+covered.
 
 > **New to LLM evaluation?** [hermeval, explained simply](docs/explained.md)
 > introduces evaluations, why scores move between setups, and what hermeval
@@ -118,8 +121,9 @@ or `hermeval ui` in the shell with the UI, `nix develop
 github:bharatsikka/hermeval#ui`); the annotated example in
 [Using hermeval](docs/usage.md) explains every line.
 
-The example asks 20 questions; on a laptop's CPU the run takes about 5 to
-10 minutes. New to hermeval? `hermeval guide`, or the UI's **Start here**
+The example asks 20 questions twice, so that hermeval can see whether
+every answer repeats; on a laptop's CPU the run takes about 10 to 20
+minutes, and in the hermeval shell it can reach *hermetic*. New to hermeval? `hermeval guide`, or the UI's **Start here**
 tab, explains the steps in a few minutes. [Using hermeval](docs/usage.md)
 has the quick start in full, the command line, the spec file and what a
 run writes.

@@ -57,7 +57,7 @@ method = "gsm8k"               # or last_number, exact_match, regex, token_f1,
                                # rouge_l, bleu, multiple_choice, choice_logprob
 
 [determinism]                  # optional
-repeats = 1                    # 2 or more to see whether the answers repeat
+repeats = 2                    # twice: hermetic needs the answers to repeat
 # seeds = [0, 1, 2]            # one pass per seed; at temperature 0 they add only time
 cold_start = false             # Ollama: unload the model before each request
 

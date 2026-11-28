@@ -71,10 +71,13 @@ with pip):
   that fails on import.
 - The environment item tells a pip install what it is: its own environment
   is not pinned, *verified* is the most it can reach, and the fix is to run
-  hermeval from its Nix flake.
+  hermeval from its Nix flake. hermeval run from the Nix store outside the flake's shell or
+  app (`nix shell`, `nix profile install`, an overlay) is told that instead.
 
 ### Added
 
+- The Suite tab shows the last run saved in its results folder when the
+  session has not run the suite yet, rather than nothing.
 - hermeval on PyPI: `pip install hermeval`. The release workflow publishes
   each tagged version by trusted publishing; the package page, classifiers
   and project links are filled in.
@@ -125,6 +128,13 @@ with pip):
   compatibility policy, JSON Schemas, GPU parity); PyPI and a DOI with the
   first public release.
 - The status line reads "beta", and the release script keeps the word.
+- The README opens with the problem (engines move scores, mostly through
+  undeclared defaults), then what hermeval does about it.
+- The quick start's spec asks twice (`repeats = 2`), so that a newcomer's
+  first run can reach *hermetic* from the Nix shell; about 10 to 20
+  minutes on a laptop's CPU.
+- The Suite screenshot shows the parity run's results instead of a
+  two-question smoke run.
 
 ## [0.6.17] - 2026-11-27
 

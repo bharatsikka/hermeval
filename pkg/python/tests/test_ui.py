@@ -421,3 +421,13 @@ def test_one_job_at_a_time_across_run_and_suite():
         gate.set()
         job.join()
     assert L.running_job({"thread": job}, {"thread": None}) is None
+
+
+def test_the_suite_tab_reads_the_summary_a_run_left(tmp_path):
+    assert L.saved_suite_summary(tmp_path) is None
+    (tmp_path / "summary.json").write_text("not json")
+    assert L.saved_suite_summary(tmp_path) is None
+    (tmp_path / "summary.json").write_text('{"benchmarks": "no"}')
+    assert L.saved_suite_summary(tmp_path) is None
+    (tmp_path / "summary.json").write_text('{"suite": "core-1.0", "benchmarks": []}')
+    assert L.saved_suite_summary(tmp_path) == {"suite": "core-1.0", "benchmarks": []}

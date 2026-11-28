@@ -602,3 +602,17 @@ def running_job(run_state: dict[str, Any], suite_state: dict[str, Any]) -> str |
         if thread is not None and thread.is_alive():
             return name
     return None
+
+
+def saved_suite_summary(out: str | Path) -> dict[str, Any] | None:
+    """The summary a finished suite run left in its results folder
+    (`summary.json`), for the Suite tab to show when this session has not
+    run the suite yet; None when there is none or it cannot be read."""
+    path = Path(out) / "summary.json"
+    try:
+        summary = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(summary, dict) or not isinstance(summary.get("benchmarks"), list):
+        return None
+    return summary

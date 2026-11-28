@@ -83,9 +83,12 @@ hermeval ui
 clone, `nix run .#ui`).
 
 Check it, run it, and compare runs. The example spec asks 20 questions
-once, without token probabilities; on a laptop's CPU each answer takes
-under a minute, so the run takes about 5 to 10 minutes on a laptop CPU (6
-minutes on a 2019 Intel Mac), and less on Apple silicon or a GPU:
+twice (two passes, so that hermeval can see whether every answer repeats,
+which *hermetic* needs), without token probabilities; on a laptop's CPU
+each answer takes under a minute, so the run takes about 10 to 20 minutes
+(13 minutes on a 2019 Intel Mac), and less on Apple silicon or a GPU. Run
+from `nix develop` with the hashes pinned, it can reach *hermetic*; with
+pip it reaches *verified* ([pip or Nix?](install.md#pip-or-nix)):
 
 ```sh
 hermeval check run.toml
@@ -223,7 +226,7 @@ method = "gsm8k"               # or last_number, exact_match, regex, token_f1,
                                # rouge_l, bleu, multiple_choice, choice_logprob
 
 [determinism]                  # optional
-repeats = 1                    # 2 or more to see whether the answers repeat
+repeats = 2                    # twice: hermetic needs the answers to repeat
 # seeds = [0, 1, 2]            # one pass per seed; at temperature 0 they add only time
 cold_start = false             # Ollama: unload the model before each request
 
