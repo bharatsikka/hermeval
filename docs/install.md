@@ -63,4 +63,16 @@ pip install "hermeval[ui] @ git+https://github.com/bharatsikka/hermeval#subdirec
 
 hermeval is not on PyPI yet, so `pip install hermeval` does not work.
 
+**A pip install reaches *verified* at most, not *hermetic*.** Everything
+works the same way: the weights, the dataset and the prompts are hashed and
+checked against the engine, the settings are checked, and runs are compared
+answer by answer. But *hermetic* also needs hermeval's own environment
+pinned (the Python and every library, exactly as one commit specifies), and
+today only Nix provides that: pip installs whatever versions the machine
+resolves. The checklist says so ("environment: not in hermeval's Nix
+environment") with the fix, which is to run the same spec in `nix develop
+github:bharatsikka/hermeval`. Accepting a locked pip environment (installed
+from a lock file with hashes, and checked at run time) is a known
+limitation that may be lifted; see the [roadmap](roadmap.md).
+
 For llama.cpp and Ollama built for NVIDIA GPUs, and for vLLM and SGLang, see [Supported engines](engines.md).

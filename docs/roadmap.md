@@ -108,13 +108,21 @@ guide). Items 4 and 6 are in 0.6.8: `hermeval suite core` and core-1.0
 12. **More evidence for the earlier findings,** at lower priority: all
     1,319 GSM8K questions, a benchmark with long answers, a Hopper GPU.
 
+13. **Hermetic without Nix, if it can be made sound:** a pip install
+    reaches *verified* at most today, because only Nix pins hermeval's own
+    environment. A locked pip environment (installed from a lock file with
+    hashes, checked at run time against what is installed) could count,
+    perhaps as a weaker, named form of *hermetic*, since the interpreter
+    and system libraries are outside the lock. A known limitation of the
+    first public release.
+
 ## Phase C: speed, stability, and what only hermeval does (towards 1.0)
 
-13. **A documented fast path,** after parity: batched runs on engines shown
+14. **A documented fast path,** after parity: batched runs on engines shown
     to give the same answers whatever else is in the batch. The checklist
     says what repeatability that path gives up, and the paired comparison
     shows whether a fast run differs from a careful one.
-14. **1.0:** a written compatibility policy (the spec format, output
+15. **1.0:** a written compatibility policy (the spec format, output
     files and command line stay compatible within 1.x, with deprecation
     warnings for at least one minor release, and results from any 1.x
     release read by every later one), JSON Schemas for the spec and the
@@ -122,7 +130,7 @@ guide). Items 4 and 6 are in 0.6.8: `hermeval suite core` and core-1.0
     the tool (as core-1.0 already is), phase B's GPU parity, and some
     months of public use without a breaking change being needed. PyPI and
     a DOI come before it, with the first public release.
-15. **Reports only hermeval can give:**
+16. **Reports only hermeval can give:**
     - which questions changed between two model versions;
     - engine and quantisation audits;
     - a verifiable record of each run's level and the evidence for it.

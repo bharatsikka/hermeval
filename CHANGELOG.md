@@ -77,6 +77,10 @@ goes public):
   in separate sessions ([About the reviews](docs/background.md#about-the-reviews)),
   and "independent" is gone; the section also says that hermeval was
   developed with the help of AI models of the same kind.
+- The install guide and the roadmap say that a pip install reaches
+  *verified* at most, because only Nix pins hermeval's own environment, and
+  that accepting a locked pip environment is a known limitation that may
+  be lifted.
 - A contact address for conduct reports and security problems,
   contact.hermeval@proton.me (CODE_OF_CONDUCT.md, SECURITY.md).
 - MMLU's MIT notice in NOTICE; the data licences in docs/licences.md (MMLU,
