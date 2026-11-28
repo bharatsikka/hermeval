@@ -24,7 +24,7 @@ import re
 import sys
 from pathlib import Path
 
-from hermeval import metrics, parity
+from hermeval import metrics, parity, stats
 from hermeval.spec import canonical_json, sha256_text
 
 
@@ -40,7 +40,7 @@ def one_filter(samples: Path, out: Path) -> Path:
     """The harness logs a generation task's documents once per filter
     (GSM8K: strict-match, then flexible-extract). The suite scores with
     strict-match, so only those are compared."""
-    rows = [json.loads(line) for line in samples.read_text().splitlines() if line]
+    rows = [json.loads(line) for line in samples.read_text().split("\n") if line]
     if not any(row.get("filter") == "strict-match" for row in rows):
         return samples
     kept = [row for row in rows if row.get("filter") == "strict-match"]
@@ -81,6 +81,47 @@ def direct_checks(run: Path, samples: Path) -> dict:
     return found
 
 
+def norm_checks(run: Path, samples: Path) -> dict:
+    """acc_norm verdicts and picks on both sides. hermeval 0.6.17's
+    `parity.compare` sets the harness's acc_norm against hermeval's plain
+    acc verdict and pick (`correct`, `predicted`), not `correct_norm` and
+    `predicted_norm`, which the run records; see RESULTS.md."""
+    first = metrics.load(run)["passes"][0]["records"]
+    waiting: dict[str, list[dict]] = {}
+    for record in first:
+        waiting.setdefault(record.get("item_sha256"), []).append(record)
+    pairs = []
+    for sample in parity.load_samples(samples):
+        key = sha256_text(canonical_json(sample.get("doc")))
+        if waiting.get(key):
+            pairs.append((sample, waiting[key].pop(0)))
+    theirs = [float(sample["acc_norm"]) >= 0.5 for sample, _ in pairs]
+    ours = [bool(record["correct_norm"]) for _, record in pairs]
+    # The harness's acc_norm pick: the choice with the largest log-likelihood
+    # per character of the choice text (as lm-eval 0.4.13 computes it).
+    picks = []
+    for sample, record in pairs:
+        lengths = [len(choice["text"]) for choice in record["choices"]]
+        scores = [
+            float(r[0][0]) / n for r, n in zip(sample["resps"], lengths, strict=True)
+        ]
+        picks.append(scores.index(max(scores)) == record["predicted_norm"])
+    difference, low, high, p_value = stats.paired_difference(theirs, ours)
+    return {
+        "difference": difference,
+        "interval_low": low,
+        "interval_high": high,
+        "p_value": p_value,
+        "kappa": metrics.kappa(theirs, ours),
+        "score_harness": sum(theirs) / len(pairs),
+        "score_hermeval": sum(ours) / len(pairs),
+        "verdicts_agree": sum(a == b for a, b in zip(theirs, ours, strict=True))
+        / len(pairs),
+        "picks_agree": sum(picks) / len(pairs),
+        "picks_compared": len(pairs),
+    }
+
+
 def main(work: Path, out: Path) -> None:
     harness = work / "harness"
     runs = sorted(work.glob("hermeval*/results/*-*/"))
@@ -93,6 +134,8 @@ def main(work: Path, out: Path) -> None:
         metrics_used = ["acc", "acc_norm"] if task == "arc_challenge" else [None]
         for metric in metrics_used:
             found = parity.compare(run, samples, metric)
+            if metric == "acc_norm":
+                found.update(norm_checks(run, samples))
             found.update(direct_checks(run, samples))
             found["task"] = task
             manifest = json.loads((run / "manifest.json").read_text())
@@ -129,7 +172,9 @@ def main(work: Path, out: Path) -> None:
         total["right_hermeval"] += round(found["score_hermeval"] * matched)
         total["verdicts_agree"] += round(found["verdicts_agree"] * matched)
         if found["picks_agree"] is not None:
-            total["picks_agree"] += round(found["picks_agree"] * found["picks_compared"])
+            total["picks_agree"] += round(
+                found["picks_agree"] * found["picks_compared"]
+            )
             total["picks_compared"] += found["picks_compared"]
         total["largest_logprob_difference"] = max(
             total["largest_logprob_difference"],
