@@ -20,8 +20,8 @@ background, experience or identity.
 
 ## Reporting
 
-Report a problem to the maintainer, Bharat Sikka, through the contact
-details on the maintainer's GitHub profile. Reports are kept confidential.
+Report a problem to the maintainer, Bharat Sikka, by email to
+contact.hermeval@proton.me. Reports are kept confidential.
 The maintainer may remove comments, commits or other contributions that do
 not follow this code, and may block someone from the project for repeated
 or serious breaches.

@@ -53,11 +53,13 @@ feasibility runs](../experiments/feasibility/README.md).
 hermeval written by an AI model, Claude, in sessions separate from the one
 developing it. Each was asked to read hermeval as an evaluation
 practitioner or a researcher would, against the literature and other
-tools; some ran engines themselves, on this Mac or on rented GPUs, and the
-parity run was checked by one against the raw files with code of its own.
-They are not reviews by people, and not peer review. What they asked for
-is meant to stand on its own: hypotheses written down before each run, the
-raw answers and logs archived, and scripts that remake every table.
+tools; some ran engines themselves, on the maintainer's computer or on
+rented GPUs, and the parity run was checked by one against the raw files
+with code of its own. hermeval itself was developed with the help of AI
+models of the same kind, so the reviews can share its blind spots: they
+do not replace review by people, and are not peer review. What they asked
+for is meant to stand on its own: hypotheses written down before each run,
+the raw answers and logs archived, and scripts that remake every table.
 
 **"Equivalent" means within ±5 points, and that margin is wide.** The
 second round's plan chose ±5 points because, with 500 questions and the

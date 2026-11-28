@@ -75,7 +75,10 @@ goes public):
   the development guide and the CI workflows.
 - The reviews are described as what they are, reviews by an AI model run
   in separate sessions ([About the reviews](docs/background.md#about-the-reviews)),
-  and "independent" is gone.
+  and "independent" is gone; the section also says that hermeval was
+  developed with the help of AI models of the same kind.
+- A contact address for conduct reports and security problems,
+  contact.hermeval@proton.me (CODE_OF_CONDUCT.md, SECURITY.md).
 - MMLU's MIT notice in NOTICE; the data licences in docs/licences.md (MMLU,
   ARC-Challenge, Qwen2.5-0.5B, and the archived answers on the data
   prereleases, each now with a `LICENCES.txt`).
