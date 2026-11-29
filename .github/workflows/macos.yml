@@ -29,6 +29,9 @@ permissions:
 
 jobs:
   nix-flake-check:
+    # Its own check name: the Linux job's `nix-flake-check` is the one the
+    # ruleset on main requires, and this one runs only on some changes.
+    name: nix-flake-check (macOS)
     if: ${{ !github.event.pull_request.draft }}
     runs-on: macos-latest
     timeout-minutes: 30
