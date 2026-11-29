@@ -18,6 +18,15 @@ authors:
 version: 0.7.0
 date-released: "2026-11-29"
 license: Apache-2.0
+# The concept DOI: it always resolves to the latest version on Zenodo.
+doi: 10.5281/zenodo.24649029
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24649029
+    description: "All versions (Zenodo concept DOI)"
+  - type: doi
+    value: 10.5281/zenodo.24649030
+    description: "hermeval 0.7.0"
 repository-code: "https://github.com/bharatsikka/hermeval"
 url: "https://github.com/bharatsikka/hermeval"
 keywords:

@@ -13,6 +13,11 @@ that produced it.
 
 ## [Unreleased]
 
+### Documentation
+
+- The Zenodo DOI (10.5281/zenodo.24649029, all versions) in CITATION.cff,
+  the README's BibTeX entry and a badge, with a PyPI badge.
+
 ## [0.7.0] - 2026-11-29
 
 The first public release. hermeval runs a question set against an LLM
