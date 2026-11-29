@@ -75,6 +75,21 @@
           # ordinary Linux: they expect the C++ runtime and zlib, which
           # Nix's Python does not put on the library path.
           wheelLibraries = pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib ];
+          # The documentation site (site/conf.py): Sphinx, with MyST for the
+          # repository's Markdown, the Furo theme, and the package's own
+          # dependencies for the API reference. Warnings fail the build.
+          docs = pkgs.runCommand "hermeval-docs-${hermeval.version}" {
+            nativeBuildInputs = [
+              (python.withPackages (ps: [
+                ps.sphinx ps.myst-parser ps.furo ps.sphinx-copybutton
+                ps.numpy ps.scipy ps.jinja2 ps.pyyaml
+              ]))
+            ];
+          } ''
+            cp -r ${self} src && chmod -R u+w src && cd src
+            HOME=$TMPDIR sphinx-build -q -W --keep-going -b html -c site . $out
+            rm -rf $out/.doctrees $out/.buildinfo
+          '';
           # llama.cpp and Ollama built for NVIDIA GPUs, for the `gpu` shell.
           # CUDA is not free software, so only this nixpkgs allows it; the
           # builds come from the NixOS CUDA cache (cache.nixos-cuda.org,
@@ -155,6 +170,7 @@
             # What nixpkgs' binary cache does not have and CI would build on
             # every run. CI builds this first and keeps it in its own cache.
             ci-deps = python.withPackages (ps: [ ps.shiny ]);
+            inherit docs;
           };
 
           # `nix run .#ui [SPEC]`: the browser UI straight away, on SPEC or
@@ -232,6 +248,7 @@
           # its tests; the one with the UI also tests that the app builds.
           checks = {
             package = hermeval;
+            inherit docs;
             # The installed command, used as a user would: every subcommand,
             # its errors, and every result stored in the repository.
             cli = pkgs.runCommand "hermeval-cli" {

@@ -156,6 +156,12 @@ under the same NVIDIA licence, for the kernels SGLang compiles.
 | actions/checkout | MIT | CI |
 | cachix/install-nix-action | Apache-2.0 | CI |
 | nix-community/cache-nix-action | MIT | CI: keeping built packages between runs |
+| pypa/gh-action-pypi-publish | BSD-3-Clause | publishing releases to PyPI |
+| Sphinx | BSD-2-Clause | the documentation site |
+| MyST-Parser | MIT | the documentation site: reading the Markdown |
+| Furo | MIT | the documentation site's theme |
+| sphinx-copybutton | MIT | the documentation site: copy buttons on code |
+| actions/upload-pages-artifact, actions/deploy-pages | MIT | publishing the documentation site |
 
 ## Data and models used in the experiments
 

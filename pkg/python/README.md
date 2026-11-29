@@ -31,8 +31,9 @@ hermeval run run.toml --out results
 hermeval report results/<baseline> results/<other>
 ```
 
-The quick start, the spec format and every guide are in the repository:
-https://github.com/bharatsikka/hermeval.
+The quick start, the spec format and every guide are on the
+documentation site, https://bharatsikka.github.io/hermeval/, and the
+source is at https://github.com/bharatsikka/hermeval.
 
 Status: beta. The spec format and output files may still change before
 1.0; every change is in the

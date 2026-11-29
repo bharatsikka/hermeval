@@ -15,6 +15,16 @@ that produced it.
 
 ### Documentation
 
+- A documentation site, https://bharatsikka.github.io/hermeval/: the
+  README, every guide, the experiments' results, the changelog and an API
+  reference from the docstrings, built by Sphinx (MyST, Furo) with `nix
+  build .#docs`, checked by `nix flake check` (no warning allowed), and
+  published to GitHub Pages from `main`. The README's badges, the
+  package's PyPI links and the repository's homepage point to it.
+- The Nix flake page (docs/nix.md): every app, shell and package, the
+  overlay and the pinning; the consistency check fails if it names an
+  output the flake does not have.
+
 - The Zenodo DOI (10.5281/zenodo.24649029, all versions) in CITATION.cff,
   the README's BibTeX entry and a badge, with a PyPI badge.
 

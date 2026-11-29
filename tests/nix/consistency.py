@@ -120,6 +120,12 @@ if declared != recorded:
         f"({sorted(declared ^ recorded, key=str)}; run `uv lock` in engines/transformers)"
     )
 
+# The Nix flake page names only outputs the flake has.
+flake_text = (root / "flake.nix").read_text()
+for name in sorted(set(re.findall(r"\.#([a-z][a-z0-9-]*)", (root / "docs/nix.md").read_text()))):
+    if not re.search(rf"(^|\s){re.escape(name)} = |inherit [^;]*\b{re.escape(name)}\b", flake_text, re.M):
+        problems.append(f"docs/nix.md: .#{name} is not an output of flake.nix")
+
 # The release script keeps everything in step: run it on a copy.
 import shutil
 import subprocess

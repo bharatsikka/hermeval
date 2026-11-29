@@ -11,6 +11,7 @@
 [![Nix flake](https://img.shields.io/badge/nix-flake-5277C3.svg?logo=nixos&logoColor=white)](flake.nix)
 [![PyPI](https://img.shields.io/pypi/v/hermeval.svg)](https://pypi.org/project/hermeval/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24649029.svg)](https://doi.org/10.5281/zenodo.24649029)
+[![Docs](https://img.shields.io/badge/docs-bharatsikka.github.io%2Fhermeval-0b5a6e.svg)](https://bharatsikka.github.io/hermeval/)
 
 **Hermetic LLM evaluation.** The same model on the same benchmark can
 score differently depending on the inference engine that serves it: by up
@@ -201,6 +202,9 @@ its scope, and how hermeval relates to other tools.
 
 ## Documentation
 
+The guides are also a website: **https://bharatsikka.github.io/hermeval/**,
+with search and an API reference.
+
 | Guide | Contents |
 |---|---|
 | [hermeval, explained simply](docs/explained.md) | an introduction for LLM users without technical background |
@@ -215,6 +219,7 @@ its scope, and how hermeval relates to other tools.
 | [Developing hermeval](docs/development.md) | building, the checks CI runs, the repository's layout |
 | [Licences](docs/licences.md) | the licences of all dependencies, tools, data and models |
 | [The core suite](docs/suite.md) | `hermeval suite core`: GSM8K, ARC-Challenge and MMLU as lm-evaluation-harness defines them, on data you provide, pinned by a lock file |
+| [The Nix flake](docs/nix.md) | every app, shell and package the flake provides, the overlay, and how it is pinned |
 | [Datasets, offline and air-gapped use](docs/offline.md) | pinning a dataset by its content, lock files, fetching on one machine and verifying on another, `--offline` |
 | [Roadmap](docs/roadmap.md) | what comes next: the rest of the core suite, parity on GPU engines, and 1.0 |
 | [Changelog](CHANGELOG.md) and [releasing](docs/releasing.md) | what changed in each version, and how a release is made |

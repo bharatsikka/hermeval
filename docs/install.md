@@ -25,6 +25,8 @@ Everything comes from the NixOS binary cache except hermeval itself, which
 builds in about a minute the first time (and, for the UI, Shiny with two of
 its dependencies).
 
+Every app, shell, package and the overlay are listed in [The Nix flake](nix.md).
+
 As an input of your own flake, the overlay adds `pkgs.hermeval`:
 
 ```nix

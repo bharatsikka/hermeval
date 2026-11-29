@@ -18,6 +18,7 @@ nix flake check -L     # what CI runs
 | `package`, `with-ui`, `overlay` | the package builds and its tests pass (with and without the UI, and as another flake gets it) |
 | `cli` | the installed command works as a user would use it: every subcommand and its help, its errors (one line, no traceback), and every result stored in the repository still reads in every report format |
 | `ui-app` | `nix run .#ui` starts the UI's command |
+| `docs` | the documentation site builds with no warning (a broken link between pages, a page left out of the contents, a docstring Sphinx cannot read) |
 | `shell-default`, `shell-ui`, `shell-dev` | every `nix develop` shell builds |
 | `consistency` | one version everywhere, no broken link in the docs, a valid example spec, engine lock files for the pinned Python |
 | `ruff`, `licence`, `citation` | lint and formatting; a licence header on every source file; a valid `CITATION.cff` |
@@ -32,6 +33,13 @@ The macOS check runs on a pull request that changes `flake.nix` or
 --ref <branch>`). Open a pull request as a draft while still pushing to
 it, and push commits together rather than one at a time: each push is a
 run.
+
+The documentation site (https://bharatsikka.github.io/hermeval/) is built
+by Sphinx from the repository's own Markdown and the package's docstrings
+(`site/conf.py`, `site/index.md` for its contents): `nix build .#docs`
+puts it in `./result`. Every push to `main` that changes a page publishes
+it (`.github/workflows/pages.yml`). A new guide in `docs/` needs a line in
+`site/index.md`'s contents, or the build fails.
 
 Before a commit, `gitleaks git --config .gitleaks.toml .` scans the history
 for secrets (in `nix shell nixpkgs#gitleaks`); the configuration allows the
