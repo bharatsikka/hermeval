@@ -234,7 +234,7 @@ nix flake check -L     # what CI runs
 [Developing hermeval](docs/development.md) describes the checks and the
 repository's layout.
 
-Status: beta (0.6.17): the spec format and output files may still change
+Status: beta (0.7.0): the spec format and output files may still change
 before 1.0 ([roadmap](docs/roadmap.md)); every change is in the
 [changelog](CHANGELOG.md), and results written by earlier versions still
 read. Tested live on llama.cpp and Ollama (CPU and GPU), on
@@ -256,7 +256,7 @@ repository" button reads [CITATION.cff](CITATION.cff); in BibTeX:
   author  = {Sikka, Bharat},
   title   = {hermeval: hermetic {LLM} evaluation},
   year    = {2026},
-  version = {0.6.17},
+  version = {0.7.0},
   url     = {https://github.com/bharatsikka/hermeval},
   license = {Apache-2.0}
 }

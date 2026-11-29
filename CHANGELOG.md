@@ -13,6 +13,8 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-29
+
 The first public release. hermeval runs a question set against an LLM
 inference engine, records everything the score depends on, checks it
 against what the engine reports, and compares runs answer by answer. With
@@ -1392,7 +1394,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.6.17...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/bharatsikka/hermeval/compare/v0.6.17...v0.7.0
 [0.6.17]: https://github.com/bharatsikka/hermeval/compare/v0.6.16...v0.6.17
 [0.6.16]: https://github.com/bharatsikka/hermeval/compare/v0.6.15...v0.6.16
 [0.6.15]: https://github.com/bharatsikka/hermeval/compare/v0.6.14...v0.6.15

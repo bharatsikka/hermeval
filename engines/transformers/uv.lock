@@ -145,7 +145,7 @@ wheels = [
 
 [[package]]
 name = "hermeval"
-version = "0.6.17"
+version = "0.7.0"
 source = { directory = "../../pkg/python" }
 dependencies = [
     { name = "jinja2", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
