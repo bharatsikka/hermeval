@@ -9,6 +9,8 @@
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pkg/python/pyproject.toml)
 [![Nix flake](https://img.shields.io/badge/nix-flake-5277C3.svg?logo=nixos&logoColor=white)](flake.nix)
+[![PyPI](https://img.shields.io/pypi/v/hermeval.svg)](https://pypi.org/project/hermeval/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24649029.svg)](https://doi.org/10.5281/zenodo.24649029)
 
 **Hermetic LLM evaluation.** The same model on the same benchmark can
 score differently depending on the inference engine that serves it: by up
@@ -258,7 +260,8 @@ repository" button reads [CITATION.cff](CITATION.cff); in BibTeX:
   year    = {2026},
   version = {0.7.0},
   url     = {https://github.com/bharatsikka/hermeval},
-  license = {Apache-2.0}
+  license = {Apache-2.0},
+  doi     = {10.5281/zenodo.24649029}
 }
 ```
 
