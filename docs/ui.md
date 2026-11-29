@@ -322,7 +322,7 @@ When the run finishes, the tab shows its score, interval and timing, and
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-15-suite-dark.png">
-  <img alt="The Suite tab after a run of GSM8K on two questions" src="images/ui-15-suite.png">
+  <img alt="The Suite tab showing the parity run's results: GSM8K, ARC-Challenge and MMLU, every benchmark hermetic" src="images/ui-15-suite.png">
 </picture>
 
 **Suite** runs hermeval's core suite (GSM8K, ARC-Challenge and MMLU, as
@@ -348,7 +348,13 @@ prompt, stop strings and token limit.
   runs every task, showing which task of how many and its answers so far.
   **Stop** stops after the answers already asked for; **Run the suite**
   again continues. When it finishes, the tab shows one score per benchmark,
-  with its interval, level and whether it is comparable. **Allow other
+  with its interval, level and whether it is comparable. Opened later, the
+  tab shows the last run saved in the results folder (its `summary.json`);
+  the picture shows the [parity run](../experiments/parity-core/RESULTS.md)'s,
+  all three benchmarks on the reference engine, every one *hermetic* (the
+  run's three per-benchmark summaries, combined into one results folder for
+  the picture; the sidebar is the current spec's state, with no engine
+  running). **Allow other
   data** and **Continue a run started on another setup**, on the Run tab,
   apply to the suite too.
 

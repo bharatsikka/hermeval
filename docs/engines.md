@@ -6,14 +6,14 @@ What hermeval checks on each engine, how each is installed, and what has been te
 
 | | llama.cpp | Ollama | vLLM | SGLang | Reference (`transformers`) | Hosted |
 |---|---|---|---|---|---|---|
-| Installed by | Nix | Nix | uv lock file | uv lock file | `pip install "hermeval[reference]"` | the provider |
+| Installed by | Nix | Nix | uv lock file | uv lock file | `engines/transformers/uv.lock` (pinned), or `pip install "hermeval[reference]"` (unpinned; Linux or an Apple-silicon Mac) | the provider |
 | Weights verified | file it loaded | blob it serves | model directory | model directory | model directory | no |
 | Rendered tokens reported | yes | no | yes | no | yes | no |
 | Finished text (`render = "hermeval"`) | `/v1/completions` | native API, raw mode | `/v1/completions` | `/v1/completions` | `/v1/completions` | `/v1/completions` |
-| Multiple choice by probability | no: probabilities of generated tokens only | no: likewise | yes (`echo`), tested live | yes (`/generate`), tested live | yes (`echo`) | no |
+| Multiple choice by probability | no: probabilities of generated tokens only | no: likewise | yes (`echo`), tested live | yes (`/generate`), tested live | yes (`echo`), tested live | no |
 | Repeatable answers | `cache_prompt = false` | `cold_start = true` | `--no-enable-prefix-caching`; `VLLM_BATCH_INVARIANT=1` when batching | `--enable-deterministic-inference` | designed to: one request at a time, greedy, nothing reused, PyTorch's deterministic algorithms; identical answers on an RTX 4090 and an A40 | not from outside |
 | Startup options checked against `engine.flags` | context, slots (`/props`) | no | context, KV cache incl. prefix caching (`/v1/models`, `/metrics`) | every option it reports (`/server_info`) | precision and device (`/reference/info`) | no |
-| Tested live | CPU and GPU (build 9190) | CPU and GPU (0.32.3) | GPU (0.33.0) | GPU (0.5.23) | GPU (RTX 4090, A40) | not yet: against a fake service only |
+| Tested live | CPU and GPU (build 9190) | CPU and GPU (0.32.3) | GPU (0.33.0) | GPU (0.5.23) | CPU (the full core suite) and GPU (RTX 4090, A40) | not yet: against a fake service only |
 
 With Ollama and the default `render = "engine"`, Ollama applies the chat
 template through its chat API and does not report the prompt it renders,

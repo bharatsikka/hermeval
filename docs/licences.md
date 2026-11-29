@@ -167,8 +167,10 @@ was checked on its Hugging Face card.
 | | Licence | Used in |
 |---|---|---|
 | GSM8K (grade-school maths questions, OpenAI; `openai/gsm8k`) | MIT | all GSM8K runs |
-| MMLU (`cais/mmlu`) | MIT | `experiments/mc-live`; the planned parity run (E9) |
+| MMLU (`cais/mmlu`, Hendrycks et al.) | MIT | `experiments/mc-live`; review E9; `experiments/parity-core` |
+| ARC-Challenge (`allenai/ai2_arc`, Allen Institute for AI) | CC-BY-SA-4.0 | `experiments/parity-core` |
 | Qwen2.5-0.5B-Instruct (GGUF, Alibaba's Qwen team) | Apache-2.0 | the CPU runs |
+| Qwen2.5-0.5B (base, safetensors) | Apache-2.0 | `experiments/parity-core` |
 | Qwen2.5-1.5B-Instruct (GGUF and safetensors) | Apache-2.0 | the GPU runs |
 | Qwen2.5-7B-Instruct (GGUF and safetensors) | Apache-2.0 | the GPU runs |
 | Mistral-7B-Instruct-v0.3 (Mistral AI) | Apache-2.0 | the review's GPU runs (E3) |
@@ -178,9 +180,20 @@ Models whose download is gated behind a licence agreement (such as Meta's
 Llama models) and data that do not allow commercial use are not used.
 
 The experiments' result files, and the screenshots in `docs/images/`,
-contain questions and reference answers from GSM8K. Its MIT licence and
-copyright notice are reproduced in [NOTICE](../NOTICE), as that licence
-requires.
+contain questions and reference answers from GSM8K, and
+`experiments/mc-live`'s contain MMLU questions. Their MIT licences and
+copyright notices are reproduced in [NOTICE](../NOTICE), as those licences
+require.
+
+The answers and logs of the larger runs are kept outside git, as data
+attached to GitHub releases (the v0.2.0 release's GPU results, and the
+prereleases `review-gpu-results` and `parity-core-results`): they are the
+evidence for the results pages, not a way of distributing the datasets, which hermeval never does (see the
+[roadmap's principles](roadmap.md#principles)). They contain rows of GSM8K
+and MMLU (MIT) and, in `parity-core-results`, of ARC-Challenge
+(CC-BY-SA-4.0: the files derived from it are under that licence, with
+attribution to the Allen Institute for AI). Each of these releases names its
+datasets, their sources and licences, and carries a `LICENCES.txt`.
 
 ## Research cited
 

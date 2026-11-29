@@ -52,10 +52,9 @@ The quick start in full, the command line, the spec file and what a run writes. 
 
 ## Quick start, in full
 
-Open a hermeval shell: `nix develop github:bharatsikka/hermeval`, or, from
-a clone of the repository (needed while it is private), `nix develop` in
-it. Then get a small model and a question set. Qwen2.5-0.5B-Instruct
-(about 490 MB, Apache-2.0) runs on a laptop's CPU, at a few tokens a
+Open a hermeval shell: `nix develop github:bharatsikka/hermeval`, or
+`nix develop` in a clone of the repository. Then get a small model and a
+question set. Qwen2.5-0.5B-Instruct (about 490 MB, Apache-2.0) runs on a laptop's CPU, at a few tokens a
 second; GSM8K's test set (1,319 school maths questions, MIT licence) is
 already in the format hermeval reads:
 
@@ -71,8 +70,10 @@ llama-server -m "$PWD/model.gguf" --port 8080 -c 4096 -np 1 --alias my-model
 ```
 
 Write the spec in the browser (it creates `run.toml`, starts with the first
-20 questions, and fills in the hashes it observes), or by hand by copying
-the [example below](#configuration):
+20 questions, and fills in the hashes it observes), or start from the
+[example below](#configuration), which is also
+[examples/quickstart.toml](../examples/quickstart.toml) (`hermeval pin
+run.toml` fills in its hashes):
 
 ```sh
 hermeval ui
@@ -82,9 +83,12 @@ hermeval ui
 clone, `nix run .#ui`).
 
 Check it, run it, and compare runs. The example spec asks 20 questions
-once, without token probabilities; on a laptop's CPU each answer takes
-under a minute, so the run takes about 5 to 10 minutes on a laptop CPU (6
-minutes on a 2019 Intel Mac), and less on Apple silicon or a GPU:
+twice (two passes, so that hermeval can see whether every answer repeats,
+which *hermetic* needs), without token probabilities; on a laptop's CPU
+each answer takes under a minute, so the run takes about 10 to 20 minutes
+(12.5 minutes on a 2019 Intel Mac), and less on Apple silicon or a GPU. Run
+from `nix develop` with the hashes pinned, it can reach *hermetic*; with
+pip it reaches *verified* ([pip or Nix?](install.md#pip-or-nix)):
 
 ```sh
 hermeval check run.toml
@@ -124,7 +128,7 @@ The last line is the run's **level**, and what it needs for the next one:
 |---|---|
 | declared | the spec is complete and nothing blocks the run |
 | verified | the dataset, the weights the engine reports it loaded, and the rendered prompt are pinned by hash and match |
-| hermetic | also the hardware is pinned, the engine's build identified, hermeval's environment pinned, the settings ask for repeatable answers, a deterministic mode needed for batching is seen running, and the run's repeats (2 or more) gave identical answers |
+| hermetic | also the hardware is pinned, the engine's build identified, hermeval's environment pinned (hermeval run from its Nix flake; see [pip or Nix?](install.md#pip-or-nix)), the settings ask for repeatable answers, a deterministic mode needed for batching is seen running, and the run's repeats (2 or more) gave identical answers |
 | reproduced | `hermeval report` found the same spec, run hermetically by another installation of hermeval, with byte-identical answers; "on another machine" when the recorded hardware differs, "on another installation (same hardware type)" when it does not |
 
 An item the checklist accepts on the spec's word, because the engine does
@@ -222,7 +226,7 @@ method = "gsm8k"               # or last_number, exact_match, regex, token_f1,
                                # rouge_l, bleu, multiple_choice, choice_logprob
 
 [determinism]                  # optional
-repeats = 1                    # 2 or more to see whether the answers repeat
+repeats = 2                    # twice: hermetic needs the answers to repeat
 # seeds = [0, 1, 2]            # one pass per seed; at temperature 0 they add only time
 cold_start = false             # Ollama: unload the model before each request
 

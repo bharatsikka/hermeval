@@ -190,7 +190,7 @@ scores prompts without generating, so their conclusions stand; their vLLM
 scores are with the penalty.
 
 `hermeval check` already warns about Ollama's default penalty. It did not
-look at vLLM's. That is fixed in the next release (see
+look at vLLM's. That is fixed in hermeval 0.5.0 (see
 [What hermeval missed](#what-hermeval-missed)).
 
 ## E2: against the reference engine

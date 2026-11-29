@@ -9,6 +9,8 @@ model_path = "work/models/Qwen2.5-0.5B"
 
 [engine]
 name = "transformers"
+# run.sh sets the version to the one the reference server reports: the
+# hermeval it is installed from (this was the parity run's).
 version = "hermeval-reference-0.6.17"
 flags = "hermeval reference-server --dtype float32 --device cpu"
 

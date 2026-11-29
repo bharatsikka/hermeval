@@ -202,7 +202,13 @@ def repository(start: Path) -> dict[str, Any]:
 
 def hermeval_revision() -> str | None:
     """The commit hermeval itself was built from: written into the package by
-    its Nix build, or read from git when hermeval runs from a checkout."""
+    its Nix build, or read from git when hermeval runs from its own checkout.
+
+    Installed with pip, hermeval often sits in a virtual environment inside
+    another project's repository; that project's commit is not hermeval's,
+    so git is asked only when the repository around this file is hermeval's
+    own (this file is its `pkg/python/src/hermeval`). Otherwise None: the
+    version (`hermeval_version`) is then what identifies the code."""
     try:
         from hermeval._build import REVISION
 
@@ -210,6 +216,15 @@ def hermeval_revision() -> str | None:
     except ImportError:
         pass
     source = Path(__file__).resolve().parent
+    top = _command("git", "rev-parse", "--show-toplevel", cwd=source)
+    if not top:
+        return None
+    try:
+        own = (Path(top) / "pkg/python/src/hermeval").resolve() == source
+    except OSError:
+        own = False
+    if not own:
+        return None
     commit = _command("git", "rev-parse", "HEAD", cwd=source)
     if commit and _command(
         "git", "status", "--porcelain", "--untracked-files=no", "--", ".", cwd=source

@@ -595,13 +595,16 @@ def unpinned(spec: dict[str, Any]) -> list[str]:
     """What the spec leaves without a content hash: `model`, `dataset`.
 
     A model is pinned by `sha256` (the file's hash) or `weights_sha256` (the
-    order-independent hash of a GGUF file's contents; see gguf.py).
+    order-independent hash of a GGUF file's contents; see gguf.py); a
+    dataset by `sha256` (the file's bytes) or `content_sha256` (its rows,
+    as a suite's lock pins them).
     """
     missing = []
     model = spec.get("model", {})
     if not (model.get("sha256") or model.get("weights_sha256")):
         missing.append("model.sha256 or model.weights_sha256")
-    if not spec.get("dataset", {}).get("sha256"):
+    dataset = spec.get("dataset", {})
+    if not (dataset.get("sha256") or dataset.get("content_sha256")):
         missing.append("dataset.sha256")
     return missing
 

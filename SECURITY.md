@@ -12,7 +12,7 @@ privately:
 
 - on GitHub, through **Security → Report a vulnerability** on this
   repository (private vulnerability reporting), or
-- through the contact details on the maintainer's GitHub profile.
+- by email to contact.hermeval@proton.me.
 
 Say what you found, how to reproduce it, which version, and what an
 attacker could do with it. You will get an answer within a week; a fix, or

@@ -2,17 +2,20 @@
 # package (which runs its tests), builds it again with the browser UI, and
 # runs ruff, all in the Nix sandbox. Nothing is installed with pip.
 #
-# This runs on Linux for every pull request that is ready for review, not
-# again on the push to main a merge makes: the pull request's run already
-# checked that change, and private repositories have a monthly allowance of
-# minutes. A release tag runs the full check again (release.yml), and the
-# workflow can be run by hand from Actions > CI > Run workflow. macOS runs
-# only by hand (macos.yml): its minutes count ten times.
+# This runs on Linux for every pull request that is ready for review, on
+# every push to main (the README's badge shows that run), and every Monday,
+# which catches a dependency that stopped building. A release tag runs the
+# full check again (release.yml), and the workflow can be run by hand from
+# Actions > CI > Run workflow. macOS: macos.yml.
 name: CI
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 4 * * 1"
   workflow_dispatch:
 
 # A newer push to the same branch or pull request replaces the run in

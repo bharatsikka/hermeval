@@ -20,7 +20,7 @@ versions = {
 }
 readme_text = (root / "README.md").read_text()
 versions["README.md BibTeX"] = re.search(r"^  version = \{([^}]+)\},", readme_text, re.M).group(1)
-versions["README.md status"] = re.search(r"^Status: early \(([^)]+)\)", readme_text, re.M).group(1)
+versions["README.md status"] = re.search(r"^Status: [a-z]+ \(([^)]+)\)", readme_text, re.M).group(1)
 if len(set(versions.values())) != 1:
     problems.append(f"versions differ: {versions}")
 version = versions["pyproject.toml"]
@@ -61,6 +61,11 @@ else:
     errors, warnings = spec_problems(spec)
     problems += [f"docs/usage.md example spec: {message}" for message in errors + warnings]
 
+# The quick start's example file is the usage guide's example.
+quickstart = (root / "examples/quickstart.toml").read_text()
+if example and tomllib.loads(quickstart) != tomllib.loads(example.group(1)):
+    problems.append("examples/quickstart.toml differs from docs/usage.md's example spec")
+
 # The spec reference documents every key hermeval knows.
 outputs = (root / "docs/outputs.md").read_text()
 reference = outputs.split("## The spec", 1)[1].split("\n## ", 1)[0]
@@ -78,6 +83,42 @@ for lock in sorted(root.glob("engines/*/pyproject.toml")):
     wanted = tomllib.loads(lock.read_text())["project"]["requires-python"]
     if wanted != "==3.12.*":
         problems.append(f"{lock.relative_to(root)}: requires-python {wanted}, the flake pins 3.12")
+
+# The reference engine's lock is for this hermeval: its version, and its
+# dependencies and extras as pyproject.toml declares them (`uv sync
+# --locked` refuses a lock that does not match).
+project = tomllib.loads((root / "pkg/python/pyproject.toml").read_text())["project"]
+locked = next(
+    p for p in tomllib.loads((root / "engines/transformers/uv.lock").read_text())["package"]
+    if p["name"] == "hermeval"
+)
+if locked["version"] != version:
+    problems.append(
+        f"engines/transformers/uv.lock: names hermeval {locked['version']}, "
+        f"not {version} (run `uv lock` in engines/transformers)"
+    )
+
+
+def requirement(text, extra=None):
+    # name[extras] specifier ; marker: the lock records the name and the
+    # specifier (extras and markers would need a fuller parser).
+    text = text.split(";", 1)[0]
+    name, specifier = re.match(r"^([A-Za-z0-9_.-]+)\s*(?:\[[^\]]*\])?\s*(.*)$", text).groups()
+    return (name.lower(), extra, specifier.strip() or None)
+
+
+declared = {requirement(r) for r in project["dependencies"]}
+for extra, requirements in project.get("optional-dependencies", {}).items():
+    declared |= {requirement(r, extra) for r in requirements}
+recorded = set()
+for r in locked["metadata"]["requires-dist"]:
+    marker = re.match(r"^extra == '([^']+)'$", r.get("marker", ""))
+    recorded.add((r["name"].lower(), marker.group(1) if marker else None, r.get("specifier")))
+if declared != recorded:
+    problems.append(
+        "engines/transformers/uv.lock: hermeval's dependencies differ from pyproject.toml "
+        f"({sorted(declared ^ recorded, key=str)}; run `uv lock` in engines/transformers)"
+    )
 
 # The release script keeps everything in step: run it on a copy.
 import shutil
@@ -109,7 +150,15 @@ with tempfile.TemporaryDirectory() as scratch:
         moved = tomllib.loads((copy / "pkg/python/pyproject.toml").read_text())["project"]["version"]
         log = (copy / "CHANGELOG.md").read_text()
         cff = (copy / "CITATION.cff").read_text()
-        if moved != after or f"## [{after}] - 2030-01-02" not in log or 'date-released: "2030-01-02"' not in cff:
+        relocked = next(
+            p for p in tomllib.loads((copy / "engines/transformers/uv.lock").read_text())["package"]
+            if p["name"] == "hermeval"
+        )["version"]
+        pinned_tags = all(
+            f"hermeval/v{after}" in (copy / page).read_text()
+            for page in ("docs/install.md", "docs/offline.md")
+        )
+        if moved != after or relocked != after or not pinned_tags or f"## [{after}] - 2030-01-02" not in log or 'date-released: "2030-01-02"' not in cff:
             problems.append("tools/release.py did not update every place")
         if version != "0.0.1" and f"compare/v{version}...v{after}" not in log:
             problems.append("tools/release.py did not link the comparison with the previous release")

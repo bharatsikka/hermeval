@@ -59,15 +59,35 @@ def _metric(sample: dict, wanted: str | None) -> tuple[str, float]:
     )
 
 
-def _harness_pick(sample: dict) -> int | None:
+def _harness_pick(sample: dict, lengths: list[int] | None = None) -> int | None:
     """For a multiple-choice document: the choice with the highest summed
-    log-probability, from `resps` ([[loglikelihood, is_greedy]] per choice)."""
+    log-probability, from `resps` ([[loglikelihood, is_greedy]] per choice).
+    With `lengths` (each choice's length in characters), the highest
+    log-probability per character, as the harness picks for acc_norm."""
     responses = sample.get("resps")
     try:
         values = [float(r[0][0]) for r in responses]
+        if lengths is not None and None in lengths:
+            return None
+        if lengths is not None:
+            if len(lengths) != len(values):
+                return None
+            values = [v / max(n, 1) for v, n in zip(values, lengths, strict=True)]
     except (TypeError, IndexError, ValueError):
         return None
     return max(range(len(values)), key=values.__getitem__) if values else None
+
+
+def _characters(choice: dict) -> int | None:
+    """The length acc_norm divides a choice's log-probability by: recorded
+    since 0.7.0 (`characters`: the choice's text, or its label when the
+    label is the continuation), else the length of its text; None when the
+    record has neither, so the question is left out of the picks."""
+    if isinstance(choice.get("characters"), int):
+        return choice["characters"]
+    if isinstance(choice.get("text"), str):
+        return len(choice["text"])
+    return None
 
 
 def compare(
@@ -101,11 +121,32 @@ def compare(
             "rows of the same dataset? (matched by the SHA-256 of each item as "
             "canonical JSON)"
         )
+    # acc_norm is set against hermeval's acc_norm verdict and pick (the
+    # choice with the most log-probability per character), not its acc ones.
+    norm = used == "acc_norm"
+    verdict_field, pick_field = (
+        ("correct_norm", "predicted_norm") if norm else ("correct", "predicted")
+    )
+    if norm and not all(verdict_field in record for _, record, _ in pairs):
+        hint = (
+            "compare by --metric acc, or score the run by answer probability"
+            if any("acc" in sample for sample, _, _ in pairs)
+            else "score the run by answer probability"
+        )
+        raise ValueError(
+            "the harness samples are scored by acc_norm, but the run has no "
+            f"acc_norm verdicts (correct_norm): {hint}"
+        )
     harness = [verdict for _, _, verdict in pairs]
-    ours = [bool(record["correct"]) for _, record, _ in pairs]
+    ours = [bool(record[verdict_field]) for _, record, _ in pairs]
     difference, low, high, p_value = stats.paired_difference(harness, ours)
     picks = [
-        (_harness_pick(sample), record.get("predicted"))
+        (
+            _harness_pick(sample, [_characters(c) for c in record["choices"]])
+            if norm
+            else _harness_pick(sample),
+            record.get(pick_field),
+        )
         for sample, record, _ in pairs
         if isinstance(record.get("choices"), list)
         and record["choices"]

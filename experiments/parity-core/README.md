@@ -60,7 +60,8 @@ copies answer alike.
 ## Reproducing it
 
 On an x86-64 Linux machine (it was run on a Runpod CPU pod, see
-RESULTS.md), from a clone at the release tag, with Nix
+RESULTS.md), from a clone at v0.7.0 or later (at v0.6.17 the reference
+engine's lock was stale), with Nix
 ([tools/install-nix.sh](../../tools/install-nix.sh)):
 
 ```sh
