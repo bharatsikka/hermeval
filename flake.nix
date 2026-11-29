@@ -78,7 +78,11 @@
           # The documentation site (site/conf.py): Sphinx, with MyST for the
           # repository's Markdown, the Furo theme, and the package's own
           # dependencies for the API reference. Warnings fail the build.
+          # Sphinx replaces the copyright year with SOURCE_DATE_EPOCH's,
+          # which Nix sets to 1980; the commit's own date is used instead,
+          # and the build fails if the footer names any other year.
           docs = pkgs.runCommand "hermeval-docs-${hermeval.version}" {
+            SOURCE_DATE_EPOCH = toString (self.lastModified or 0);
             nativeBuildInputs = [
               (python.withPackages (ps: [
                 ps.sphinx ps.myst-parser ps.furo ps.sphinx-copybutton
@@ -89,6 +93,9 @@
             cp -r ${self} src && chmod -R u+w src && cd src
             HOME=$TMPDIR sphinx-build -q -W --keep-going -b html -c site . $out
             rm -rf $out/.doctrees $out/.buildinfo
+            year=$(date -u -d @$SOURCE_DATE_EPOCH +%Y)
+            grep -q "&#169; $year, Bharat Sikka" $out/site/index.html \
+              || { echo "the footer's copyright year is not $year"; exit 1; }
           '';
           # llama.cpp and Ollama built for NVIDIA GPUs, for the `gpu` shell.
           # CUDA is not free software, so only this nixpkgs allows it; the
