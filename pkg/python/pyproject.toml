@@ -31,7 +31,7 @@ dependencies = ["numpy", "scipy", "jinja2", "pyyaml"]
 
 [project.urls]
 Homepage = "https://github.com/bharatsikka/hermeval"
-Documentation = "https://github.com/bharatsikka/hermeval/tree/main/docs"
+Documentation = "https://bharatsikka.github.io/hermeval/"
 Source = "https://github.com/bharatsikka/hermeval"
 Issues = "https://github.com/bharatsikka/hermeval/issues"
 Changelog = "https://github.com/bharatsikka/hermeval/blob/main/CHANGELOG.md"
