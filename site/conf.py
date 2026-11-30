@@ -14,6 +14,7 @@ the Markdown resolves as it does on GitHub; `exclude_patterns` keeps
 everything else out.
 """
 
+import html
 import re
 import shutil
 import sys
@@ -81,6 +82,12 @@ html_theme_options = {
 }
 html_show_sourcelink = False
 html_copy_source = False
+# Where the site is published: every page gets a canonical link, and the
+# sitemap (written after the build) lists every page at this address.
+html_baseurl = "https://bharatsikka.github.io/hermeval/"
+# Copied to the site's root as they are: Google Search Console's
+# verification file, which must stay for the site to stay verified.
+html_extra_path = ["extra"]  # site/extra
 
 GITHUB = "https://github.com/bharatsikka/hermeval/blob/main/"
 
@@ -130,6 +137,21 @@ def _images(app, exception):
             '<link rel="canonical" href="site/index.html">'
             '<a href="site/index.html">hermeval documentation</a>\n'
         )
+        _sitemap(app, out)
+
+
+def _sitemap(app, out):
+    """sitemap.xml: every page, in a fixed order, for search engines. No
+    dates, so that the same commit gives the same file."""
+    urls = "".join(
+        f"  <url><loc>{html.escape(html_baseurl + app.builder.get_target_uri(name))}</loc></url>\n"
+        for name in sorted(app.env.found_docs)
+    )
+    (out / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{urls}</urlset>\n"
+    )
 
 
 def setup(app):
