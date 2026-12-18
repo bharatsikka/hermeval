@@ -1,0 +1,82 @@
+# The parity check, small: hermeval's `suite core` against
+# lm-evaluation-harness 0.4.13 on the first 3 questions of every task
+# (ARC-Challenge, GSM8K and MMLU's 57 subjects), on the reference engine
+# (Qwen2.5-0.5B, fp32, CPU), compared question by question. It fails
+# unless every prompt, verdict, pick, answer text and log-probability is
+# the same (experiments/parity-core/check.py). The full run is described
+# in experiments/parity-core/README.md.
+#
+# It runs on a pull request that changes what the suite's numbers depend
+# on, every Monday, and by hand (Actions > Parity > Run workflow, or
+# `gh workflow run parity.yml --ref <branch>`).
+name: Parity
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - pkg/python/src/hermeval/core.py
+      - pkg/python/src/hermeval/suite.py
+      - pkg/python/src/hermeval/harness.py
+      - pkg/python/src/hermeval/parity.py
+      - pkg/python/src/hermeval/reference.py
+      - pkg/python/src/hermeval/scoring.py
+      - pkg/python/src/hermeval/metrics.py
+      - pkg/python/src/hermeval/template.py
+      - pkg/python/src/hermeval/suites/**
+      - engines/transformers/**
+      - experiments/parity-core/**
+      - flake.lock
+      - .github/workflows/parity.yml
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: parity-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      LIMIT: "3"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      # The model, the suite's data and uv's packages (PyTorch twice), kept
+      # between runs; the model and data are checked against their pins
+      # whether or not they came from the cache.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/uv
+            experiments/parity-core/work/models
+            experiments/parity-core/work/data
+          key: parity-${{ hashFiles('engines/transformers/uv.lock', 'experiments/parity-core/harness/uv.lock', 'pkg/python/src/hermeval/suites/core-1.0/core.lock.toml') }}
+          restore-keys: parity-
+      - name: Install the reference engine and the harness
+        run: |
+          nix develop -c sh -c '
+            (cd engines/transformers && uv sync --locked) &&
+            (cd experiments/parity-core/harness && uv sync --locked)'
+      - name: Run both tools on the first 3 questions of every task
+        run: nix develop -c experiments/parity-core/run.sh
+      - name: Check that every question agrees
+        run: nix develop -c python3 experiments/parity-core/check.py experiments/parity-core/results-limit3/parity.json
+      - name: Keep the comparison and the logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parity-limit3
+          path: |
+            experiments/parity-core/results-limit3
+            experiments/parity-core/work/logs
+          if-no-files-found: ignore

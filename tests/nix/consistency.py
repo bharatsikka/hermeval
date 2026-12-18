@@ -34,7 +34,7 @@ if version != "0.0.1" and not re.search(rf"^## \[{re.escape(version)}\] - \d{{4}
     problems.append(f"CHANGELOG.md: no dated section for {version}")
 
 # Every relative link and image in the documentation resolves.
-pages = [root / "README.md", *sorted((root / "docs").glob("*.md")), *sorted(root.glob("experiments/*/README.md"))]
+pages = [root / "README.md", root / "AGENTS.md", *sorted((root / "docs").glob("*.md")), *sorted(root.glob("experiments/*/README.md"))]
 for page in pages:
     text = page.read_text()
     links = re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", text) + re.findall(r'(?:srcset|src)="([^"]+)"', text)
@@ -130,6 +130,40 @@ for name in sorted(set(re.findall(r"\.#([a-z][a-z0-9-]*)", (root / "docs/nix.md"
     if not re.search(rf"(^|\s){re.escape(name)} = |inherit [^;]*\b{re.escape(name)}\b", flake_text, re.M):
         problems.append(f"docs/nix.md: .#{name} is not an output of flake.nix")
 
+# The quick start downloads its example spec from the current release's
+# tag, so that it matches the version a user installs.
+quick = re.findall(r"raw\.githubusercontent\.com/bharatsikka/hermeval/([^/]+)/examples/quickstart\.toml", readme_text)
+if quick != [f"v{version}"]:
+    problems.append(f"README.md: the quick start's spec comes from {quick}, not the tag v{version}")
+
+# `nix develop` takes its interactive bash from the input named `nixpkgs`,
+# so that input must be the one Intel Macs are built from: the only one
+# with packages for every system.
+if 'if system == "x86_64-darwin" then nixpkgs else' not in flake_text:
+    problems.append("flake.nix: the input named nixpkgs must be the one Intel Macs use (nix develop takes bash from it)")
+
+# The docs site's index for language models (site/extra/llms.txt, served
+# as /llms.txt) lists every guide, points only at files that exist, and
+# names only commands hermeval has; AGENTS.md names only flake outputs
+# that exist.
+llms = (root / "site/extra/llms.txt").read_text()
+raw = "https://raw.githubusercontent.com/bharatsikka/hermeval/main/"
+listed = set(re.findall(rf"\]\({re.escape(raw)}([^)]+)\)", llms))
+for path in sorted(listed):
+    if not (root / path).is_file():
+        problems.append(f"site/extra/llms.txt: links to {path}, which does not exist")
+for guide in sorted((root / "docs").glob("*.md")):
+    if f"docs/{guide.name}" not in listed:
+        problems.append(f"site/extra/llms.txt: does not list docs/{guide.name}")
+cli_text = (root / "pkg/python/src/hermeval/cli.py").read_text()
+subcommands = set(re.findall(r'add_parser\(\s*"([a-z-]+)"', cli_text))
+for command in sorted(set(re.findall(r"`hermeval ([a-z][a-z-]*)", llms))):
+    if command not in subcommands:
+        problems.append(f"site/extra/llms.txt: hermeval has no command {command!r}")
+for name in sorted(set(re.findall(r"\.#([a-z][a-z0-9-]*)", (root / "AGENTS.md").read_text()))):
+    if not re.search(rf"(^|\s){re.escape(name)} = |inherit [^;]*\b{re.escape(name)}\b", flake_text, re.M):
+        problems.append(f"AGENTS.md: .#{name} is not an output of flake.nix")
+
 # The release script keeps everything in step: run it on a copy.
 import shutil
 import subprocess
@@ -166,7 +200,7 @@ with tempfile.TemporaryDirectory() as scratch:
         )["version"]
         pinned_tags = all(
             f"hermeval/v{after}" in (copy / page).read_text()
-            for page in ("docs/install.md", "docs/offline.md")
+            for page in ("docs/install.md", "docs/offline.md", "README.md")
         )
         if moved != after or relocked != after or not pinned_tags or f"## [{after}] - 2030-01-02" not in log or 'date-released: "2030-01-02"' not in cff:
             problems.append("tools/release.py did not update every place")

@@ -4,15 +4,18 @@
 {
   description = "hermeval: hermetic LLM evaluation";
 
-  # Linux and Apple silicon: the current nixpkgs release. Intel Macs stay
-  # on 26.05, the last release that supports them (26.11 dropped them).
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-26.11";
-  inputs.nixpkgs-intel-mac.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
+  # Linux and Apple silicon are built from the current nixpkgs release.
+  # Intel Macs stay on 26.05, the last release that supports them (26.11
+  # dropped them). The 26.05 input is the one named `nixpkgs`: `nix
+  # develop` takes its interactive bash from the input of that name, so it
+  # must have packages for every system, Intel Macs included.
+  inputs.nixpkgs-current.url = "github:NixOS/nixpkgs/nixpkgs-26.11";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
 
-  outputs = { self, nixpkgs, nixpkgs-intel-mac }:
+  outputs = { self, nixpkgs-current, nixpkgs }:
     let
       # The nixpkgs each system is built from.
-      nixpkgsFor = system: if system == "x86_64-darwin" then nixpkgs-intel-mac else nixpkgs;
+      nixpkgsFor = system: if system == "x86_64-darwin" then nixpkgs else nixpkgs-current;
       systems = [ "aarch64-darwin" "x86_64-darwin" "x86_64-linux" "aarch64-linux" ];
       # This repository's commit, recorded in every run's manifest.
       revision = self.rev or self.dirtyRev or "unknown";

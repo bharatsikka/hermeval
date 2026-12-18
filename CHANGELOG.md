@@ -13,6 +13,41 @@ that produced it.
 
 ## [Unreleased]
 
+### Changed
+
+- The Nix flake builds Linux and Apple-silicon Macs from nixpkgs 26.11 (the
+  input `nixpkgs-current`) and Intel Macs from nixpkgs 26.05 (the input
+  `nixpkgs`), which 26.11 no longer supports; 26.05 moved to its latest
+  commit. A flake that follows hermeval's nixpkgs for the overlay now
+  follows `hermeval/nixpkgs-current`.
+- hermeval's Python in the flake is nixpkgs' default: 3.14 (3.13 on Intel
+  Macs), was 3.12. Everything it needs is ready-built in nixpkgs' binary
+  cache for it, the browser UI included. With pip, Python 3.12 and later
+  are still supported.
+- The engines uv installs (vLLM, the reference engine) and the parity
+  runs' harness are locked for Python 3.14, at the same package versions.
+  SGLang stays on Python 3.12, as locked: a dependency it pins
+  (outlines-core 0.1.26) has no package for later Pythons; the `.#sglang`
+  shell gives uv Python 3.12.
+- The shells bring llama.cpp 1.0.0 and Ollama 0.40.17 (Intel Macs: build
+  9190 and 0.40.3), and pyarrow everywhere except on Intel Macs, so
+  `.#hub` is now the same as `.#ui`.
+- The quick start downloads its example spec from the release's tag, and
+  the example no longer declares llama.cpp's version: `hermeval pin`
+  writes the one the engine reports.
+
+### Added
+
+- CI on ARM Linux (aarch64-linux), and a small parity workflow: hermeval's
+  `suite core` against lm-evaluation-harness on the first 3 questions of
+  every task, failing unless every prompt, verdict, pick, answer and
+  log-probability agrees (`experiments/parity-core/check.py`).
+- `llms.txt` on the documentation site
+  (https://bharatsikka.github.io/hermeval/llms.txt), an index of the guides
+  and the main commands for language models, and `AGENTS.md` in the
+  repository, for coding agents working on hermeval; the consistency check
+  keeps both in step with the guides, the commands and the flake.
+
 ### Documentation
 
 - A documentation site, https://bharatsikka.github.io/hermeval/: the

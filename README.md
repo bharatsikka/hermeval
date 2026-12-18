@@ -112,7 +112,7 @@ Get the example spec beside them, fill in the hashes hermeval observes,
 then run it and compare runs:
 
 ```sh
-curl -L -o run.toml https://raw.githubusercontent.com/bharatsikka/hermeval/main/examples/quickstart.toml
+curl -L -o run.toml https://raw.githubusercontent.com/bharatsikka/hermeval/v0.7.0/examples/quickstart.toml
 hermeval check run.toml       # the checklist: what is pinned, what to add
 hermeval pin run.toml         # writes the observed hashes into run.toml
 hermeval run run.toml --out results

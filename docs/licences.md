@@ -9,8 +9,9 @@ use. The one exception is NVIDIA's CUDA libraries, which vLLM and SGLang
 download on a GPU machine, and which the `gpu` shell's llama.cpp and Ollama
 are built with; see [below](#engines).
 
-The versions and licences below are those of the pinned nixpkgs (see
-`flake.lock`), read from each package's metadata on 2026-11-14.
+The versions and licences below are those of the pinned nixpkgs 26.11
+(see `flake.lock`; Intel Macs use 26.05, with somewhat older versions),
+read from each package's metadata on 2026-12-19.
 
 ## What hermeval needs to run
 
@@ -18,12 +19,12 @@ The command line and the Python library:
 
 | Package | Version | Licence | What for |
 |---|---|---|---|
-| Python | 3.12.14 | PSF-2.0 | the language |
-| NumPy | 2.4.4 | BSD-3-Clause | statistics |
-| SciPy | 1.17.1 | BSD-3-Clause | statistical tests |
+| Python | 3.14.10 | PSF-2.0 | the language |
+| NumPy | 2.5.4 | BSD-3-Clause | statistics |
+| SciPy | 1.18.1 | BSD-3-Clause | statistical tests |
 | Jinja2 | 3.1.6 | BSD-3-Clause | applying a model's chat template (`render = "hermeval"`), and the templates of lm-evaluation-harness task files |
-| MarkupSafe | 3.0.3 | BSD-3-Clause | used by Jinja2 |
-| PyYAML | 6.0.3 | MIT | reading lm-evaluation-harness task files |
+| MarkupSafe | 3.0.4 | BSD-3-Clause | used by Jinja2 |
+| PyYAML | 6.0.4 | MIT | reading lm-evaluation-harness task files |
 
 Everything else hermeval does uses Python's own standard library. The text
 scorers (token F1, ROUGE-L, BLEU) are hermeval's own code, written from
@@ -73,33 +74,39 @@ Shiny for Python and what it uses:
 
 | Package | Version | Licence |
 |---|---|---|
-| shiny | 1.5.1 | MIT |
+| shiny | 1.7.0 | MIT |
 | shinychat | 0.3.0 | MIT |
-| htmltools | 0.6.1 | MIT |
-| starlette | 1.1.0 | BSD-3-Clause |
-| uvicorn | 0.40.0 | BSD-3-Clause |
-| websockets | 16.0 | BSD-3-Clause |
-| anyio | 4.13.0 | MIT |
-| asgiref | 3.11.1 | BSD-3-Clause |
-| click | 8.3.1 | BSD-3-Clause |
+| htmltools | 0.7.0 | MIT |
+| starlette | 1.7.0 | BSD-3-Clause |
+| uvicorn | 0.51.0 | BSD-3-Clause |
+| websockets | 17.0.1 | BSD-3-Clause |
+| anyio | 4.15.1 | MIT |
+| asgiref | 3.13.0 | BSD-3-Clause |
+| click | 8.5.1 | BSD-3-Clause |
+| deprecated | 1.3.1 | MIT |
 | h11 | 0.16.0 | MIT |
-| idna | 3.15 | BSD-3-Clause |
-| linkify-it-py | 2.0.3 | MIT |
-| markdown-it-py | 4.0.0 | MIT |
-| mdit-py-plugins | 0.5.0 | MIT |
+| idna | 3.20 | BSD-3-Clause |
+| importlib-metadata | 9.0.0 | Apache-2.0 |
+| linkify-it-py | 2.2.0 | MIT |
+| markdown-it-py | 4.2.0 | MIT |
+| mdit-py-plugins | 0.6.1 | MIT |
 | mdurl | 0.1.2 | MIT |
-| narwhals | 2.16.0 | MIT |
-| orjson | 3.11.7 | Apache-2.0 or MIT |
-| packaging | 26.1 | BSD-2-Clause or Apache-2.0 |
-| platformdirs | 4.5.1 | MIT |
-| prompt-toolkit | 3.0.52 | BSD-3-Clause |
-| python-multipart | 0.0.29 | Apache-2.0 |
+| narwhals | 2.25.0 | MIT |
+| opentelemetry-api | 1.43.0 | Apache-2.0 |
+| orjson | 3.13.0 | Apache-2.0 or MIT |
+| packaging | 26.3 | BSD-2-Clause or Apache-2.0 |
+| platformdirs | 4.11.3 | MIT |
+| prompt-toolkit | 3.0.53 | BSD-3-Clause |
+| python-multipart | 0.0.34 | Apache-2.0 |
 | questionary | 2.1.1 | MIT |
-| setuptools | 80.10.1 | MIT |
-| typing-extensions | 4.15.0 | PSF-2.0 |
+| setuptools | 83.0.0 | MIT |
+| toml | 0.10.2 | MIT |
+| typing-extensions | 4.16.0 | PSF-2.0 |
 | uc-micro-py | 1.0.3 | MIT |
-| watchfiles | 1.1.1 | MIT |
-| wcwidth | 0.6.0 | MIT |
+| watchfiles | 1.3.0 | MIT |
+| wcwidth | 0.9.2 | MIT |
+| wrapt | 2.2.2 | BSD-2-Clause |
+| zipp | 4.1.0 | MIT |
 
 The UI uses no web fonts and loads nothing from the internet.
 
@@ -110,8 +117,8 @@ network endpoint. The ones it is tested with:
 
 | Engine | Version | Licence | How it is installed |
 |---|---|---|---|
-| llama.cpp | 9190 | MIT | in hermeval's Nix shell |
-| Ollama | 0.32.3 | MIT | in hermeval's Nix shell |
+| llama.cpp | 1.0.0 (Intel Macs: build 9190) | MIT | in hermeval's Nix shell |
+| Ollama | 0.40.17 (Intel Macs: 0.40.3) | MIT | in hermeval's Nix shell |
 | vLLM | 0.33.0 | Apache-2.0 | by uv, from `engines/vllm/uv.lock` |
 | SGLang | 0.5.23 | Apache-2.0 | by uv, from `engines/sglang/uv.lock` |
 

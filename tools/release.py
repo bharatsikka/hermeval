@@ -12,6 +12,9 @@ It changes, in place:
 - `README.md`: the version in the BibTeX entry and the status line
 - `docs/install.md`, `docs/offline.md`: the examples that pin a tag
   (`github:bharatsikka/hermeval/v<version>`)
+- `README.md`: the quick start's example spec, downloaded from the tag
+  (`raw.githubusercontent.com/bharatsikka/hermeval/v<version>/...`), so
+  that it matches the released version
 - `engines/transformers/uv.lock`: hermeval's own version, which the lock
   records (`uv sync --locked` refuses a lock that names another one; re-run
   `uv lock` there when hermeval's dependencies change)
@@ -86,6 +89,11 @@ def release(root: pathlib.Path, version: str, today: str) -> str:
         if not count:
             raise ValueError(f"{path}: no github:bharatsikka/hermeval/v<version> example")
         path.write_text(page_text)
+    replace_one(
+        readme,
+        r"raw\.githubusercontent\.com/bharatsikka/hermeval/v\d+\.\d+\.\d+/examples/quickstart\.toml",
+        f"raw.githubusercontent.com/bharatsikka/hermeval/v{version}/examples/quickstart.toml",
+    )
     replace_one(
         root / "engines/transformers/uv.lock",
         r'^(name = "hermeval"\nversion = )"[^"]+"',

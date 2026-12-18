@@ -22,7 +22,7 @@ model_path = "model.gguf"      # optional: lets hermeval read the chat template
 
 [engine]                       # required
 name = "llama.cpp"             # llama.cpp, ollama, vllm, sglang or hosted
-version = "9190"               # checked against what the engine reports
+# version = "..."             # `hermeval pin` writes the version the engine reports
 flags = "-c 4096 -np 1"        # how it was started
 
 [model]                        # required
