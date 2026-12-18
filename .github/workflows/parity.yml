@@ -1,0 +1,97 @@
+# The parity check, small: hermeval's `suite core` against
+# lm-evaluation-harness 0.4.13 on the first question of every task on a pull
+# request, and the first 3 every Monday and by hand (ARC-Challenge, GSM8K
+# and MMLU's 57 subjects; MMLU's long prompts on one CPU core per lane take
+# most of the time), on the reference engine
+# (Qwen2.5-0.5B, fp32, CPU), compared question by question. It fails
+# unless every prompt, verdict, pick, answer text and log-probability is
+# the same (experiments/parity-core/check.py). The full run is described
+# in experiments/parity-core/README.md.
+#
+# It runs on a pull request that changes what the suite's numbers depend
+# on, every Monday, and by hand (Actions > Parity > Run workflow, or
+# `gh workflow run parity.yml --ref <branch>`).
+name: Parity
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - pkg/python/src/hermeval/core.py
+      - pkg/python/src/hermeval/suite.py
+      - pkg/python/src/hermeval/harness.py
+      - pkg/python/src/hermeval/parity.py
+      - pkg/python/src/hermeval/reference.py
+      - pkg/python/src/hermeval/scoring.py
+      - pkg/python/src/hermeval/metrics.py
+      - pkg/python/src/hermeval/template.py
+      - pkg/python/src/hermeval/suites/**
+      - engines/transformers/**
+      - experiments/parity-core/**
+      - flake.lock
+      - .github/workflows/parity.yml
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: parity-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      LIMIT: ${{ github.event_name == 'pull_request' && '1' || '3' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      # The model, the suite's data and uv's packages (PyTorch twice), kept
+      # between runs; the model and data are checked against their pins
+      # whether or not they came from the cache.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/uv
+            experiments/parity-core/work/models
+            experiments/parity-core/work/data
+          key: parity-${{ hashFiles('engines/transformers/uv.lock', 'experiments/parity-core/harness/uv.lock', 'pkg/python/src/hermeval/suites/core-1.0/core.lock.toml') }}
+          restore-keys: parity-
+      - name: Install the reference engine and the harness
+        run: |
+          nix develop -c sh -c '
+            (cd engines/transformers && uv sync --locked) &&
+            (cd experiments/parity-core/harness && uv sync --locked)'
+      - name: Run both tools on the first questions of every task
+        # Each lane's latest line every 2 minutes; the lanes' own logs are
+        # kept as an artifact.
+        run: PROGRESS=120 nix develop -c experiments/parity-core/run.sh
+      # Saved whether or not the run passed, so that a failed or cancelled
+      # run does not download the model and data again next time.
+      - name: Keep the downloads for the next run
+        if: ${{ always() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/uv
+            experiments/parity-core/work/models
+            experiments/parity-core/work/data
+          key: parity-${{ hashFiles('engines/transformers/uv.lock', 'experiments/parity-core/harness/uv.lock', 'pkg/python/src/hermeval/suites/core-1.0/core.lock.toml') }}
+      - name: Check that every question agrees
+        run: nix develop -c python3 experiments/parity-core/check.py experiments/parity-core/results-limit$LIMIT/parity.json
+      - name: Keep the comparison and the logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parity-limit${{ env.LIMIT }}
+          path: |
+            experiments/parity-core/results-limit${{ env.LIMIT }}
+            experiments/parity-core/work/logs
+          if-no-files-found: ignore

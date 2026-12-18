@@ -15,8 +15,8 @@ abstract: >-
 authors:
   - given-names: Bharat
     family-names: Sikka
-version: 0.7.0
-date-released: "2026-11-29"
+version: 0.7.1
+date-released: "2026-12-19"
 license: Apache-2.0
 # The concept DOI: it always resolves to the latest version on Zenodo.
 doi: 10.5281/zenodo.24649029

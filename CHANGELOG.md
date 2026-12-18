@@ -13,6 +13,60 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-19
+
+### Changed
+
+- The Nix flake builds Linux and Apple-silicon Macs from nixpkgs 26.11 (the
+  input `nixpkgs-current`) and Intel Macs from nixpkgs 26.05 (the input
+  `nixpkgs`), which 26.11 no longer supports; 26.05 moved to its latest
+  commit. A flake that follows hermeval's nixpkgs for the overlay now
+  follows `hermeval/nixpkgs-current`.
+- hermeval's Python in the flake is nixpkgs' default: 3.14 (3.13 on Intel
+  Macs), was 3.12. Everything it needs is ready-built in nixpkgs' binary
+  cache for it, the browser UI included. With pip, Python 3.12 and later
+  are still supported.
+- The engines uv installs (vLLM, the reference engine) and the parity
+  runs' harness are locked for Python 3.14, at the same package versions.
+  SGLang stays on Python 3.12, as locked: a dependency it pins
+  (outlines-core 0.1.26) has no package for later Pythons; the `.#sglang`
+  shell gives uv Python 3.12.
+- The shells bring llama.cpp build 12359 (nixpkgs calls it 1.0.0; the
+  server reports `b12359-b1b770d`) and Ollama 0.40.17 (Intel Macs: build
+  9190 and 0.40.3), and pyarrow everywhere except on Intel Macs, so
+  `.#hub` is now the same as `.#ui`.
+- On Apple-silicon Macs the flake builds llama.cpp on the machine: in
+  nixpkgs 26.11 it fails one of its own tests there (the quantisation
+  types chosen for a Qwen3.6-27B MXFP4 file), so the binary cache has no
+  build. The flake skips that test alone.
+- The quick start downloads its example spec from the release's tag, and
+  the example no longer declares llama.cpp's version: `hermeval pin`
+  writes the one the engine reports.
+- Checked on an RTX 4090 with the new shells: llama.cpp build 12359,
+  Ollama 0.40.17, vLLM on Python 3.14, SGLang and the reference engine
+  each pass `hermeval check` and run at level *verified*. The reference
+  engine and SGLang give the same answers, word for word, as in the
+  November review; results written then still read.
+
+### Added
+
+- CI on ARM Linux (aarch64-linux), and a small parity workflow: hermeval's
+  `suite core` against lm-evaluation-harness on the first question of
+  every task for a pull request (the first 3 weekly), failing unless
+  every prompt, verdict, pick, answer and log-probability agrees (`experiments/parity-core/check.py`).
+- `llms.txt` on the documentation site
+  (https://bharatsikka.github.io/hermeval/llms.txt), an index of the guides
+  and the main commands for language models, and `AGENTS.md` in the
+  repository, for coding agents working on hermeval; the consistency check
+  keeps both in step with the guides, the commands and the flake.
+
+### Fixed
+
+- `hermeval pin --accept` now updates a declared engine version that no
+  longer matches the one the engine reports (the shells' llama.cpp and
+  Ollama are new in this release); without `--accept` it is listed and
+  left as it is, as for any pin that no longer matches.
+
 ### Documentation
 
 - A documentation site, https://bharatsikka.github.io/hermeval/: the
@@ -1409,7 +1463,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/bharatsikka/hermeval/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/bharatsikka/hermeval/compare/v0.6.17...v0.7.0
 [0.6.17]: https://github.com/bharatsikka/hermeval/compare/v0.6.16...v0.6.17
 [0.6.16]: https://github.com/bharatsikka/hermeval/compare/v0.6.15...v0.6.16

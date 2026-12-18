@@ -138,9 +138,8 @@ not a branch or tag, which can move) into one JSONL file and prints the
 (`hf://openai/gsm8k@<commit>/main/test`, with the files). The split's name
 is matched exactly (`train` is not `train_sft`), and `--config` is required
 when the split exists in several configurations. Splits stored as Parquet
-are read with pyarrow: on Linux, hermeval's shells have it; on Apple
-Silicon Macs, `nix develop github:bharatsikka/hermeval#hub` has it (Arrow is
-built from source the first time); with pip, `pip install "hermeval[hub]"`.
+are read with pyarrow: hermeval's shells have it, on Linux and Apple
+silicon Macs; with pip, `pip install "hermeval[hub]"`.
 On Intel Macs nixpkgs marks Arrow broken, so there, and in any shell
 without it, hermeval reads the file with pyarrow 23.0.1's own wheel
 through `uv` (the version `hermeval[hub]` pins), which needs network access

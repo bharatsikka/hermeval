@@ -1,0 +1,48 @@
+# hermeval
+
+> hermeval (hermetic LLM evaluation) runs a question set against an LLM inference engine (llama.cpp, Ollama, vLLM, SGLang, a transformers reference engine or an OpenAI-compatible service), records everything the score depends on (engine build, model weights, prompt, chat template, sampling settings, hardware), checks those against what the engine reports before the first question, and compares runs answer by answer. `hermeval suite core` gives lm-evaluation-harness's numbers on GSM8K, ARC-Challenge and MMLU with that record attached. Apache-2.0. Install with `pip install hermeval` (every check, up to the level *verified*) or use the Nix flake (`nix develop github:bharatsikka/hermeval`, up to *hermetic*).
+
+A run is described by a spec file (TOML: `[run]`, `[engine]`, `[model]`, `[dataset]`, `[prompt]`, `[settings]`). The usual steps: start an engine, then
+
+- `hermeval check run.toml`: the checklist, what is pinned and what to add
+- `hermeval pin run.toml`: writes the hashes and settings hermeval observes into the spec
+- `hermeval run run.toml --out results`: asks every question, `[run] repeats` times (hermetic needs at least 2, to see that every answer repeats)
+- `hermeval report results/<a> results/<b>`: compares two runs answer by answer
+- `hermeval ui`: the same in a browser UI (`nix run github:bharatsikka/hermeval#ui`)
+- `hermeval suite core`: GSM8K, ARC-Challenge and MMLU, pinned to lm-evaluation-harness 0.4.13
+- `hermeval guide`: a short explanation of the steps
+
+Every page below is Markdown in the repository; the documentation site (https://bharatsikka.github.io/hermeval/) is built from the same files.
+
+## Getting started
+
+- [Overview](https://raw.githubusercontent.com/bharatsikka/hermeval/main/README.md): what hermeval does, the levels (declared, verified, hermetic, reproduced), install and quick start
+- [hermeval, explained simply](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/explained.md): the idea, for readers new to LLM evaluation
+- [Installing hermeval](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/install.md): pip or Nix, every Nix command, the flake overlay, supported systems
+- [Using hermeval](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/usage.md): the quick start in full, the command line, an annotated spec, what a run writes
+- [The browser UI](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/ui.md): every tab of `hermeval ui`
+
+## Guides
+
+- [The core suite](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/suite.md): `hermeval suite core`, its lock file, fetching and verifying data
+- [lm-evaluation-harness](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/harness.md): `hermeval harness`, `import-harness`, `group`, `fetch-dataset`, `export-eee`
+- [Parity with lm-evaluation-harness](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/parity.md): `hermeval parity`, comparing hermeval's answers with the harness's
+- [Working offline](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/offline.md): `--offline`, data kept on your machine
+- [Supported engines](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/engines.md): each engine's settings, GPUs, the reference engine
+- [The Nix flake](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/nix.md): pinning, apps, shells, packages and checks
+- [Outputs and the spec reference](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/outputs.md): every spec key and every file a run writes
+
+## Evidence
+
+- [The parity results](https://raw.githubusercontent.com/bharatsikka/hermeval/main/experiments/parity-core/RESULTS.md): hermeval and lm-evaluation-harness agree on every question of ARC-Challenge, GSM8K and MMLU
+- [The review's GPU results](https://raw.githubusercontent.com/bharatsikka/hermeval/main/experiments/review-gpu/RESULTS.md): what changes answers on GPU engines (precision, batching, caching, hardware)
+- [Background](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/background.md): the papers and practices hermeval builds on
+
+## Optional
+
+- [Licences](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/licences.md): hermeval's dependencies, engines and data, with their licences
+- [Roadmap](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/roadmap.md)
+- [Changelog](https://raw.githubusercontent.com/bharatsikka/hermeval/main/CHANGELOG.md)
+- [Developing hermeval](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/development.md): building, testing, the checks CI runs
+- [Releasing hermeval](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/releasing.md): how a version is released
+- [Instructions for coding agents](https://raw.githubusercontent.com/bharatsikka/hermeval/main/AGENTS.md): working on hermeval's own code

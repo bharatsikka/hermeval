@@ -9,9 +9,9 @@ Everything hermeval's flake provides, and how it is pinned. Back to the
 
 | | |
 |---|---|
-| nixpkgs | `nixpkgs-26.05-darwin`, the last nixpkgs branch that supports Intel Macs (it gets security fixes until the end of 2026), at the commit in `flake.lock` |
-| Python | 3.12, from that nixpkgs |
-| Systems | `x86_64-linux`, `aarch64-linux`, `aarch64-darwin` (Apple silicon), `x86_64-darwin` (Intel Macs). CI checks `x86_64-linux` and `aarch64-darwin`; `aarch64-linux` is not tested yet |
+| nixpkgs | Linux and Apple silicon: `nixpkgs-26.11` (the input `nixpkgs-current`). Intel Macs: `nixpkgs-26.05-darwin` (the input `nixpkgs`), the last release that supports them, which gets security fixes until the end of 2026. Both at the commits in `flake.lock`. The 26.05 input is the one named `nixpkgs` because `nix develop` takes its interactive bash from the input of that name, which must have packages for every system |
+| Python | nixpkgs' default Python: 3.14 on 26.11, 3.13 on 26.05 (Intel Macs). The engines uv installs on Linux use 3.14, except SGLang, which uses 3.12 (its `.#sglang` shell gives uv that Python) |
+| Systems | `x86_64-linux`, `aarch64-linux`, `aarch64-darwin` (Apple silicon), `x86_64-darwin` (Intel Macs). CI checks `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`; `x86_64-darwin` is checked by hand on an Intel Mac (the Nix that CI installs, 2.36, no longer supports Intel Macs) |
 | hermeval's environment | the shells and the `nix run` apps set `HERMEVAL_NIX_REVISION` to the flake's commit, which every run's manifest records; with a clean commit and hermeval running from the Nix store, the checklist counts hermeval's environment as pinned, which *hermetic* needs |
 
 Add `/<tag>` or `/<commit>` after the repository to use an exact version,
@@ -34,12 +34,18 @@ environment has no pyarrow.
 
 | Shell | Systems | What it has |
 |---|---|---|
-| `.#default` | all | `hermeval`, llama.cpp and Ollama at the flake's nixpkgs commit, uv, GNU coreutils; pyarrow on Linux |
+| `.#default` | all | `hermeval`, llama.cpp and Ollama at the flake's nixpkgs commit, uv, GNU coreutils; pyarrow, except on Intel Macs |
 | `.#ui` | all | the same, with `hermeval ui` |
-| `.#hub` | all but Intel Macs | `.#ui` with pyarrow, for `hermeval fetch-dataset` on Parquet datasets (on Apple silicon it builds Apache Arrow from source the first time) |
+| `.#hub` | all but Intel Macs | the same as `.#ui` (which has pyarrow on these systems), kept for older instructions |
 | `.#gpu` | `x86_64-linux` | `hermeval` with llama.cpp and Ollama built for NVIDIA GPUs (from the NixOS CUDA cache) |
 | `.#sglang` | `x86_64-linux` | `hermeval`, uv and NVIDIA's compiler (`CUDA_HOME`, nvcc, ninja) for the kernels SGLang compiles when it starts; no llama.cpp or Ollama |
 | `.#dev` | all | for working on hermeval: Python with the package's dependencies, pytest and ruff, and the checkout's source on `PYTHONPATH` |
+
+On Apple-silicon Macs, the first `nix develop` builds llama.cpp on the
+machine, which takes a few minutes. In nixpkgs 26.11, one of llama.cpp's
+own tests fails there (the quantisation types chosen for a Qwen3.6-27B
+MXFP4 file), so nixpkgs' binary cache has no build of it. The flake skips
+that test alone and builds the rest as nixpkgs does.
 
 On Linux, the shells link only the NVIDIA driver's libraries from the
 machine (in `~/.cache/hermeval/nvidia-driver`), so that Python wheels with
@@ -54,7 +60,7 @@ in `engines/` ([Supported engines](engines.md)).
 | `.#default` | the `hermeval` command line, built with its tests |
 | `.#with-ui` | the same, with the browser UI (Shiny) |
 | `.#docs` | this documentation site, as HTML |
-| `.#ci-deps` | what CI builds first and keeps in its cache (Shiny and the dependencies nixpkgs' binary cache lacks for Python 3.12) |
+| `.#ci-deps` | what CI builds first and keeps in its cache: the UI's packages (ready-built from nixpkgs' cache except on Intel Macs) |
 
 `nix shell` and `nix profile install` run hermeval from the Nix store but
 not from the flake's shell or app, so the checklist says its environment is

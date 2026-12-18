@@ -21,7 +21,8 @@
 #   lane 2: the harness's GSM8K, ARC (both tools) and MMLU humanities
 #   lane 3: the harness's other MMLU groups (STEM, social sciences, other)
 #
-# THREADS (default: the machine's CPUs / 4) sets each server's threads.
+# THREADS (default: the machine's CPUs / 4) sets each server's threads;
+# PROGRESS (default 300) the seconds between lines of each lane's progress.
 # Resumable: run it again after a stop and each lane continues where it
 # was. Work goes in experiments/parity-core/work (not in git); the
 # comparison is written to experiments/parity-core/results.
@@ -123,8 +124,19 @@ pids=()
   harness_run 2 mmlu_humanities) >logs/lane-2.log 2>&1 & pids+=($!)
 (harness_run 3 mmlu_stem && harness_run 3 mmlu_social_sciences &&
   harness_run 3 mmlu_other) >logs/lane-3.log 2>&1 & pids+=($!)
+# Every PROGRESS seconds (default 300), each lane's latest line, so a long
+# run (in CI, say) shows it is moving; the lanes write to their own logs.
+(
+  while sleep "${PROGRESS:-300}"; do
+    for lane in 0 1 2 3; do
+      line="$(tail -c 2000 "logs/lane-$lane.log" 2>/dev/null | tr '\r' '\n' | grep -v '^[[:space:]]*$' | tail -1 | cut -c1-160 || true)"
+      say "lane $lane: ${line:-(no output yet)}"
+    done
+  done
+) & progress=$!
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+kill "$progress" 2>/dev/null || true
 [ "$failed" = 0 ] || { say "a lane failed: see $work/logs"; exit 1; }
 
 # 5. The comparison, task by task.

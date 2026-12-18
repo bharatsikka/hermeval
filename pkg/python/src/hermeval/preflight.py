@@ -944,7 +944,10 @@ def _engine_version(spec, add) -> None:
             "engine version",
             BLOCKED,
             f"the engine reports version {observed}, the spec declares {declared}",
-            "Run the declared version, or update engine.version.",
+            "Run the declared version, or update engine.version (`hermeval pin "
+            "--accept` writes the reported one).",
+            # Held back unless accepted: another version is another experiment.
+            [("engine", "version", observed)],
         )
 
 
