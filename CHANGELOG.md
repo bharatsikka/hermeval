@@ -32,6 +32,10 @@ that produced it.
 - The shells bring llama.cpp 1.0.0 and Ollama 0.40.17 (Intel Macs: build
   9190 and 0.40.3), and pyarrow everywhere except on Intel Macs, so
   `.#hub` is now the same as `.#ui`.
+- On Apple-silicon Macs the flake builds llama.cpp on the machine: in
+  nixpkgs 26.11 it fails one of its own tests there (the quantisation
+  types chosen for a Qwen3.6-27B MXFP4 file), so the binary cache has no
+  build. The flake skips that test alone.
 - The quick start downloads its example spec from the release's tag, and
   the example no longer declares llama.cpp's version: `hermeval pin`
   writes the one the engine reports.

@@ -41,6 +41,12 @@ environment has no pyarrow.
 | `.#sglang` | `x86_64-linux` | `hermeval`, uv and NVIDIA's compiler (`CUDA_HOME`, nvcc, ninja) for the kernels SGLang compiles when it starts; no llama.cpp or Ollama |
 | `.#dev` | all | for working on hermeval: Python with the package's dependencies, pytest and ruff, and the checkout's source on `PYTHONPATH` |
 
+On Apple-silicon Macs, the first `nix develop` builds llama.cpp on the
+machine, which takes a few minutes. In nixpkgs 26.11, one of llama.cpp's
+own tests fails there (the quantisation types chosen for a Qwen3.6-27B
+MXFP4 file), so nixpkgs' binary cache has no build of it. The flake skips
+that test alone and builds the rest as nixpkgs does.
+
 On Linux, the shells link only the NVIDIA driver's libraries from the
 machine (in `~/.cache/hermeval/nvidia-driver`), so that Python wheels with
 CUDA find them without loading the machine's C library. vLLM, SGLang and

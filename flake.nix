@@ -142,7 +142,19 @@
           # Intel Macs, where nixpkgs marks Arrow broken. There hermeval reads
           # Parquet with pyarrow's own wheel through uv.
           withPyarrow = ps: pkgs.lib.optional (system != "x86_64-darwin") ps.pyarrow;
-          runShell = package: runShellWith package [ pkgs.llama-cpp pkgs.ollama ] withPyarrow;
+          # On Apple silicon, llama.cpp 1.0.0 in nixpkgs 26.11 fails one of
+          # its own tests (test-quant-type-selection, which checks the
+          # quantisation types chosen for a Qwen3.6-27B MXFP4 file; hermeval
+          # never quantises), so nixpkgs' binary cache has no build of it
+          # there. This skips that test alone; the build is otherwise
+          # nixpkgs' own, built on the machine.
+          llamaCpp =
+            if system == "aarch64-darwin"
+            then pkgs.llama-cpp.overrideAttrs (old: {
+              disabledTests = (old.disabledTests or [ ]) ++ [ "test-quant-type-selection" ];
+            })
+            else pkgs.llama-cpp;
+          runShell = package: runShellWith package [ llamaCpp pkgs.ollama ] withPyarrow;
           # `nix run` apps get uv too, at this flake's Python, so that
           # `fetch-dataset` (and the UI's Hub download) can read Parquet with
           # pyarrow's wheel where hermeval's environment has no pyarrow.
