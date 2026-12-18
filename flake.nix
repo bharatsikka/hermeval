@@ -68,10 +68,11 @@
               mainProgram = "hermeval";
             };
           };
-          # The same, with the browser UI (`hermeval ui`). Shiny is built on
-          # the machine the first time, which takes a minute or two.
+          # The same, with the browser UI (`hermeval ui`): Shiny, ready-built
+          # from nixpkgs' binary cache (built on the machine on Intel Macs).
+          # Its pname stays the project's name, which nixpkgs checks against
+          # the package's metadata.
           hermeval-with-ui = hermeval.overridePythonAttrs (old: {
-            pname = "hermeval-with-ui";
             dependencies = old.dependencies ++ [ python.pkgs.shiny ];
           });
         in { inherit python hermeval hermeval-with-ui; };
