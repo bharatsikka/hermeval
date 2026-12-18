@@ -142,7 +142,7 @@
           # Intel Macs, where nixpkgs marks Arrow broken. There hermeval reads
           # Parquet with pyarrow's own wheel through uv.
           withPyarrow = ps: pkgs.lib.optional (system != "x86_64-darwin") ps.pyarrow;
-          # On Apple silicon, llama.cpp 1.0.0 in nixpkgs 26.11 fails one of
+          # On Apple silicon, llama.cpp build 12359 (nixpkgs' 1.0.0) in 26.11 fails one of
           # its own tests (test-quant-type-selection, which checks the
           # quantisation types chosen for a Qwen3.6-27B MXFP4 file; hermeval
           # never quantises), so nixpkgs' binary cache has no build of it

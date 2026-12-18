@@ -161,6 +161,8 @@ def test_engine_version_is_checked(engine, write_spec):
     checks = by_name(preflight.preflight(spec))
     assert checks["engine version"].status == "blocked"
     assert "b77-test" in checks["engine version"].message
+    # Offered for `pin --accept`, which writes what the engine reports.
+    assert checks["engine version"].apply == [("engine", "version", "b77-test")]
 
     engine.version = "b1-12345"
     spec = write_spec("b", engine_name="llama.cpp", engine_version="1")

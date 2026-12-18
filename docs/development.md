@@ -37,12 +37,13 @@ run. Intel Macs, which the Nix that CI installs no longer supports, are
 checked by hand (`nix flake check -L` on one) before a release.
 
 A small parity check (`.github/workflows/parity.yml`) runs hermeval's
-`suite core` and lm-evaluation-harness 0.4.13 on the first 3 questions of
-every task, on the reference engine, and fails unless every prompt,
-verdict, pick, answer and log-probability is the same
-(`experiments/parity-core/check.py`). It runs on a pull request that
-changes what the suite's numbers depend on, every Monday, and by hand
-(`gh workflow run parity.yml --ref <branch>`); the full run is described in
+`suite core` and lm-evaluation-harness 0.4.13 on the reference engine, and
+fails unless every prompt, verdict, pick, answer and log-probability is the
+same (`experiments/parity-core/check.py`). It runs on the first question of
+every task on a pull request that changes what the suite's numbers depend
+on, and on the first 3 every Monday and by hand (`gh workflow run
+parity.yml --ref <branch>`). It prints each lane's latest line every two
+minutes, and keeps the lanes' logs as an artifact; the full run is described in
 [the parity method](../experiments/parity-core/README.md).
 
 The documentation site (https://bharatsikka.github.io/hermeval/) is built

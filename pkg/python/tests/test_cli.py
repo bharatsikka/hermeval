@@ -205,6 +205,23 @@ def test_pin_does_not_overwrite_a_pin_that_no_longer_matches(
     assert tomllib.loads(spec.read_text())["prompt"]["tokens_sha256"] != pinned
 
 
+def test_pin_updates_a_changed_engine_version_only_when_accepted(
+    write_spec, engine, capsys
+):
+    from hermeval import preflight
+
+    spec = write_spec(engine_name="llama.cpp", model_sha256="", engine_version="9190")
+    with pytest.raises(SystemExit):
+        main(["pin", str(spec)])
+    out = capsys.readouterr().out
+    assert "not set: engine version" in out and "--accept" in out
+    assert tomllib.loads(spec.read_text())["engine"]["version"] == "9190"
+    main(["pin", str(spec), "--accept"])
+    assert tomllib.loads(spec.read_text())["engine"]["version"] == "b77-test"
+    (found,) = [c for c in preflight.preflight(spec) if c.name == "engine version"]
+    assert found.status == "ok"
+
+
 def test_pin_writes_observations_not_settings(write_spec, engine, capsys):
     spec = write_spec(engine_name="llama.cpp", model_sha256="")
     spec.write_text(spec.read_text().replace("temperature = 0.0\n", ""))

@@ -29,7 +29,8 @@ that produced it.
   SGLang stays on Python 3.12, as locked: a dependency it pins
   (outlines-core 0.1.26) has no package for later Pythons; the `.#sglang`
   shell gives uv Python 3.12.
-- The shells bring llama.cpp 1.0.0 and Ollama 0.40.17 (Intel Macs: build
+- The shells bring llama.cpp build 12359 (nixpkgs calls it 1.0.0; the
+  server reports `b12359-b1b770d`) and Ollama 0.40.17 (Intel Macs: build
   9190 and 0.40.3), and pyarrow everywhere except on Intel Macs, so
   `.#hub` is now the same as `.#ui`.
 - On Apple-silicon Macs the flake builds llama.cpp on the machine: in
@@ -39,18 +40,30 @@ that produced it.
 - The quick start downloads its example spec from the release's tag, and
   the example no longer declares llama.cpp's version: `hermeval pin`
   writes the one the engine reports.
+- Checked on an RTX 4090 with the new shells: llama.cpp build 12359,
+  Ollama 0.40.17, vLLM on Python 3.14, SGLang and the reference engine
+  each pass `hermeval check` and run at level *verified*. The reference
+  engine and SGLang give the same answers, word for word, as in the
+  November review; results written then still read.
 
 ### Added
 
 - CI on ARM Linux (aarch64-linux), and a small parity workflow: hermeval's
-  `suite core` against lm-evaluation-harness on the first 3 questions of
-  every task, failing unless every prompt, verdict, pick, answer and
-  log-probability agrees (`experiments/parity-core/check.py`).
+  `suite core` against lm-evaluation-harness on the first question of
+  every task for a pull request (the first 3 weekly), failing unless
+  every prompt, verdict, pick, answer and log-probability agrees (`experiments/parity-core/check.py`).
 - `llms.txt` on the documentation site
   (https://bharatsikka.github.io/hermeval/llms.txt), an index of the guides
   and the main commands for language models, and `AGENTS.md` in the
   repository, for coding agents working on hermeval; the consistency check
   keeps both in step with the guides, the commands and the flake.
+
+### Fixed
+
+- `hermeval pin --accept` now updates a declared engine version that no
+  longer matches the one the engine reports (the shells' llama.cpp and
+  Ollama are new in this release); without `--accept` it is listed and
+  left as it is, as for any pin that no longer matches.
 
 ### Documentation
 
