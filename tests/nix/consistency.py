@@ -78,11 +78,15 @@ for table, keys in SCHEMA.items():
         if f"`{key}`" not in section.group(1):
             problems.append(f"docs/outputs.md: the spec reference does not describe {table}.{key}")
 
-# The engine lock files are for the Python the flake pins.
+# The engine lock files are for the Python their shell gives uv on Linux:
+# the flake's Python (3.14, nixpkgs 26.11's default), and 3.12 for SGLang
+# (the `sglang` shell).
+pythons = {"sglang": "3.12"}
 for lock in sorted(root.glob("engines/*/pyproject.toml")):
     wanted = tomllib.loads(lock.read_text())["project"]["requires-python"]
-    if wanted != "==3.12.*":
-        problems.append(f"{lock.relative_to(root)}: requires-python {wanted}, the flake pins 3.12")
+    python = pythons.get(lock.parent.name, "3.14")
+    if wanted != f"=={python}.*":
+        problems.append(f"{lock.relative_to(root)}: requires-python {wanted}, its shell gives uv Python {python}")
 
 # The reference engine's lock is for this hermeval: its version, and its
 # dependencies and extras as pyproject.toml declares them (`uv sync

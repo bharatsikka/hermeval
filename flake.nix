@@ -4,11 +4,15 @@
 {
   description = "hermeval: hermetic LLM evaluation";
 
-  # The 26.05 release is the last nixpkgs that supports Intel Macs.
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
+  # Linux and Apple silicon: the current nixpkgs release. Intel Macs stay
+  # on 26.05, the last release that supports them (26.11 dropped them).
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-26.11";
+  inputs.nixpkgs-intel-mac.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, nixpkgs-intel-mac }:
     let
+      # The nixpkgs each system is built from.
+      nixpkgsFor = system: if system == "x86_64-darwin" then nixpkgs-intel-mac else nixpkgs;
       systems = [ "aarch64-darwin" "x86_64-darwin" "x86_64-linux" "aarch64-linux" ];
       # This repository's commit, recorded in every run's manifest.
       revision = self.rev or self.dirtyRev or "unknown";
@@ -16,23 +20,25 @@
       # The Python used and the hermeval packages, for a given nixpkgs.
       packagesFor = pkgs:
         let
-          # Shiny (for `hermeval ui`) and two of its dependencies are built
-          # here without running their own test suites. Those suites need
-          # pyarrow, which nixpkgs' cache has for Linux only (built from source
-          # on Apple Silicon, marked broken on Intel Macs), and a long list of
-          # test-only packages (browsers, LLM clients) that would
-          # otherwise be built on every machine: nixpkgs' binary cache does
-          # not cover them for Python 3.12.
+          # Shiny (for `hermeval ui`) and two of its dependencies, where
+          # nixpkgs cannot build them as they are, are built without running
+          # their own test suites. On Intel Macs (nixpkgs 26.05) those suites
+          # need pyarrow, which nixpkgs marks broken there. Elsewhere they are
+          # used as they are, ready-built from nixpkgs' binary cache.
           withoutTests = package: package.overridePythonAttrs (_: {
             doCheck = false;
             nativeCheckInputs = [ ];
           });
-          python = pkgs.python312.override {
+          testedIfBuildable = package:
+            if (builtins.tryEval package.outPath).success then package else withoutTests package;
+          # nixpkgs' default Python: 3.14 in nixpkgs 26.11, 3.13 in 26.05
+          # (Intel Macs). Everything hermeval needs is ready-built for it.
+          python = pkgs.python3.override {
             self = python;
             packageOverrides = final: prev: {
-              shiny = withoutTests prev.shiny;
-              shinychat = withoutTests prev.shinychat;
-              narwhals = withoutTests prev.narwhals;
+              shiny = testedIfBuildable prev.shiny;
+              shinychat = testedIfBuildable prev.shinychat;
+              narwhals = testedIfBuildable prev.narwhals;
             };
           };
           # The command line and the library. Everything it needs comes
@@ -69,7 +75,8 @@
 
       forSystem = system:
         let
-          pkgs = nixpkgs.legacyPackages.${system};
+          nixpkgs' = nixpkgsFor system;
+          pkgs = nixpkgs'.legacyPackages.${system};
           inherit (packagesFor pkgs) python hermeval hermeval-with-ui;
           # vLLM and SGLang are installed by uv as Python wheels built for
           # ordinary Linux: they expect the C++ runtime and zlib, which
@@ -101,7 +108,7 @@
           # CUDA is not free software, so only this nixpkgs allows it; the
           # builds come from the NixOS CUDA cache (cache.nixos-cuda.org,
           # which tools/install-nix.sh trusts), not from this machine.
-          cudaPkgs = import nixpkgs { inherit system; config.allowUnfree = true; };
+          cudaPkgs = import nixpkgs' { inherit system; config.allowUnfree = true; };
           cudaEngines = [ (cudaPkgs.llama-cpp.override { cudaSupport = true; }) cudaPkgs.ollama-cuda ];
           # For the `sglang` shell: SGLang compiles some of its GPU kernels
           # when it starts, which needs NVIDIA's compiler. A CUDA 13.0 folder
@@ -127,13 +134,11 @@
           # the engines Nix does not build (see engines/).
           #
           # pyarrow (for `hermeval fetch-dataset` on Parquet splits) is in
-          # the shells on Linux, where nixpkgs' binary cache has it. On Apple
-          # Silicon it is built from source (Arrow C++), so it is only in the
-          # `hub` shell, which CI does not build. nixpkgs marks Arrow broken on
-          # Intel Macs. Without it, hermeval reads Parquet with pyarrow's own
-          # wheel through uv.
-          linuxPyarrow = ps: pkgs.lib.optional pkgs.stdenv.isLinux ps.pyarrow;
-          runShell = package: runShellWith package [ pkgs.llama-cpp pkgs.ollama ] linuxPyarrow;
+          # every shell, ready-built from nixpkgs' binary cache, except on
+          # Intel Macs, where nixpkgs marks Arrow broken. There hermeval reads
+          # Parquet with pyarrow's own wheel through uv.
+          withPyarrow = ps: pkgs.lib.optional (system != "x86_64-darwin") ps.pyarrow;
+          runShell = package: runShellWith package [ pkgs.llama-cpp pkgs.ollama ] withPyarrow;
           # `nix run` apps get uv too, at this flake's Python, so that
           # `fetch-dataset` (and the UI's Hub download) can read Parquet with
           # pyarrow's wheel where hermeval's environment has no pyarrow.
@@ -174,8 +179,8 @@
           packages = {
             default = hermeval;
             with-ui = hermeval-with-ui;
-            # What nixpkgs' binary cache does not have and CI would build on
-            # every run. CI builds this first and keeps it in its own cache.
+            # The UI's packages, which nixpkgs' binary cache does not have for
+            # Intel Macs. CI builds this first and keeps it in its own cache.
             ci-deps = python.withPackages (ps: [ ps.shiny ]);
             inherit docs;
           };
@@ -210,25 +215,27 @@
             # The same, with `hermeval ui`.
             ui = runShell hermeval-with-ui;
           } // pkgs.lib.optionalAttrs (system != "x86_64-darwin") {
-            # The same as `ui`, with pyarrow, for reading Parquet datasets in
-            # hermeval's own environment. On Apple Silicon this builds Arrow
-            # from source once (nixpkgs' cache has no macOS build); CI does
-            # not build it. nixpkgs marks Arrow broken on Intel Macs, where
-            # hermeval reads Parquet with pyarrow's wheel through uv instead.
-            hub = runShellWith hermeval-with-ui [ pkgs.llama-cpp pkgs.ollama ] (ps: [ ps.pyarrow ]);
+            # The same as `ui`, which has pyarrow now on every system but
+            # Intel Macs; kept so that `nix develop .#hub` still works.
+            hub = runShell hermeval-with-ui;
           } // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
             # On a Linux machine with an NVIDIA GPU: llama.cpp and Ollama
             # built with CUDA, so that they run on the GPU.
-            gpu = runShellWith hermeval cudaEngines linuxPyarrow;
+            gpu = runShellWith hermeval cudaEngines withPyarrow;
             # For SGLang: hermeval and uv, with NVIDIA's compiler for the
             # kernels SGLang compiles when it starts. No llama.cpp or Ollama:
             # SGLang does not use them, and their CUDA builds are large
             # downloads from the NixOS CUDA cache (about 30 minutes on a fresh
             # GPU machine in review 17).
-            sglang = let base = runShellWith hermeval [ ] linuxPyarrow; in pkgs.mkShell {
+            #
+            # uv installs SGLang for Python 3.12 (engines/sglang): one of its
+            # dependencies (outlines-core 0.1.26, which SGLang 0.5.23 pins
+            # through outlines) has no ready-built package for 3.13.
+            sglang = let base = runShellWith hermeval [ ] withPyarrow; in pkgs.mkShell {
               inputsFrom = [ base ];
               packages = [ cudaJit.cc pkgs.ninja ];
               shellHook = base.shellHook + ''
+                export UV_PYTHON="${pkgs.python312}/bin/python3"
                 export CUDA_HOME="${cudaJit.home}"
                 export PATH="$CUDA_HOME/bin:$PATH"
                 export CXX=c++
@@ -293,7 +300,7 @@
               (builtins.unsafeDiscardStringContext self.devShells.${system}.sglang.drvPath);
           } // {
             # The package as another flake gets it, through the overlay.
-            overlay = (import nixpkgs {
+            overlay = (import nixpkgs' {
               inherit system;
               overlays = [ self.overlays.default ];
             }).hermeval;

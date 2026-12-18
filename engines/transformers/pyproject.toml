@@ -11,7 +11,7 @@
 [project]
 name = "hermeval-engine-transformers"
 version = "0"
-requires-python = "==3.12.*"
+requires-python = "==3.14.*"
 dependencies = [
     "hermeval[reference]",
     "torch==2.14.0",

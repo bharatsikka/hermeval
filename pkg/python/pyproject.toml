@@ -56,3 +56,8 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 88
+
+[tool.ruff.lint]
+# The rules checked, written out: ruff 0.17 (nixpkgs 26.11) checks many more
+# by default than ruff 0.15 (nixpkgs 26.05, Intel Macs). Both check these.
+select = ["E4", "E7", "E9", "F"]
