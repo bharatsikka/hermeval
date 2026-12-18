@@ -112,7 +112,7 @@ Get the example spec beside them, fill in the hashes hermeval observes,
 then run it and compare runs:
 
 ```sh
-curl -L -o run.toml https://raw.githubusercontent.com/bharatsikka/hermeval/v0.7.0/examples/quickstart.toml
+curl -L -o run.toml https://raw.githubusercontent.com/bharatsikka/hermeval/v0.7.1/examples/quickstart.toml
 hermeval check run.toml       # the checklist: what is pinned, what to add
 hermeval pin run.toml         # writes the observed hashes into run.toml
 hermeval run run.toml --out results
@@ -241,7 +241,7 @@ nix flake check -L     # what CI runs
 [Developing hermeval](docs/development.md) describes the checks and the
 repository's layout.
 
-Status: beta (0.7.0): the spec format and output files may still change
+Status: beta (0.7.1): the spec format and output files may still change
 before 1.0 ([roadmap](docs/roadmap.md)); every change is in the
 [changelog](CHANGELOG.md), and results written by earlier versions still
 read. Tested live on llama.cpp and Ollama (CPU and GPU), on
@@ -263,7 +263,7 @@ repository" button reads [CITATION.cff](CITATION.cff); in BibTeX:
   author  = {Sikka, Bharat},
   title   = {hermeval: hermetic {LLM} evaluation},
   year    = {2026},
-  version = {0.7.0},
+  version = {0.7.1},
   url     = {https://github.com/bharatsikka/hermeval},
   license = {Apache-2.0},
   doi     = {10.5281/zenodo.24649029}

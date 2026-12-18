@@ -146,7 +146,7 @@ wheels = [
 
 [[package]]
 name = "hermeval"
-version = "0.7.0"
+version = "0.7.1"
 source = { directory = "../../pkg/python" }
 dependencies = [
     { name = "jinja2" },

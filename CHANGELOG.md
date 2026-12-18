@@ -13,6 +13,8 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-19
+
 ### Changed
 
 - The Nix flake builds Linux and Apple-silicon Macs from nixpkgs 26.11 (the
@@ -1461,7 +1463,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/bharatsikka/hermeval/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/bharatsikka/hermeval/compare/v0.6.17...v0.7.0
 [0.6.17]: https://github.com/bharatsikka/hermeval/compare/v0.6.16...v0.6.17
 [0.6.16]: https://github.com/bharatsikka/hermeval/compare/v0.6.15...v0.6.16
