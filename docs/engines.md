@@ -56,7 +56,10 @@ GPU runs](../experiments/review-gpu/RESULTS.md) it repeated its answers
 exactly and gave the same answers on an RTX 4090 and an A40, from the
 environment `engines/transformers/uv.lock` pinned then (PyTorch 2.14.0,
 transformers 5.20.2). The lock now pins transformers 5.25.1, for a
-security fix; that version has not yet been run on a GPU.
+security fix; that version has not yet been run on a GPU. The server
+sets `USE_HUB_KERNELS=NO`, so transformers never downloads kernels from the
+Hugging Face Hub (which 5.25 does by default for some layers, FP8 among
+them); it runs only the code its lock pins.
 
 It takes the completions API's forms of `prompt`: a text, a token list,
 or a list of either, as lm-evaluation-harness's `local-completions` model
