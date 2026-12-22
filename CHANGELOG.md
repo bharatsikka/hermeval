@@ -25,9 +25,16 @@ that produced it.
 - The reference engine's lock (`engines/transformers`) and the parity
   harness's move from transformers 5.20.2 to 5.25.1, which fixes
   GHSA-p9cj-vqc4-6qf6 (a model-pin bypass in `transformers serve`, which
-  hermeval does not use). 5.25.1 has not yet been run on a GPU; the
-  parity workflow checks it on a CPU. The vLLM and SGLang locks keep
-  their transformers until those engines allow a fixed one.
+  hermeval does not use). On an A40 (fp32, 40 questions twice) it gave
+  the same answers, word for word, as 5.20.2; the parity workflow checks
+  it on a CPU.
+- vLLM's lock (`engines/vllm`) moves from vLLM 0.33.0 to 0.35.0, the
+  first that allows transformers 5.25.1, so it gets the same fix.
+  PyTorch stays 2.14.0. On an A40, 0.35.0 passed `hermeval check` and
+  repeated its answers exactly, in bf16 and in batch-invariant mode; 76
+  to 78 of 80 verdicts were those of 0.33.0's greedy runs (on an RTX
+  4090, so the texts are not expected to match). SGLang's
+  lock keeps transformers 5.19.0 until SGLang allows a fixed one.
 
 ## [0.7.1] - 2026-12-19
 

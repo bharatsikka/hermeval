@@ -13,7 +13,7 @@ What hermeval checks on each engine, how each is installed, and what has been te
 | Multiple choice by probability | no: probabilities of generated tokens only | no: likewise | yes (`echo`), tested live | yes (`/generate`), tested live | yes (`echo`), tested live | no |
 | Repeatable answers | `cache_prompt = false` | `cold_start = true` | `--no-enable-prefix-caching`; `VLLM_BATCH_INVARIANT=1` when batching | `--enable-deterministic-inference` | designed to: one request at a time, greedy, nothing reused, PyTorch's deterministic algorithms; identical answers on an RTX 4090 and an A40 | not from outside |
 | Startup options checked against `engine.flags` | context, slots (`/props`) | no | context, KV cache incl. prefix caching (`/v1/models`, `/metrics`) | every option it reports (`/server_info`) | precision and device (`/reference/info`) | no |
-| Tested live | CPU and GPU (build 9190); GPU (build 12359) | CPU and GPU (0.32.3); GPU (0.40.17) | GPU (0.33.0, Python 3.12 and 3.14) | GPU (0.5.23) | CPU (the full core suite) and GPU (RTX 4090, A40) | not yet: against a fake service only |
+| Tested live | CPU and GPU (build 9190); GPU (build 12359) | CPU and GPU (0.32.3); GPU (0.40.17) | GPU (0.33.0, Python 3.12 and 3.14; 0.35.0) | GPU (0.5.23) | CPU (the full core suite) and GPU (RTX 4090, A40) | not yet: against a fake service only |
 
 With Ollama and the default `render = "engine"`, Ollama applies the chat
 template through its chat API and does not report the prompt it renders,
@@ -56,7 +56,8 @@ GPU runs](../experiments/review-gpu/RESULTS.md) it repeated its answers
 exactly and gave the same answers on an RTX 4090 and an A40, from the
 environment `engines/transformers/uv.lock` pinned then (PyTorch 2.14.0,
 transformers 5.20.2). The lock now pins transformers 5.25.1, for a
-security fix; that version has not yet been run on a GPU. The server
+security fix; on an A40, in fp32, 40 questions twice, it gave the same 80
+answers, word for word, as 5.20.2 did there. The server
 sets `USE_HUB_KERNELS=NO`, so transformers never downloads kernels from the
 Hugging Face Hub (which 5.25 does by default for some layers, FP8 among
 them); it runs only the code its lock pins.
@@ -82,7 +83,9 @@ On a Linux machine with an NVIDIA GPU, `nix develop .#gpu` gives llama.cpp
 and Ollama built with CUDA (from the NixOS CUDA cache; trust it with
 `tools/install-nix.sh` or the [NixOS wiki](https://wiki.nixos.org/wiki/CUDA)).
 vLLM and SGLang need such a machine too, but not that shell: from a clone,
-in `nix develop`, `cd engines/vllm && uv sync --locked` (vLLM 0.33.0); for
+in `nix develop`, `cd engines/vllm && uv sync --locked` (vLLM 0.35.0;
+on an A40 its answers repeated exactly, and 76 to 78 of 80 verdicts were
+those of 0.33.0's greedy runs on an RTX 4090); for
 SGLang 0.5.23 likewise in `engines/sglang`, inside `nix develop .#sglang`,
 which adds NVIDIA's compiler for the kernels SGLang compiles when it starts
 (and leaves out llama.cpp and Ollama). Install one engine at a time: two

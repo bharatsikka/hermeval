@@ -28,7 +28,7 @@ endpoint = "http://127.0.0.1:8000/v1"
 
 [engine]
 name = "vllm"
-version = "0.33.0"
+version = "0.35.0"
 flags = "--generation-config vllm --dtype bfloat16"
 
 [model]
