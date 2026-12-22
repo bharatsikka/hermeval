@@ -72,6 +72,14 @@ class TransformersBackend:
             ) from error
         if dtype not in DTYPES:
             raise ValueError(f"dtype must be one of {', '.join(DTYPES)}, not {dtype}")
+        # No kernels from the Hugging Face Hub: transformers (5.25 and later)
+        # downloads and runs them for some layers (FP8 and NVFP4 among
+        # them) unless this is NO, and hermeval neither pins nor records
+        # them. transformers reads it each time it would load one, so
+        # setting it here, before the model loads, is enough. It overrides
+        # a YES in the environment: the reference engine runs no custom
+        # kernels.
+        os.environ["USE_HUB_KERNELS"] = "NO"
         self.torch = torch
         # Deterministic algorithms only: an operation without one raises an
         # error rather than giving answers that may not repeat. cuBLAS needs

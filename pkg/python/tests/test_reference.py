@@ -5,6 +5,8 @@
 hermeval run against it as engine "transformers"."""
 
 import json
+import os
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -265,3 +267,51 @@ def test_the_command_needs_torch_and_transformers(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", without_torch)
     with pytest.raises(SystemExit, match="hermeval\\[reference\\]"):
         reference.TransformersBackend("/models/fake")
+
+
+def test_no_kernels_come_from_the_hub(monkeypatch):
+    # transformers downloads kernels from the Hugging Face Hub for some
+    # layers unless USE_HUB_KERNELS is NO; the reference engine turns that
+    # off before the model loads, even when the environment says YES.
+    import types
+
+    seen = {}
+
+    class Model:
+        generation_config = types.SimpleNamespace(eos_token_id=2)
+        config = types.SimpleNamespace(max_position_embeddings=32)
+
+        def to(self, device):
+            return self
+
+        def eval(self):
+            return self
+
+    def model_from_pretrained(path, **named):
+        seen["model"] = os.environ.get("USE_HUB_KERNELS")
+        return Model()
+
+    def tokenizer_from_pretrained(path):
+        seen["tokenizer"] = os.environ.get("USE_HUB_KERNELS")
+        return types.SimpleNamespace(eos_token_id=2)
+
+    torch = types.ModuleType("torch")
+    torch.__version__ = "0.0-fake"
+    torch.float32 = "float32"
+    torch.use_deterministic_algorithms = lambda on: None
+    torch.cuda = types.SimpleNamespace(is_available=lambda: False)
+    transformers = types.ModuleType("transformers")
+    transformers.__version__ = "0.0-fake"
+    transformers.AutoTokenizer = types.SimpleNamespace(
+        from_pretrained=tokenizer_from_pretrained
+    )
+    transformers.AutoModelForCausalLM = types.SimpleNamespace(
+        from_pretrained=model_from_pretrained
+    )
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "transformers", transformers)
+    monkeypatch.setenv("USE_HUB_KERNELS", "YES")
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+
+    reference.TransformersBackend("/models/fake")
+    assert seen == {"model": "NO", "tokenizer": "NO"}

@@ -13,6 +13,13 @@ that produced it.
 
 ## [Unreleased]
 
+### Changed
+
+- The reference engine (`hermeval reference-server`) sets
+  `USE_HUB_KERNELS=NO`, overriding the environment, so transformers never
+  downloads and runs kernels from the Hugging Face Hub, which hermeval
+  neither pins nor records (#132).
+
 ### Fixed
 
 - The reference engine's lock (`engines/transformers`) and the parity
