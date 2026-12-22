@@ -1,8 +1,9 @@
 # The reference engine (`hermeval reference-server`): hermeval with PyTorch
 # and Hugging Face transformers, installed by uv from uv.lock (exact
-# versions and hashes of every package). PyTorch and transformers are the
-# versions vLLM's lock uses. Python and uv come from this repository's Nix
-# shell:
+# versions and hashes of every package). PyTorch is the version vLLM's
+# lock uses; transformers is 5.25.1, newer than vLLM 0.33.0 allows, for
+# the fix to GHSA-p9cj-vqc4-6qf6. Python and uv come from this
+# repository's Nix shell:
 #
 #   nix develop .#gpu
 #   cd engines/transformers
@@ -15,7 +16,7 @@ requires-python = "==3.14.*"
 dependencies = [
     "hermeval[reference]",
     "torch==2.14.0",
-    "transformers==5.20.2",
+    "transformers==5.25.1",
 ]
 
 [tool.uv]
