@@ -13,6 +13,15 @@ that produced it.
 
 ## [Unreleased]
 
+### Fixed
+
+- The reference engine's lock (`engines/transformers`) and the parity
+  harness's move from transformers 5.20.2 to 5.25.1, which fixes
+  GHSA-p9cj-vqc4-6qf6 (a model-pin bypass in `transformers serve`, which
+  hermeval does not use). 5.25.1 has not yet been run on a GPU; the
+  parity workflow checks it on a CPU. The vLLM and SGLang locks keep
+  their transformers until those engines allow a fixed one.
+
 ## [0.7.1] - 2026-12-19
 
 ### Changed

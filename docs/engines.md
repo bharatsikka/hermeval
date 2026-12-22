@@ -54,8 +54,9 @@ request at a time, PyTorch's deterministic algorithms, which stop it with an
 error where an operation has no deterministic version). In the [review's
 GPU runs](../experiments/review-gpu/RESULTS.md) it repeated its answers
 exactly and gave the same answers on an RTX 4090 and an A40, from the
-environment `engines/transformers/uv.lock` pins (PyTorch 2.14.0,
-transformers 5.20.2).
+environment `engines/transformers/uv.lock` pinned then (PyTorch 2.14.0,
+transformers 5.20.2). The lock now pins transformers 5.25.1, for a
+security fix; that version has not yet been run on a GPU.
 
 It takes the completions API's forms of `prompt`: a text, a token list,
 or a list of either, as lm-evaluation-harness's `local-completions` model
