@@ -30,7 +30,9 @@ root="$(cd "$here/../.." && pwd)"
 work="${WORK:-$here/work}"
 limit="${LIMIT:-}"
 lanes=4
-cpus="$(nproc)"
+# The CPUs this process may use (a container's are not always 0..N-1).
+read -ra allowed < <(python3 -c 'import os; print(*sorted(os.sched_getaffinity(0)))')
+cpus="${#allowed[@]}"
 threads="${THREADS:-$((cpus / lanes))}"
 model_revision="060db6499f32faf8b98477b0a26969ef7d8b9987"
 reference="$root/engines/transformers/.venv/bin"
@@ -90,14 +92,15 @@ with open(sys.argv[1], "a") as spec:
 EOF
 done
 
-# 3. The servers: lane N on port 9100+N, on CPUs N*THREADS..(N+1)*THREADS-1.
+# 3. The servers: lane N on port 9100+N, on the Nth THREADS of the CPUs
+#    this process may use.
 for lane in $(seq 0 $((lanes - 1))); do
   port=$((9100 + lane))
   if ! curl -sf "http://127.0.0.1:$port/v1/models" >/dev/null; then
-    first=$((lane * threads))
-    say "reference server $lane: port $port, CPUs $first-$((first + threads - 1))"
+    mine="$(IFS=,; echo "${allowed[*]:$((lane * threads)):$threads}")"
+    say "reference server $lane: port $port, CPUs $mine"
     OMP_NUM_THREADS="$threads" MKL_NUM_THREADS="$threads" \
-      taskset -c "$first-$((first + threads - 1))" \
+      taskset -c "$mine" \
       "$reference/hermeval" reference-server "$model" --port "$port" \
       --dtype float32 --device cpu --served-name qwen2.5-0.5b \
       >"logs/server-$lane.log" 2>&1 &
