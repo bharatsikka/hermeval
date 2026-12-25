@@ -183,8 +183,69 @@ the engine before a harness run and records what it found (`hermeval
 harness`), reads the harness's samples so that its report compares harness
 runs (`hermeval import-harness`), and exports results in the Every Eval
 Ever schema [11] ([hermeval with lm-evaluation-harness](harness.md)). It does not run generated code, use a model as judge, or run
-agentic tasks. The studies it builds on [1, 2, 3] describe their own
-experiments rather than a general tool.
+agentic tasks; [Agent runs](#agent-runs-planned) says what is planned for
+agents and what is not. The studies it builds on [1, 2, 3] describe their
+own experiments rather than a general tool.
+
+## Agent runs (planned)
+
+None of this is built yet; the plan is
+[#148](https://github.com/bharatsikka/hermeval/issues/148). This section
+says what each level will mean for an agent, so that no part of it claims
+more than it checks.
+
+**What hermeval will do, and what it will not.** It will run an
+organisation's agent once per dataset row and check every model call the
+agent makes, as it checks a model run today: the engine, the weights, the
+settings, the system prompt and the tools offered. It will not become an
+agent framework, a sandbox for running tasks (Inspect's area), or a hosted
+dashboard for traces (as Langfuse and Phoenix are). Traces stay on the
+machine they were made on.
+
+**Why an agent needs more than a model.** An agent's answer depends on
+inputs outside the model: the results of its tools (a search, an API, a
+file, the clock), the agent's own code and framework, and how the engine
+splits the model's raw output into thinking and tool calls (vLLM's
+reasoning and tool-call parsers, or the chat template). A different parser
+changes the final answer with no change to the model, so the parser's
+options will be checked like any other engine option, and the raw output
+kept beside the parsed one.
+
+| Level | For an agent run |
+|---|---|
+| **declared** | the spec is complete; or the trace was imported from elsewhere (OpenTelemetry's GenAI traces, for example), so hermeval did not see the calls. An imported trace is never more than *declared* |
+| **verified** | also: every model call hermeval saw matched the spec: the engine, the weights, the settings, the system prompt, the tools offered and the parser options. hermeval sees only the calls that go through it; it cannot show that the agent made no others |
+| **hermetic** | also: the agent's own build is pinned and verified (a container image by digest, or a commit with its lock file, as for engines); its tool results are replayed from a recorded log; and repeats give identical traces |
+
+**Tool results are never *verified*.** hermeval can record what a tool
+returned and replay it, but it cannot check that a live result was right
+or will be the same tomorrow. An agent run on live tools can therefore be
+*verified* at most.
+
+**Repeatability is reported as a step.** Agent runs diverge early, so a
+yes or no says little. hermeval will report the first step at which two
+runs, or two repeats, differ: a thinking text, a tool's name, an argument
+or a tool's result.
+
+**A judge's verdicts are reported apart.** A model used as judge, for
+answers only a rubric can score, will be a pinned run like any other spec.
+Its verdicts are never *verified*, they are shown separately from the
+checks hermeval computes itself, and they repeat only as far as the
+judge's own run does.
+
+**Customer data.** Organisations' agent logs often hold it. Fields chosen
+in the spec will be masked before anything is written, and masked values
+stored as salted hashes or not at all, since a plain hash of a short value
+(an email address, an id) can be reversed by guessing. Request headers are
+never written.
+
+**Benchmarks of tool use.** The checks hermeval will make of tool calls (a
+tool called with given arguments, compared as parsed JSON; calls made
+together compared as a set) are of the kind the Berkeley Function Calling
+Leaderboard makes, and τ-bench evaluates agents over whole conversations
+with tools. Before hermeval reports a number as comparable with theirs, it
+will be compared with them; their data will be used only where its licence
+allows commercial use.
 
 ## References
 

@@ -89,8 +89,9 @@ guide). Items 4 and 6 are in 0.6.8: `hermeval suite core` and core-1.0
 
 ## Phase A3: the rest of the core suite
 
-9. **HellaSwag, TruthfulQA (MC), Winogrande, BBH and IFEval,** each with
-   its parity report. They need:
+9. **IFEval, MMLU-Pro, BBH, MATH-500, Winogrande and TruthfulQA (MC),**
+   each with its parity report, as a new suite version, core-1.1
+   ([#149](https://github.com/bharatsikka/hermeval/issues/149)). They need:
    - a reviewed, pinned set of their preprocessing functions
      (`process_docs`, `!function`), ported with tests rather than running
      arbitrary code;
@@ -98,6 +99,12 @@ guide). Items 4 and 6 are in 0.6.8: `hermeval suite core` and core-1.0
      and system-instruction behaviour;
    - few-shot samples written in the task file;
    - IFEval's rule-based metrics.
+
+   HellaSwag was on this list but is no longer planned: its source
+   repository is blocked by a DMCA notice and its data states no licence
+   ([#156](https://github.com/bharatsikka/hermeval/issues/156)). GPQA
+   (gated), PIQA and OpenBookQA (data licence unknown) are left out for
+   the same kind of reason; each has an issue saying what would change it.
 
 ## Phase B: GPU evidence, next
 

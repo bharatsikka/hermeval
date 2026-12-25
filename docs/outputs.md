@@ -264,6 +264,9 @@ process (those that change how it computes: `VLLM_BATCH_INVARIANT`,
 `VLLM_ATTENTION_BACKEND`, `CUDA_VISIBLE_DEVICES` and a few others), never
 the rest of its environment, which can hold keys.
 
+**Agent runs** are planned, not built: [Agent runs](background.md#agent-runs-planned)
+says what each level will mean for them.
+
 What no level covers: what the engine does to the weights while loading
 (converting the precision, quantising), which is not seen; an engine on
 another machine, whose process and files cannot be read; and whether the

@@ -15,6 +15,11 @@ that produced it.
 
 ### Changed
 
+- The docs say what *declared*, *verified* and *hermetic* will mean for
+  agent runs, before any of it is built ([Agent runs](docs/background.md#agent-runs-planned), #136).
+- HellaSwag is no longer planned for the core suite: its source repository
+  is blocked by a DMCA notice and its data states no licence (#156). The
+  roadmap lists the benchmarks planned for core-1.1 instead (#149).
 - The reference engine (`hermeval reference-server`) sets
   `USE_HUB_KERNELS=NO`, overriding the environment, so transformers never
   downloads and runs kernels from the Hugging Face Hub, which hermeval
