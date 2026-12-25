@@ -120,13 +120,19 @@ def _main(arguments: list[str] | None = None) -> None:
         "fetch", help="download every dataset of a lock file, checked, as JSON Lines"
     )
     fetch_lock.add_argument(
-        "lock", help="the lock file, or `core` for the core suite's"
+        "lock",
+        help="the lock file, or `core` for the core suite's (`core-1.1` for "
+        "that version's)",
     )
     fetch_lock.add_argument("--out", required=True, help="the folder to write to")
     verify = suite_commands.add_parser(
         "verify", help="check a folder against a lock file, with no network"
     )
-    verify.add_argument("lock", help="the lock file, or `core` for the core suite's")
+    verify.add_argument(
+        "lock",
+        help="the lock file, or `core` for the core suite's (`core-1.1` for "
+        "that version's)",
+    )
     verify.add_argument(
         "--data",
         required=True,
@@ -147,7 +153,8 @@ def _main(arguments: list[str] | None = None) -> None:
         "ARC-Challenge and MMLU 0-shot, with lm-evaluation-harness 0.4.13's task "
         "files) against the engine an engine spec describes. The data is "
         "yours: DIR is checked against the suite's lock file with no network, "
-        "and anything missing is named with the command that fetches it.",
+        "and anything missing is named with the command that fetches it. "
+        "--suite core-1.1 adds Winogrande and TruthfulQA (mc1, mc2).",
     )
     core_parser.add_argument(
         "engine",
@@ -163,8 +170,15 @@ def _main(arguments: list[str] | None = None) -> None:
     core_parser.add_argument(
         "--only",
         action="append",
-        help="run only these benchmarks: gsm8k, arc_challenge, mmlu (repeatable, "
-        "or comma-separated)",
+        help="run only these benchmarks: gsm8k, arc_challenge, mmlu, and in "
+        "core-1.1 winogrande, truthfulqa_mc1, truthfulqa_mc2 (repeatable, or "
+        "comma-separated)",
+    )
+    core_parser.add_argument(
+        "--suite",
+        default="core",
+        help="the version of the suite: core (core-1.0, the default), "
+        "core-1.0 or core-1.1",
     )
     core_parser.add_argument(
         "--fetch",
@@ -484,6 +498,12 @@ def _main(arguments: list[str] | None = None) -> None:
             from hermeval import core
 
             try:
+                version = core.version_of(options.suite)
+                if version is None:
+                    raise ValueError(
+                        f"--suite {options.suite}: choose core, "
+                        + ", ".join(f"core-{v}" for v in core.VERSIONS)
+                    )
                 summary = core.run_suite(
                     options.engine,
                     options.data,
@@ -502,6 +522,7 @@ def _main(arguments: list[str] | None = None) -> None:
                     resume_anyway=options.resume_anyway,
                     timeout=options.timeout,
                     say=lambda line: print(line, file=sys.stderr, flush=True),
+                    version=version,
                 )
             except ValueError as error:
                 raise SystemExit(f"hermeval suite core: {error}") from None
@@ -772,11 +793,13 @@ def _main(arguments: list[str] | None = None) -> None:
 
 
 def _lock(name: str) -> Path:
-    """A lock file's path; `core` is the core suite's, which hermeval ships."""
-    if name == "core" and not Path(name).exists():
-        from hermeval import core
+    """A lock file's path; `core` is the core suite's, which hermeval ships
+    (`core-1.1` that version's)."""
+    from hermeval import core
 
-        return core.lock_path()
+    version = core.version_of(name)
+    if version is not None and not Path(name).exists():
+        return core.lock_path(version)
     return Path(name)
 
 

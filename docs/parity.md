@@ -102,10 +102,12 @@ about one of the tools. Common causes:
   `--fewshot_random_seed`, 1234 by default).
 - **The chat template.** Without `--apply_chat_template` the harness sends
   plain text, which is hermeval's `render = "plain"`.
-- **Tokenization at the boundary.** Both tools tokenize the context and
-  the continuation apart and join them; a different tokenizer path (the
-  harness's own tokenizer against the engine's `/tokenize`) can split a
-  word differently at the join.
+- **Tokenization at the boundary.** Both tools tokenize the context, and
+  the context and the continuation together, and score the tokens that
+  follow the context's; a different tokenizer path (the harness's own
+  tokenizer against the engine's `/tokenize`) can still split a word
+  differently at the join. hermeval 0.7.1 and earlier tokenized the
+  continuation alone, which differs for SentencePiece tokenizers.
 - **Order and batching.** Requests the harness sends in parallel are
   batched by the engine; with batching, answers can change (see the GPU
   results). Use one request at a time on both sides.

@@ -35,7 +35,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from hermeval import metrics, stats
+from hermeval import metrics, ports, stats
 from hermeval.spec import canonical_json, sha256_file, sha256_text
 
 # ---- importing the harness's samples
@@ -120,6 +120,12 @@ def import_samples(
             f"({', '.join(k for k in rows[0] if isinstance(rows[0][k], int | float))})"
         )
     kind = _METRIC_KIND.get(used, "mean")
+    if kind == "accuracy" and any(
+        float(_first(r[used])) not in (0.0, 1.0) for r in rows
+    ):
+        # A number per document, not a verdict: TruthfulQA mc2's acc is the
+        # share of the probability on the true answers.
+        kind = "mean"
     has_norm = all("acc_norm" in r for r in rows)
     multiple_choice = all(
         isinstance(r.get("filtered_resps"), list)
@@ -151,6 +157,17 @@ def import_samples(
             "correct": value >= 0.5 if kind != "mean" else value >= 1.0,
             "harness_doc_id": row.get("doc_id"),
         }
+        doc = row.get("doc")
+        if (
+            kind == "mean"
+            and multiple_choice
+            and isinstance(pick, int)
+            and isinstance(doc, dict)
+            and "mc2_targets" in doc
+        ):
+            # As hermeval judges an mc2 answer: right when the pick is a
+            # true answer (hermeval.ports.truthfulqa_mc2_pick).
+            record["correct"] = ports.truthfulqa_mc2_pick(doc, pick)
         if kind == "mean":
             record["graded"] = value
         if has_norm:
@@ -849,7 +866,15 @@ def export_eee(
     )
     records = run["passes"][0]["records"]
     metric = measured.get("metric", "accuracy")
-    result_id = f"{benchmark}.{metric}"
+    # A score the harness calls acc but that is a mean of values per answer
+    # (TruthfulQA mc2: hermeval's reviewed port of its process_results, or
+    # its samples imported) goes out under the harness's name, as the
+    # schema's own lm-eval converter writes it, so the two join.
+    harness_acc = metric == "mean" and (
+        task.get("scored_by") == "utils.process_results_mc2"
+        or (manifest.get("imported_from") or {}).get("metric") == "acc"
+    )
+    result_id = f"{benchmark}.{'acc' if harness_acc else metric}"
     lines = []
     for record in records:
         value = (
@@ -988,6 +1013,21 @@ def export_eee(
                 "metric_config": {
                     "metric_id": metric,
                     "metric_name": metric,
+                    **(
+                        {
+                            "metric_id": "accuracy",
+                            "metric_name": "acc",
+                            "metric_kind": "accuracy",
+                            "score_type": "continuous",
+                            "evaluation_description": (
+                                "lm-evaluation-harness's acc for this task: each "
+                                "answer's share of the probability on the true "
+                                "answers, averaged (hermeval's graded mean)"
+                            ),
+                        }
+                        if harness_acc
+                        else {}
+                    ),
                     "metric_unit": "proportion",
                     "lower_is_better": False,
                     "min_score": 0,

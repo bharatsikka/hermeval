@@ -13,6 +13,27 @@ that produced it.
 
 ## [Unreleased]
 
+### Added
+
+- core-1.1 of the core suite: core-1.0 unchanged, with Winogrande (1,267
+  questions) and TruthfulQA's MC1 and MC2 (817 each), by answer
+  probability. Run it with `hermeval suite core ... --suite core-1.1` and
+  fetch it with `hermeval suite fetch core-1.1`; `suite core` still runs
+  core-1.0 by default until core-1.1's parity report is in (#153, #154).
+- Reviewed ports of lm-evaluation-harness's Python (`hermeval/ports.py`):
+  Winogrande's `doc_to_text`, `doc_to_target` and `doc_to_choice`, and
+  TruthfulQA's `process_results_mc2`. A port is used only for the harness
+  file it was reviewed against, by its sha256, and the file is pinned with
+  the task (`task.sha256`, `task.ported` in the manifest); any other
+  `!function` is refused as before. `hermeval export-eee` writes mc2's
+  score under the harness's name (`acc`, metric id `accuracy`), as Every
+  Eval Ever's own lm-eval converter does.
+- Harness tasks with multiple inputs (Winogrande): each choice is scored as
+  the end of its own context, with the same continuation after each, as the
+  harness scores it.
+- `tools/suite_pins.py` pins a suite version's prompts from its locked
+  data, and checks the pins it does not rewrite.
+
 ### Changed
 
 - The docs say what *declared*, *verified* and *hermetic* will mean for
@@ -27,6 +48,25 @@ that produced it.
 
 ### Fixed
 
+- Multiple choice by probability tokenizes each choice as
+  lm-evaluation-harness encodes a pair: the prompt and the choice together,
+  keeping the tokens after the prompt's own. hermeval tokenized the choice
+  alone, which gives the same tokens for byte-level BPE tokenizers (Qwen's,
+  on which core-1.0's parity was shown) but not for SentencePiece ones
+  (Mistral, Llama, Gemma), whose choices then began with a lone "▁" token
+  and scored differently from the harness. Choice log-probabilities, and so
+  some picks, change on those models; a choice whose first token spans the
+  join is recorded (`boundary_differs`). Found in the expert review of
+  core-1.1.
+- `hermeval import-harness` and `hermeval parity` read a harness metric
+  whose values are not all 0 or 1 (TruthfulQA mc2's acc) as a number per
+  document (`graded`), not as verdicts at 0.5; parity then compares the
+  values (largest and mean difference, a paired test) and counts the
+  harness's NaN values apart.
+- The checklist finds a local engine's process from `/proc` on Linux,
+  without `lsof`, which containers often lack: there the engine's build
+  was reported as not found, which kept a run below *hermetic*. hermeval's
+  Nix shells include `lsof`, and the checklist says when it is missing.
 - The reference engine's lock (`engines/transformers`) and the parity
   harness's move from transformers 5.20.2 to 5.25.1, which fixes
   GHSA-p9cj-vqc4-6qf6 (a model-pin bypass in `transformers serve`, which

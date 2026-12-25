@@ -64,7 +64,8 @@ covered.
 - **The core suite**: `hermeval suite core` runs GSM8K, ARC-Challenge and
   MMLU from lm-evaluation-harness 0.4.13's own task files, on data pinned
   by a lock file, and gives the harness's verdict on every question
-  ([below](#what-we-found)).
+  ([below](#what-we-found)). `--suite core-1.1` adds Winogrande and
+  TruthfulQA (MC1, MC2), through reviewed ports of the harness's Python.
 - **Around lm-evaluation-harness, not instead of it**: hermeval checks the
   engine before a harness run and records what it found, reads the
   harness's samples into its report, scores groups of tasks, and exports

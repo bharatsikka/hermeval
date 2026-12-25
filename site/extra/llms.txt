@@ -9,7 +9,7 @@ A run is described by a spec file (TOML: `[run]`, `[engine]`, `[model]`, `[datas
 - `hermeval run run.toml --out results`: asks every question, `[run] repeats` times (hermetic needs at least 2, to see that every answer repeats)
 - `hermeval report results/<a> results/<b>`: compares two runs answer by answer
 - `hermeval ui`: the same in a browser UI (`nix run github:bharatsikka/hermeval#ui`)
-- `hermeval suite core`: GSM8K, ARC-Challenge and MMLU, pinned to lm-evaluation-harness 0.4.13
+- `hermeval suite core`: GSM8K, ARC-Challenge and MMLU, pinned to lm-evaluation-harness 0.4.13; `--suite core-1.1` adds Winogrande and TruthfulQA (MC1, MC2)
 - `hermeval guide`: a short explanation of the steps
 
 Every page below is Markdown in the repository; the documentation site (https://bharatsikka.github.io/hermeval/) is built from the same files.

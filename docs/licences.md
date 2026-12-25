@@ -59,6 +59,8 @@ use):
 | GSM8K (`openai/gsm8k`) | MIT |
 | MMLU (`cais/mmlu`) | MIT |
 | ARC (`allenai/ai2_arc`) | CC-BY-SA-4.0 |
+| Winogrande (`allenai/winogrande`) | CC-BY, stated in its source repository's README (no version); its card states none |
+| TruthfulQA (`truthfulqa/truthful_qa`) | Apache-2.0 |
 | HellaSwag (`Rowan/hellaswag`) | not stated on its card; its source repository is blocked by a DMCA notice ([#156](https://github.com/bharatsikka/hermeval/issues/156)) |
 | BoolQ (`google/boolq`) | CC-BY-SA-3.0 |
 

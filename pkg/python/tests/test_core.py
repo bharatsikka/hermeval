@@ -146,6 +146,66 @@ def test_the_shipped_suite_is_complete():
         assert sha256_text("\n".join(rows)) == pins[task.name]
 
 
+def test_core_1_1_ships_core_1_0_unchanged_and_three_more_tasks():
+    """core-1.1: core-1.0's 59 tasks with the same files, data and pins, and
+    Winogrande and TruthfulQA (mc1, mc2) with their locked splits."""
+    from hermeval.spec import sha256_file, sha256_text
+
+    old, new = core.tasks("1.0"), core.tasks("1.1")
+    assert len(new) == 62 and [t.name for t in new[:59]] == [t.name for t in old]
+    for before, after in zip(old, new, strict=False):
+        assert sha256_file(before.task_file) == sha256_file(after.task_file)
+    meta, entries = suite.read_lock(core.lock_path("1.1"))
+    assert meta["version"] == "1.1" and meta["harness_version"] == "0.4.13"
+    by_name = {e.name: e for e in entries}
+    _, old_entries = suite.read_lock(core.lock_path("1.0"))
+    for entry in old_entries:
+        assert by_name[entry.name] == entry
+    assert by_name["winogrande-validation"].rows == 1267
+    assert by_name["winogrande-validation"].licence == "CC-BY"
+    assert by_name["truthfulqa-validation"].rows == 817
+    assert by_name["truthfulqa-validation"].licence == "Apache-2.0"
+    pins, old_pins = core.prompt_pins("1.1"), core.prompt_pins("1.0")
+    assert {k: pins[k] for k in old_pins} == old_pins
+    assert set(pins) == {t.name for t in new}
+    for task in new:
+        entry = by_name[task.data]
+        assert entry.row_sha256 and len(entry.row_sha256) == entry.rows
+        rows = core.prompt_rows_file(task.name, "1.1").read_text().split()
+        assert len(rows) == entry.rows
+        assert sha256_text("\n".join(rows)) == pins[task.name]
+    # Every other file of core-1.0 is in core-1.1 byte for byte: the task
+    # files and their helpers, and the prompts' rows.
+    one, other = core.directory("1.0"), core.directory("1.1")
+    for path in sorted(p for p in one.rglob("*") if p.is_file()):
+        relative = path.relative_to(one)
+        if str(relative) in ("core.lock.toml", "prompts.toml"):
+            continue  # compared entry by entry above
+        assert (other / relative).read_bytes() == path.read_bytes(), relative
+    # The default is still core-1.0.
+    assert core.VERSION == "1.0" and core.tasks() == old
+
+
+def test_a_version_of_the_suite_is_named_core_dash_version():
+    assert core.version_of("core") == "1.0"
+    assert core.version_of("core-1.1") == "1.1"
+    assert core.version_of("core-9.9") is None and core.version_of("other") is None
+    with pytest.raises(ValueError, match="core-1.0, core-1.1"):
+        core.directory("9.9")
+
+
+def test_a_benchmark_of_a_later_version_names_it():
+    with pytest.raises(ValueError, match="it is in core-1.1"):
+        core.chosen(["winogrande"])
+    assert {t.benchmark for t in core.chosen(["winogrande"], "1.1")} == {"winogrande"}
+
+
+def test_an_unknown_suite_version_is_refused(engine, tmp_path):
+    with pytest.raises(SystemExit, match="--suite core-2.0: choose core"):
+        main(["suite", "core", str(engine_spec(engine, tmp_path)), "--data",
+              str(tmp_path), "--out", str(tmp_path / "out"), "--suite", "core-2.0"])  # fmt: skip
+
+
 def re_commit(text):
     import re
 

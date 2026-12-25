@@ -47,6 +47,7 @@ Overview <../README>
 
 The parity results <../experiments/parity-core/RESULTS>
 The parity method <../experiments/parity-core/README>
+The core-1.1 parity method <../experiments/parity-core-1.1/README>
 The review's GPU results <../experiments/review-gpu/RESULTS>
 The review's GPU plan <../experiments/review-gpu/README>
 The first GPU results <../experiments/feasibility/GPU-RESULTS>

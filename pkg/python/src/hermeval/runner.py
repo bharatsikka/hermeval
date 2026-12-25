@@ -1155,9 +1155,9 @@ def run(
         after the prompt, as the engine computes it. Nothing is generated."""
         item = items[index]
         started = time.monotonic()
-        scored, requests, replies = engines.score_choices(
-            endpoint, engine, body["model"], body["prompt"],
-            task.continuations(item), timeout,
+        scored, requests, replies = engines.score_pairs(
+            endpoint, engine, body["model"], task.pairs(body["prompt"], item),
+            timeout,
         )  # fmt: skip
         seconds = time.monotonic() - started
         texts = task.scored_choices(item)
@@ -1167,6 +1167,12 @@ def run(
                 for s, t in zip(scored, texts, strict=True)
             ],
             task.answer_index(item),
+        )
+        # The task's own score (TruthfulQA mc2: the share of the probability
+        # on the true answers, which its metric averages, and whether the
+        # pick is a true answer).
+        verdict.update(
+            task.processed(item, [s["logprob"] for s in scored], verdict["predicted"])
         )
         choices = task.choices(item) or []
         return {
@@ -1194,6 +1200,7 @@ def run(
                     "logprob_per_character": s["logprob"] / max(len(t), 1),
                     "greedy": s["greedy"],
                     "context_tokens": s["context_tokens"],
+                    **({"boundary_differs": True} if s.get("boundary_differs") else {}),
                     "tokens": s["tokens"],
                 }
                 for choice, s, t in zip(choices, scored, texts, strict=True)
