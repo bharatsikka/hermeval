@@ -10,7 +10,7 @@ https://bharatsikka.github.io/hermeval/llms.txt.
 
 | Path | Contents |
 |---|---|
-| `pkg/python/src/hermeval/` | the package: `cli.py` (the command line), `spec.py` (the spec file and its schema), `preflight.py` (the checklist), `engines.py` (talking to engines), `runner.py`, `report.py`, `stats.py`, `suite.py`, `harness.py`, `ui/` (the Shiny UI) |
+| `pkg/python/src/hermeval/` | the package: `cli.py` (the command line), `spec.py` (the spec file and its schema), `preflight.py` (the checklist), `engines.py` (talking to engines), `runner.py`, `report.py`, `stats.py`, `suite.py`, `core.py` (the core suite), `ports.py` (reviewed ports of the harness's Python), `harness.py`, `ui/` (the Shiny UI) |
 | `pkg/python/tests/` | the Python tests (pytest) |
 | `tests/nix/` | `cli.sh` (the installed command, as a user runs it) and `consistency.py` (versions, links, locks and pages that must agree) |
 | `engines/` | uv projects and lock files for vLLM, SGLang and the transformers reference engine |
@@ -65,11 +65,16 @@ before running it, and do not edit files while it runs.
   lock's format; `uv lock --upgrade-package <name>` to move one package.
   vLLM and the reference engine are locked for Python 3.14, SGLang for
   3.12 (its `.#sglang` shell gives uv that Python).
-- **`pkg/python/src/hermeval/suites/core-1.0/`**: the suite's pinned data
-  (its lock and `.rows` hashes, `prompts.toml`, `prompts.rows/`) and
-  lm-evaluation-harness 0.4.13's task files, shipped unchanged. Results
-  are compared against these pins, so they change only with a new suite
-  version, never in place.
+- **`pkg/python/src/hermeval/suites/core-*/`** (core-1.0, core-1.1): each
+  version's pinned data (its lock and `.rows` hashes, `prompts.toml`,
+  `prompts.rows/`) and lm-evaluation-harness 0.4.13's task files (and, for
+  ported tasks, the harness's Python beside them), shipped unchanged.
+  Results are compared against these pins, so they change only with a new
+  suite version, never in place. A new version's prompt pins come from
+  `tools/suite_pins.py`, which also checks the ones it carries over.
+- **`pkg/python/src/hermeval/ports.py`**: a port is keyed by the sha256 of
+  the harness file it was reviewed against; a new harness version needs a
+  new review, never a changed hash.
 - **`flake.lock`**: `nix flake lock` or `nix flake update`.
 - **`docs/images/ui-*.png`**: screenshots of the UI, retaken together when
   the UI changes.

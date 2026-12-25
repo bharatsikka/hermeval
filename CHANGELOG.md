@@ -13,6 +13,25 @@ that produced it.
 
 ## [Unreleased]
 
+### Added
+
+- core-1.1 of the core suite: core-1.0 unchanged, with Winogrande (1,267
+  questions) and TruthfulQA's MC1 and MC2 (817 each), by answer
+  probability. Run it with `hermeval suite core ... --suite core-1.1` and
+  fetch it with `hermeval suite fetch core-1.1`; `suite core` still runs
+  core-1.0 by default until core-1.1's parity report is in (#153, #154).
+- Reviewed ports of lm-evaluation-harness's Python (`hermeval/ports.py`):
+  Winogrande's `doc_to_text`, `doc_to_target` and `doc_to_choice`, and
+  TruthfulQA's `process_results_mc2`. A port is used only for the harness
+  file it was reviewed against, by its sha256, and the file is pinned with
+  the task (`task.sha256`, `task.ported` in the manifest); any other
+  `!function` is refused as before.
+- Harness tasks with multiple inputs (Winogrande): each choice is scored as
+  the end of its own context, with the same continuation after each, as the
+  harness scores it.
+- `tools/suite_pins.py` pins a suite version's prompts from its locked
+  data, and checks the pins it does not rewrite.
+
 ### Changed
 
 - The docs say what *declared*, *verified* and *hermetic* will mean for

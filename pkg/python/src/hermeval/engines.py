@@ -798,11 +798,26 @@ def score_choices(
     Returns (one result per continuation, the requests, the replies). Raises
     ValueError when the engine cannot report what is needed, never guessing.
     """
+    return score_pairs(
+        endpoint, engine, model, [(context, c) for c in continuations], timeout
+    )
+
+
+def score_pairs(
+    endpoint: str,
+    engine: str,
+    model: str,
+    pairs: list[tuple[str, str]],
+    timeout: float = 600.0,
+) -> tuple[list[dict], list[dict], list[dict]]:
+    """`score_choices` for choices that each have their own context (the
+    harness's multiple inputs): each (context, continuation) pair scored as
+    the harness scores it."""
     if engine in NO_PROMPT_LOGPROBS:
         raise ValueError(NO_PROMPT_LOGPROBS[engine])
     results, requests, replies = [], [], []
     contexts: dict[str, list] = {}
-    for continuation in continuations:
+    for context, continuation in pairs:
         before, after = split_context(context, continuation)
         if before not in contexts:
             contexts[before] = context_tokens(endpoint, engine, model, before)

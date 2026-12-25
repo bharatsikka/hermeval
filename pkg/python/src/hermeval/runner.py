@@ -1155,9 +1155,9 @@ def run(
         after the prompt, as the engine computes it. Nothing is generated."""
         item = items[index]
         started = time.monotonic()
-        scored, requests, replies = engines.score_choices(
-            endpoint, engine, body["model"], body["prompt"],
-            task.continuations(item), timeout,
+        scored, requests, replies = engines.score_pairs(
+            endpoint, engine, body["model"], task.pairs(body["prompt"], item),
+            timeout,
         )  # fmt: skip
         seconds = time.monotonic() - started
         texts = task.scored_choices(item)
@@ -1168,6 +1168,11 @@ def run(
             ],
             task.answer_index(item),
         )
+        graded = task.processed(item, [s["logprob"] for s in scored])
+        if graded is not None:
+            # The task's own score (TruthfulQA mc2: the share of the
+            # probability on the true answers), which its metric averages.
+            verdict["graded"] = graded
         choices = task.choices(item) or []
         return {
             "seed": seed,

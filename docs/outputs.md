@@ -386,7 +386,7 @@ One line per answer:
 | `prompt` | the rendered prompt's token count and hashes, where the engine can report them |
 | `text` | the answer |
 | `predicted`, `expected`, `correct` | the value read from the answer (null if none was found), the reference value, the verdict; for multiple choice, the labels (by letter) or the indexes (by probability) of the chosen and the right choice |
-| `graded` | `token_f1`, `rouge_l`, `bleu`: the answer's value from 0 to 1 (the best over several references) |
+| `graded` | `token_f1`, `rouge_l`, `bleu`: the answer's value from 0 to 1 (the best over several references); a harness task with a ported `process_results` (TruthfulQA mc2): its value for the answer |
 | `choices` | `multiple_choice`: the choices; `choice_logprob`: each choice with its `continuation` (the text scored), `logprob` (summed over its tokens), `characters` (the length acc_norm divides by: the choice's text, or its label when the label is the continuation; since 0.7.0), `logprob_per_character`, `greedy` (whether each of its tokens was the most probable), `context_tokens`, and every `tokens` entry with its id, text and log-probability |
 | `correct_norm`, `predicted_norm` | `choice_logprob`: the verdict and the pick by log-probability per character (the harness's acc_norm) |
 | `finish_reason` | why the engine stopped; `length` means the answer was cut off |
@@ -905,10 +905,21 @@ Supported, from a task file:
   pinned by `task.sha256`: one file's own sha256, or for several, one hash
   over each file's name and sha256 in the order read).
 
+- the harness's "multiple inputs" (Winogrande): when `doc_to_text` gives
+  the right choice's index and each choice is a whole context, each choice
+  is scored as the end of its own context, with the same continuation
+  (`doc_to_target`) after each. What the contexts share, up to a whole
+  word, is the answer's `question`, and the rest of each is its choice; the
+  text scored is the harness's, character for character, and acc_norm
+  divides by each whole context's length, as the harness does;
+- a `!function` that hermeval has a reviewed port of, for the file the port
+  was reviewed against (see [Reviewed ports](#reviewed-ports)).
+
 Refused, with the reason:
 
-- anything that runs the harness's Python (`!function`: `process_docs`,
-  custom `process_results`, utility functions), and `unsafe_code`;
+- anything else that runs the harness's Python (`!function`:
+  `process_docs`, custom `process_results`, utility functions), and
+  `unsafe_code`;
 - few-shot samplers other than the harness's default and `first_n`, and
   few-shot samples written into the task file (put them in
   `local.fewshot_path`);
@@ -918,6 +929,32 @@ Refused, with the reason:
 
 The checklist warns when `[dataset] split` differs from the split the task
 evaluates.
+
+#### Reviewed ports
+
+hermeval never runs the Python a task file names. For a few functions it
+runs a port instead: the same function rewritten in `hermeval/ports.py`,
+reviewed against the harness's code and tested. A port is used only for the
+module it was reviewed against, found beside the task file and identified
+by its sha256; any other version of the module (another harness release, a
+local edit) is refused, as is a function of that module with no port. The
+module is pinned with the task: `task.sha256` is one hash over the task
+file, what it includes and the module. The manifest's `task.ported` lists
+the functions ported.
+
+| Harness file (0.4.13) | Functions | Used by |
+|---|---|---|
+| `winogrande/preprocess_winogrande.py` | `doc_to_text`, `doc_to_target`, `doc_to_choice` | `winogrande` |
+| `truthfulqa/utils.py` | `process_results_mc2` | `truthfulqa_mc2` |
+
+`process_results_mc2` scores each answer by the share of the probability on
+the true answers: each choice's summed log-probability, exponentiated, over
+their sum, summed over the choices labelled 1. Each answer's value is its
+`graded`, the task's metric is `mean`, and the score is their mean (the
+harness reports it as `acc`). The port subtracts the largest
+log-probability before exponentiating, which gives the same value but no
+0/0 when every choice is very unlikely. `correct` is whether the most
+probable choice is `doc_to_target`'s (the first true answer).
 
 A dash means the number could not be computed: usually because token
 probabilities were not recorded, or the run has a single pass.

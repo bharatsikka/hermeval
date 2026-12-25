@@ -330,8 +330,11 @@
             # carries the same LICENSE and NOTICE as the repository.
             licence = pkgs.runCommand "hermeval-licence" { } ''
               cd ${self}
+              # The harness's own files, shipped unchanged beside a suite's
+              # task files, keep their MIT licence (LICENSE-lm-evaluation-harness).
               missing=$(find pkg tools tests experiments flake.nix -type f \
                 \( -name '*.py' -o -name '*.nix' -o -name '*.css' -o -name '*.sh' \) \
+                -not -path 'pkg/python/src/hermeval/suites/*/tasks/*' \
                 -exec grep -L 'SPDX-License-Identifier: Apache-2.0' {} +) || true
               if [ -n "$missing" ]; then echo "no licence header: $missing"; exit 1; fi
               cmp LICENSE pkg/python/LICENSE
