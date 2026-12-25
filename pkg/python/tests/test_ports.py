@@ -548,3 +548,39 @@ def test_mc2_exports_under_the_harness_name(engine, write_spec, tmp_path):
         assert {json.loads(x)["evaluation_result_id"] for x in samples} == {
             result["evaluation_result_id"]
         }
+
+
+def test_options_that_share_no_word_leave_the_prompt_empty(
+    engine, write_spec, tmp_path
+):
+    copy_task(
+        tmp_path, "winogrande/default.yaml", "winogrande/preprocess_winogrande.py"
+    )
+    rows = [{"sentence": "_ barked at the mailman.", "option1": "Rex", "option2": "Max", "answer": "2"}]  # fmt: skip
+    engine.prompt_logprob = lambda text, position: -0.1 if "Max" in text else -1.0
+    spec = harness_spec(write_spec, tmp_path, "default.yaml", rows, "winogrande")
+    (record,) = answers(run(spec, tmp_path / "r"))
+    # Nothing shared: the prompt is empty and each choice is its whole
+    # context, which is still what the harness scores.
+    assert record["question"] == ""
+    assert [c["text"] for c in record["choices"]] == ["Rex", "Max"]
+    assert [c["continuation"] for c in record["choices"]] == [
+        " barked at the mailman."
+    ] * 2
+    assert record["predicted"] == 1 and record["correct"] is True
+
+
+def test_winogrande_reports_acc_only_and_takes_no_shots():
+    spec = {
+        "task": {},
+        "prompt": {"render": "plain"},
+        "local": {"task_path": str(TASKS / "winogrande" / "default.yaml")},
+    }
+    task = tasks.from_harness(spec, TASKS / "spec.toml")
+    # The suite summary reports acc_norm only for a task whose metric_list
+    # names it (ARC): Winogrande's names acc.
+    assert task.describe()["metrics"] == ["acc"]
+    # Its training split is not in the suite's lock: shots are refused.
+    spec["task"]["num_fewshot"] = 1
+    with pytest.raises(tasks.TaskError, match="num_fewshot"):
+        tasks.from_harness(spec, TASKS / "spec.toml")

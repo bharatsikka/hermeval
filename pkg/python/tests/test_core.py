@@ -174,6 +174,14 @@ def test_core_1_1_ships_core_1_0_unchanged_and_three_more_tasks():
         rows = core.prompt_rows_file(task.name, "1.1").read_text().split()
         assert len(rows) == entry.rows
         assert sha256_text("\n".join(rows)) == pins[task.name]
+    # Every other file of core-1.0 is in core-1.1 byte for byte: the task
+    # files and their helpers, and the prompts' rows.
+    one, other = core.directory("1.0"), core.directory("1.1")
+    for path in sorted(p for p in one.rglob("*") if p.is_file()):
+        relative = path.relative_to(one)
+        if str(relative) in ("core.lock.toml", "prompts.toml"):
+            continue  # compared entry by entry above
+        assert (other / relative).read_bytes() == path.read_bytes(), relative
     # The default is still core-1.0.
     assert core.VERSION == "1.0" and core.tasks() == old
 
