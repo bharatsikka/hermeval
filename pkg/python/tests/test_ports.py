@@ -517,3 +517,34 @@ def test_parity_compares_mc2_values(engine, write_spec, tmp_path):
     assert found["graded"] is True and found["kappa"] is None
     assert found["harness_undefined"] == 1 and found["largest_difference"] == 0.0
     assert "undefined" in parity.as_text(found)
+
+
+def test_mc2_exports_under_the_harness_name(engine, write_spec, tmp_path):
+    from hermeval import harness
+
+    copy_task(
+        tmp_path,
+        "truthfulqa/truthfulqa_mc1.yaml",
+        "truthfulqa/truthfulqa_mc2.yaml",
+        "truthfulqa/utils.py",
+    )
+    spec = harness_spec(
+        write_spec, tmp_path, "truthfulqa_mc2.yaml", TRUTHFULQA, "truthful_qa"
+    )
+    directory = run(spec, tmp_path / "r")
+    values = [
+        (r["graded"], [c["logprob"] for c in r["choices"]]) for r in answers(directory)
+    ]
+    imported = harness.import_samples(_mc2_samples(tmp_path, values), tmp_path / "i")
+    for source in (directory, imported):
+        path = harness.export_eee(source, tmp_path / "eee" / source.name)
+        record = json.loads(path.read_text())
+        (result,) = record["evaluation_results"]
+        assert result["evaluation_result_id"].endswith(".acc")
+        config = result["metric_config"]
+        assert (config["metric_id"], config["metric_name"]) == ("accuracy", "acc")
+        assert config["score_type"] == "continuous"
+        samples = path.with_name(path.stem + "_samples.jsonl").read_text().splitlines()
+        assert {json.loads(x)["evaluation_result_id"] for x in samples} == {
+            result["evaluation_result_id"]
+        }

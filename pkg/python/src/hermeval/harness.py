@@ -866,7 +866,15 @@ def export_eee(
     )
     records = run["passes"][0]["records"]
     metric = measured.get("metric", "accuracy")
-    result_id = f"{benchmark}.{metric}"
+    # A score the harness calls acc but that is a mean of values per answer
+    # (TruthfulQA mc2: hermeval's reviewed port of its process_results, or
+    # its samples imported) goes out under the harness's name, as the
+    # schema's own lm-eval converter writes it, so the two join.
+    harness_acc = metric == "mean" and (
+        task.get("scored_by") == "utils.process_results_mc2"
+        or (manifest.get("imported_from") or {}).get("metric") == "acc"
+    )
+    result_id = f"{benchmark}.{'acc' if harness_acc else metric}"
     lines = []
     for record in records:
         value = (
@@ -1005,6 +1013,21 @@ def export_eee(
                 "metric_config": {
                     "metric_id": metric,
                     "metric_name": metric,
+                    **(
+                        {
+                            "metric_id": "accuracy",
+                            "metric_name": "acc",
+                            "metric_kind": "accuracy",
+                            "score_type": "continuous",
+                            "evaluation_description": (
+                                "lm-evaluation-harness's acc for this task: each "
+                                "answer's share of the probability on the true "
+                                "answers, averaged (hermeval's graded mean)"
+                            ),
+                        }
+                        if harness_acc
+                        else {}
+                    ),
                     "metric_unit": "proportion",
                     "lower_is_better": False,
                     "min_score": 0,

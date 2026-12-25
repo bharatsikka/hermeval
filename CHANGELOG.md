@@ -25,7 +25,9 @@ that produced it.
   TruthfulQA's `process_results_mc2`. A port is used only for the harness
   file it was reviewed against, by its sha256, and the file is pinned with
   the task (`task.sha256`, `task.ported` in the manifest); any other
-  `!function` is refused as before.
+  `!function` is refused as before. `hermeval export-eee` writes mc2's
+  score under the harness's name (`acc`, metric id `accuracy`), as Every
+  Eval Ever's own lm-eval converter does.
 - Harness tasks with multiple inputs (Winogrande): each choice is scored as
   the end of its own context, with the same continuation after each, as the
   harness scores it.
