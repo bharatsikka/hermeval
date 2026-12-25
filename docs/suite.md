@@ -131,8 +131,10 @@ hermeval suite core engine.toml --data data --out core-results
 
 ## What is not in core-1.0 yet
 
-HellaSwag, TruthfulQA, Winogrande, BBH and IFEval need preprocessing code
-(`process_docs`, `!function`) that hermeval does not run; they come with
-reviewed ports and their own parity reports ([roadmap](roadmap.md), phase
-A3). Chat-template runs (`--apply_chat_template`) and few-shot as
+IFEval, MMLU-Pro, BBH, MATH-500, Winogrande and TruthfulQA need
+preprocessing code (`process_docs`, `!function`) that hermeval does not
+run; they come with reviewed ports and their own parity reports, in
+core-1.1 ([roadmap](roadmap.md), phase A3). HellaSwag is not planned: its
+source repository is blocked by a DMCA notice and its data states no
+licence ([#156](https://github.com/bharatsikka/hermeval/issues/156)). Chat-template runs (`--apply_chat_template`) and few-shot as
 multi-turn chat are not in this version either.
