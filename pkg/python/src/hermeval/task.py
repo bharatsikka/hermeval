@@ -166,12 +166,22 @@ class Task:
         choices = self.choices(item) or []
         return self.labels[: len(choices)] if self.continuation == "label" else choices
 
-    def processed(self, item: dict[str, Any], logprobs: list[float]) -> float | None:
+    def processed(
+        self, item: dict[str, Any], logprobs: list[float], predicted: int
+    ) -> dict[str, Any]:
         """A harness task's own score of an answer from its choices'
-        log-probabilities (a reviewed port of its process_results), or None
-        when the task has none."""
+        log-probabilities (a reviewed port of its process_results): its
+        `graded` value and, for TruthfulQA mc2, `correct` when the pick is a
+        true answer. Empty when the task has none."""
+        from hermeval import ports
+
         process = (self.harness or {}).get("process_results")
-        return None if process is None else float(process(item, logprobs))
+        if process is None:
+            return {}
+        found: dict[str, Any] = {"graded": float(process(item, logprobs))}
+        if process is ports.truthfulqa_mc2:
+            found["correct"] = ports.truthfulqa_mc2_pick(item, predicted)
+        return found
 
     def score(self, text: str, item: dict[str, Any]) -> dict[str, Any]:
         """The verdict on a generated answer."""
@@ -590,6 +600,15 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
     if multiple_input:
         if output_type != "multiple_choice" or contexts is None:
             raise TaskError(f"{path.name}: multiple inputs need multiple_choice")
+        render = (spec.get("prompt") or {}).get("render", "engine")
+        if render != "plain":
+            raise TaskError(
+                f'{path.name} has multiple inputs, which need prompt.render = "plain": '
+                "with a chat template the choice would follow the assistant's "
+                "turn, and no run has compared that with the harness's "
+                "--apply_chat_template"
+            )
+
         ending = field_or_template("doc_to_target")
         index_of = text_of
 
@@ -616,6 +635,12 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
 
     method = _OUTPUT_TYPES[output_type]
     notes: list[str] = []
+    if multiple_input:
+        notes.append(
+            "multiple inputs: the prompt is what each choice's context shares, "
+            "and its pins cover that part; each whole context is fixed by the "
+            "rows' hashes and the task's"
+        )
     metrics = [
         m.get("metric") for m in config.get("metric_list") or [] if isinstance(m, dict)
     ]

@@ -791,9 +791,10 @@ def score_choices(
     timeout: float = 600.0,
 ) -> tuple[list[dict], list[dict], list[dict]]:
     """Each continuation's log-probability after the context, as
-    lm-evaluation-harness computes it: the context and the continuation are
-    tokenized apart (the context with the engine's special tokens), joined,
-    and the log-probabilities of the continuation's tokens are summed.
+    lm-evaluation-harness computes it: the context is tokenized (with the
+    engine's special tokens), the continuation's tokens are those that
+    follow the context's in the tokens of both together, and their
+    log-probabilities after the context are summed.
 
     Returns (one result per continuation, the requests, the replies). Raises
     ValueError when the engine cannot report what is needed, never guessing.
@@ -822,9 +823,18 @@ def score_pairs(
         if before not in contexts:
             contexts[before] = context_tokens(endpoint, engine, model, before)
         context_ids = contexts[before]
-        continuation_ids = tokenize(endpoint, engine, model, after, False)
+        # As lm-evaluation-harness encodes a pair: the context and the
+        # continuation tokenized together, and the continuation's tokens
+        # taken as what follows the context's own tokens. Tokenized alone,
+        # a continuation can begin differently (SentencePiece tokenizers
+        # give " was" a lone "▁" token there, and a merged one after a word).
+        whole = context_tokens(endpoint, engine, model, before + after)
+        continuation_ids = whole[len(context_ids) :]
         if not continuation_ids:
             raise ValueError(f"the choice {continuation!r} has no tokens")
+        # Where the context's tokens are not the start of the whole (a token
+        # spans the boundary), the harness scores the same ids; recorded.
+        boundary_differs = whole[: len(context_ids)] != context_ids
         ids = context_ids + continuation_ids
         body, reply, tokens = _prompt_logprobs(endpoint, engine, model, ids, timeout)
         scored = tokens[len(context_ids) :]
@@ -837,6 +847,7 @@ def score_pairs(
             {
                 "continuation": after,
                 "context_tokens": len(context_ids),
+                **({"boundary_differs": True} if boundary_differs else {}),
                 "tokens": scored,
                 "logprob": sum(t["logprob"] for t in scored),
                 "greedy": all(t["greedy"] for t in scored)

@@ -1168,11 +1168,12 @@ def run(
             ],
             task.answer_index(item),
         )
-        graded = task.processed(item, [s["logprob"] for s in scored])
-        if graded is not None:
-            # The task's own score (TruthfulQA mc2: the share of the
-            # probability on the true answers), which its metric averages.
-            verdict["graded"] = graded
+        # The task's own score (TruthfulQA mc2: the share of the probability
+        # on the true answers, which its metric averages, and whether the
+        # pick is a true answer).
+        verdict.update(
+            task.processed(item, [s["logprob"] for s in scored], verdict["predicted"])
+        )
         choices = task.choices(item) or []
         return {
             "seed": seed,
@@ -1199,6 +1200,7 @@ def run(
                     "logprob_per_character": s["logprob"] / max(len(t), 1),
                     "greedy": s["greedy"],
                     "context_tokens": s["context_tokens"],
+                    **({"boundary_differs": True} if s.get("boundary_differs") else {}),
                     "tokens": s["tokens"],
                 }
                 for choice, s, t in zip(choices, scored, texts, strict=True)

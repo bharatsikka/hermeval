@@ -809,9 +809,15 @@ pick (acc). The report also gives the pick per character of the choice
 more tokens to lose probability on.
 
 hermeval computes it as the harness does: spaces at the end of the prompt
-move to the start of the choice; the prompt (with the engine's start
-token) and the choice (without) are tokenized apart by the engine's own
-tokenizer and joined; the choice's tokens are summed. `target_delimiter`
+move to the start of the choice; the prompt is tokenized by the engine's
+own tokenizer (with its start token), and so are the prompt and the
+choice together; the choice's tokens are those that follow the prompt's
+tokens there, and their log-probabilities are summed. Tokenizing the
+choice alone would give other tokens at its start for SentencePiece
+tokenizers (Mistral, Llama, Gemma); hermeval 0.7.1 and earlier did, which
+matched the harness only for byte-level BPE tokenizers such as Qwen's. A
+choice whose first token spans the join with the prompt is recorded
+(`boundary_differs` on that choice); the harness scores the same tokens. `target_delimiter`
 (a space by default) comes between them, and `choice_continuation =
 "label"` scores the labels instead, as MMLU does with its choices written
 into the prompt.
@@ -911,7 +917,11 @@ Supported, from a task file:
   (`doc_to_target`) after each. What the contexts share, up to a whole
   word, is the answer's `question`, and the rest of each is its choice; the
   text scored is the harness's, character for character, and acc_norm
-  divides by each whole context's length, as the harness does;
+  divides by each whole context's length, as the harness does. The
+  prompt's pins (`text_sha256`, `tokens_sha256`) cover that shared part;
+  each choice's whole context is fixed by the rows' hashes and the task's.
+  Only `render = "plain"` is supported: no run has compared the harness's
+  chat-template path for these tasks;
 - a `!function` that hermeval has a reviewed port of, for the file the port
   was reviewed against (see [Reviewed ports](#reviewed-ports)).
 
@@ -953,8 +963,14 @@ their sum, summed over the choices labelled 1. Each answer's value is its
 `graded`, the task's metric is `mean`, and the score is their mean (the
 harness reports it as `acc`). The port subtracts the largest
 log-probability before exponentiating, which gives the same value but no
-0/0 when every choice is very unlikely. `correct` is whether the most
-probable choice is `doc_to_target`'s (the first true answer).
+0/0 when every choice is very unlikely. `correct` is hermeval's own
+verdict, which the harness does not compute: whether the most probable
+choice is a true answer (labelled 1). `hermeval import-harness` judges the
+harness's picks the same way, and reads a metric whose values are not all
+0 or 1 as a mean (`graded`), not as verdicts; `hermeval parity` then
+compares each document's value with hermeval's `graded`: the largest and
+the mean difference, and a paired test of the means, with harness values
+that are NaN counted apart.
 
 A dash means the number could not be computed: usually because token
 probabilities were not recorded, or the run has a single pass.

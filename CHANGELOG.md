@@ -46,6 +46,21 @@ that produced it.
 
 ### Fixed
 
+- Multiple choice by probability tokenizes each choice as
+  lm-evaluation-harness encodes a pair: the prompt and the choice together,
+  keeping the tokens after the prompt's own. hermeval tokenized the choice
+  alone, which gives the same tokens for byte-level BPE tokenizers (Qwen's,
+  on which core-1.0's parity was shown) but not for SentencePiece ones
+  (Mistral, Llama, Gemma), whose choices then began with a lone "▁" token
+  and scored differently from the harness. Choice log-probabilities, and so
+  some picks, change on those models; a choice whose first token spans the
+  join is recorded (`boundary_differs`). Found in the expert review of
+  core-1.1.
+- `hermeval import-harness` and `hermeval parity` read a harness metric
+  whose values are not all 0 or 1 (TruthfulQA mc2's acc) as a number per
+  document (`graded`), not as verdicts at 0.5; parity then compares the
+  values (largest and mean difference, a paired test) and counts the
+  harness's NaN values apart.
 - The reference engine's lock (`engines/transformers`) and the parity
   harness's move from transformers 5.20.2 to 5.25.1, which fixes
   GHSA-p9cj-vqc4-6qf6 (a model-pin bypass in `transformers serve`, which
