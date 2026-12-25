@@ -63,6 +63,10 @@ that produced it.
   document (`graded`), not as verdicts at 0.5; parity then compares the
   values (largest and mean difference, a paired test) and counts the
   harness's NaN values apart.
+- The checklist finds a local engine's process from `/proc` on Linux,
+  without `lsof`, which containers often lack: there the engine's build
+  was reported as not found, which kept a run below *hermetic*. hermeval's
+  Nix shells include `lsof`, and the checklist says when it is missing.
 - The reference engine's lock (`engines/transformers`) and the parity
   harness's move from transformers 5.20.2 to 5.25.1, which fixes
   GHSA-p9cj-vqc4-6qf6 (a model-pin bypass in `transformers serve`, which

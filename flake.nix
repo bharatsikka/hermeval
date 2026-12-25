@@ -167,8 +167,10 @@
             let runPython = python.withPackages (ps: [ package ] ++ extra ps);
             in pkgs.mkShell {
               # coreutils: the experiments' scripts use GNU options
-              # (realpath -s), which macOS's own tools lack.
-              packages = [ runPython pkgs.uv pkgs.coreutils ] ++ engines;
+              # (realpath -s), which macOS's own tools lack. lsof: how the
+              # checklist finds the engine's process where /proc cannot
+              # (macOS has its own; a container may have neither).
+              packages = [ runPython pkgs.uv pkgs.coreutils pkgs.lsof ] ++ engines;
               shellHook = ''
                 export HERMEVAL_NIX_REVISION="${revision}"
                 # The store paths of the engines this shell provides, so that
