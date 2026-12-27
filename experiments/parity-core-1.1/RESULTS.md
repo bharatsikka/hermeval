@@ -117,7 +117,9 @@ lane (`57240e9`).
 - `results-gpu-vllm-0.35.0/` and `results-gpu-vllm-0.36.0/`: B's, for each
   vLLM.
 - The work folders (every run's responses, manifests and specs; the
-  harness's samples; the servers' logs) are archived as
+  harness's samples; the servers' logs) are in the
+  [`parity-core-1.1-results`](https://github.com/bharatsikka/hermeval/releases/tag/parity-core-1.1-results)
+  prerelease, with `LICENCES.txt` and `SHA256SUMS`, as
   `parity-core-1.1-work.tar.zst` (11.7 MB, SHA-256
   `6f248d9aaea166fa55fc5f1d8a595a94a6e95e2d5593225bb61deec9f1dc6090`) and
   `parity-core-1.1-gpu.tar.zst` (3.6 MB, SHA-256
