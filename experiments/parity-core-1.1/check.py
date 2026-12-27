@@ -12,7 +12,11 @@ parity workflow (.github/workflows/parity.yml) on run.sh's results folder:
 - tokens.json: every choice's continuation ids and context length as the
   harness's own `_encode_pair` gives them;
 - regression.json, when there: core-1.0's ARC asked again gives the archived
-  run's token ids, log-likelihoods and picks, bit for bit.
+  run's token ids and picks exactly, and its log-likelihoods within 1e-3.
+  The archived run was made on another CPU (an AMD EPYC 4564P), and fp32 on
+  another CPU can differ in the last digits (1.5e-4 on a GitHub runner); on
+  the same kind of CPU they were identical (RESULTS.md, hypothesis 6). The
+  harness comparison above, both tools on the same machine, stays exact.
 """
 
 import json
@@ -21,6 +25,9 @@ from pathlib import Path
 
 TASKS = {"winogrande", "truthfulqa_mc1", "truthfulqa_mc2"}
 GRADED_TOLERANCE = 1e-9
+# core-1.0's ARC against the archived run, made on another machine: as
+# RESULTS.md's hypothesis 7 allows across tokenizations.
+REGRESSION_TOLERANCE = 1e-3
 
 
 def parity_problems(parity: dict) -> list[str]:
@@ -73,13 +80,17 @@ def regression_problems(regression: dict) -> list[str]:
         found.append("regression: no ARC question matched the archived run")
     for key, total in (
         ("ids_identical", "choices"),
-        ("logprobs_identical", "choices"),
         ("picks_identical", "questions"),
     ):
         if regression[key] != regression[total]:
             found.append(
                 f"regression: {key.replace('_', ' ')} for {regression[key]} of {regression[total]}"
             )
+    if regression["largest_logprob_difference"] > REGRESSION_TOLERANCE:
+        found.append(
+            "regression: log-likelihoods differ from the archived run by up to "
+            f"{regression['largest_logprob_difference']}"
+        )
     return found
 
 

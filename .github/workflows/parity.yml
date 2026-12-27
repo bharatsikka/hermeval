@@ -10,8 +10,10 @@
 # - core-1.1's tasks (Winogrande, TruthfulQA mc1 and mc2), with each
 #   choice's token ids against the harness's own encoding and core-1.0's
 #   ARC asked again against the archived parity run. It fails unless every
-#   request, prompt, pick and log-likelihood is the same, and mc2's values
-#   within 1e-9 (experiments/parity-core-1.1/check.py).
+#   request, prompt, pick and log-likelihood is the same as the harness's,
+#   and mc2's values within 1e-9; the archived ARC run (another CPU) must
+#   give the same token ids and picks, its log-likelihoods within 1e-3
+#   (experiments/parity-core-1.1/check.py).
 #
 # The full runs are described in experiments/parity-core/README.md and
 # experiments/parity-core-1.1/README.md.
