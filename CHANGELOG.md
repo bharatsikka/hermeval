@@ -15,6 +15,9 @@ that produced it.
 
 ### Fixed
 
+- The UI's screenshots are retaken with this version: the Suite tab shows
+  core-1.1's six benchmarks. 0.8.0 shipped those of 0.7.0, with three
+  (#170).
 - The UI's Suite tab says when the results folder holds another version's
   run (core-1.0, from 0.7): running there adds core-1.1's tasks and
   replaces that summary, and core-1.0 runs from the command line
