@@ -121,8 +121,8 @@ def _main(arguments: list[str] | None = None) -> None:
     )
     fetch_lock.add_argument(
         "lock",
-        help="the lock file, or `core` for the core suite's (`core-1.1` for "
-        "that version's)",
+        help="the lock file, or `core` for the core suite's (`core-1.0` for "
+        "the earlier version's)",
     )
     fetch_lock.add_argument("--out", required=True, help="the folder to write to")
     verify = suite_commands.add_parser(
@@ -130,8 +130,8 @@ def _main(arguments: list[str] | None = None) -> None:
     )
     verify.add_argument(
         "lock",
-        help="the lock file, or `core` for the core suite's (`core-1.1` for "
-        "that version's)",
+        help="the lock file, or `core` for the core suite's (`core-1.0` for "
+        "the earlier version's)",
     )
     verify.add_argument(
         "--data",
@@ -795,7 +795,7 @@ def _main(arguments: list[str] | None = None) -> None:
 
 def _lock(name: str) -> Path:
     """A lock file's path; `core` is the core suite's, which hermeval ships
-    (`core-1.1` that version's)."""
+    (`core-1.0` the earlier version's)."""
     from hermeval import core
 
     version = core.version_of(name)

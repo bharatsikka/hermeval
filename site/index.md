@@ -4,7 +4,8 @@
 inference engine, records everything the score depends on, checks it
 against what the engine reports before the first question, and compares
 runs answer by answer. `hermeval suite core` gives lm-evaluation-harness's
-numbers on GSM8K, ARC-Challenge and MMLU with that record attached.
+numbers on GSM8K, ARC-Challenge, MMLU, Winogrande and TruthfulQA with that
+record attached.
 
 ```sh
 pip install hermeval                      # every check; up to verified

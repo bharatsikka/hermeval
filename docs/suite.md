@@ -16,7 +16,9 @@ every run *hermetic* ([the parity results](../experiments/parity-core/RESULTS.md
 core-1.1's three new tasks agree the same way on the reference engine:
 the same requests for all 12,530 of their choices, the same pick on every
 Winogrande and MC1 question with identical log-likelihoods, MC2 within
-3.3e-16, and every run *hermetic*; and on a sample on a GPU with vLLM
+3.3e-16, and every run *hermetic*; and, on a GPU with vLLM
+(Mistral-7B-Instruct-v0.3), the same on the first 300 Winogrande and 200
+MC1 questions (one pass, so *verified*; MC2 was not run there)
 ([the core-1.1 parity results](../experiments/parity-core-1.1/RESULTS.md)).
 That is one model on one engine; on GPU engines, whose batching and kernels
 can change answers, parity is [phase B](roadmap.md) of the roadmap.

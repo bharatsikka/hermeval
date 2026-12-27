@@ -8,9 +8,11 @@ receives it, the sampling settings, the hardware and the software
 environment. Where the engine reports them, hermeval checks these against
 the engine before the first question and refuses to run on a mismatch;
 then it compares runs answer by answer. `hermeval suite core` runs GSM8K,
-ARC-Challenge and MMLU from lm-evaluation-harness's own task files, and on
-the CPU reference engine gives the harness's verdict on every question
-([the parity results](https://github.com/bharatsikka/hermeval/blob/main/experiments/parity-core/RESULTS.md)).
+ARC-Challenge, MMLU, Winogrande and TruthfulQA (MC1, MC2) from
+lm-evaluation-harness's own task files, and on the CPU reference engine
+gives the harness's verdict on every question (the parity results for
+[core-1.0](https://github.com/bharatsikka/hermeval/blob/main/experiments/parity-core/RESULTS.md)
+and [core-1.1](https://github.com/bharatsikka/hermeval/blob/main/experiments/parity-core-1.1/RESULTS.md)).
 
 ```sh
 pip install hermeval            # Python 3.12+; bring your own engine

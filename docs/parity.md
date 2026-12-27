@@ -8,13 +8,18 @@ through both tools, then compare them question by question with
 
 It needs an engine that reports the probabilities of prompt tokens: vLLM
 or SGLang on a GPU, or the transformers reference engine (on a CPU for
-small models); the comparison itself runs anywhere. Two results are
+small models); the comparison itself runs anywhere. Three results are
 recorded:
 
-- the core suite, every question of GSM8K, ARC-Challenge and MMLU, on the
-  reference engine: the same verdict on every one, identical
+- core-1.0 of the core suite, every question of GSM8K, ARC-Challenge and
+  MMLU, on the reference engine: the same verdict on every one, identical
   log-likelihoods and GSM8K texts ([the parity results](../experiments/parity-core/RESULTS.md),
   with the scripts that reproduce them);
+- core-1.1's new tasks, every question of Winogrande and TruthfulQA MC1 and
+  MC2, on the reference engine: the same requests and picks, identical
+  log-likelihoods, and MC2's values within 3.3e-16; and on vLLM on a GPU
+  (Mistral-7B-Instruct-v0.3), the same on the first 300 Winogrande and 200
+  MC1 questions ([the core-1.1 parity results](../experiments/parity-core-1.1/RESULTS.md));
 - 378 MMLU elementary mathematics questions against the same vLLM server:
   the same choice on every one
   ([the review's GPU results, E9](../experiments/review-gpu/RESULTS.md)).
