@@ -44,8 +44,13 @@ SUBJECTS = ("anatomy", "astronomy")
 @pytest.fixture
 def small_suite(tmp_path, monkeypatch):
     """A copy of core-1.0's task files (two MMLU subjects), a few rows per
-    split in a data folder, and a lock file for those rows."""
-    real = core.DIRECTORY
+    split in a data folder, and a lock file for those rows, standing in for
+    the default version (the mechanics are the same in every version)."""
+    real = core.directory("1.0")
+    # The default version, shrunk to core-1.0's benchmarks (its folder is
+    # patched below; the functions' defaults name the version, not a copy).
+    monkeypatch.setitem(core.VERSIONS, core.VERSION, core.VERSIONS["1.0"])
+    monkeypatch.setattr(core, "BENCHMARKS", core.VERSIONS["1.0"])
     folder = tmp_path / "suite"
     (folder / "tasks" / "mmlu").mkdir(parents=True)
     for name in ("gsm8k.yaml", "arc_easy.yaml", "arc_challenge.yaml"):
@@ -120,10 +125,10 @@ def engine_spec(engine, tmp_path):
 def test_the_shipped_suite_is_complete():
     """core-1.0 as shipped: 59 tasks, each with its task file and a locked
     split, licences recorded, and row hashes beside the lock."""
-    found = core.tasks()
+    found = core.tasks("1.0")
     assert len(found) == 59
-    assert {t.benchmark for t in found} == set(core.BENCHMARKS)
-    meta, entries = suite.read_lock(core.lock_path())
+    assert {t.benchmark for t in found} == set(core.VERSIONS["1.0"])
+    meta, entries = suite.read_lock(core.lock_path("1.0"))
     by_name = {e.name: e for e in entries}
     assert meta["version"] == "1.0" and meta["harness_version"] == "0.4.13"
     for task in found:
@@ -135,13 +140,13 @@ def test_the_shipped_suite_is_complete():
     assert by_name["gsm8k-test"].rows == 1319
     assert by_name["arc_challenge-test"].rows == 1172
     assert sum(by_name[t.data].rows for t in found if t.benchmark == "mmlu") == 14042
-    assert (core.DIRECTORY / "tasks" / "LICENSE-lm-evaluation-harness").is_file()
-    pins = core.prompt_pins()
+    assert (core.directory("1.0") / "tasks" / "LICENSE-lm-evaluation-harness").is_file()
+    pins = core.prompt_pins("1.0")
     assert set(pins) == {t.name for t in found}
     from hermeval.spec import sha256_text
 
     for task in found:
-        rows = core.prompt_rows_file(task.name).read_text().split()
+        rows = core.prompt_rows_file(task.name, "1.0").read_text().split()
         assert len(rows) == by_name[task.data].rows
         assert sha256_text("\n".join(rows)) == pins[task.name]
 
@@ -182,13 +187,22 @@ def test_core_1_1_ships_core_1_0_unchanged_and_three_more_tasks():
         if str(relative) in ("core.lock.toml", "prompts.toml"):
             continue  # compared entry by entry above
         assert (other / relative).read_bytes() == path.read_bytes(), relative
-    # The default is still core-1.0.
-    assert core.VERSION == "1.0" and core.tasks() == old
+    # core-1.1 is the default, its folder the package's, its benchmarks
+    # those `suite core` runs.
+    assert core.VERSION == "1.1" and core.tasks() == new
+    assert core.DIRECTORY == other and core.BENCHMARKS == core.VERSIONS["1.1"]
 
 
 def test_a_version_of_the_suite_is_named_core_dash_version():
-    assert core.version_of("core") == "1.0"
+    assert core.version_of("core") == "1.1"
     assert core.version_of("core-1.1") == "1.1"
+    assert core.version_of("core-1.0") == "1.0"
+    # `core` names the default; an earlier version is named in full, so
+    # the commands hermeval suggests for it keep fetching core-1.0's data.
+    assert core.suite_name("1.1") == "core" and core.suite_name("1.0") == "core-1.0"
+    assert (
+        core.fetch_command(Path("d"), "1.0") == "hermeval suite fetch core-1.0 --out d"
+    )
     assert core.version_of("core-9.9") is None and core.version_of("other") is None
     with pytest.raises(ValueError, match="core-1.0, core-1.1"):
         core.directory("9.9")
@@ -196,8 +210,9 @@ def test_a_version_of_the_suite_is_named_core_dash_version():
 
 def test_a_benchmark_of_a_later_version_names_it():
     with pytest.raises(ValueError, match="it is in core-1.1"):
-        core.chosen(["winogrande"])
-    assert {t.benchmark for t in core.chosen(["winogrande"], "1.1")} == {"winogrande"}
+        core.chosen(["winogrande"], "1.0")
+    assert {t.benchmark for t in core.chosen(["winogrande"])} == {"winogrande"}
+    assert {t.benchmark for t in core.chosen(None)} == set(core.VERSIONS["1.1"])
 
 
 def test_an_unknown_suite_version_is_refused(engine, tmp_path):

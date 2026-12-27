@@ -147,14 +147,15 @@ def _main(arguments: list[str] | None = None) -> None:
 
     core_parser = suite_commands.add_parser(
         "core",
-        help="run the core suite (GSM8K, ARC-Challenge, MMLU) as the harness "
-        "defines it, on data you provide",
-        description="Run hermeval's core suite (core-1.0: GSM8K 5-shot, "
-        "ARC-Challenge and MMLU 0-shot, with lm-evaluation-harness 0.4.13's task "
-        "files) against the engine an engine spec describes. The data is "
-        "yours: DIR is checked against the suite's lock file with no network, "
-        "and anything missing is named with the command that fetches it. "
-        "--suite core-1.1 adds Winogrande and TruthfulQA (mc1, mc2).",
+        help="run the core suite (GSM8K, ARC-Challenge, MMLU, Winogrande, "
+        "TruthfulQA) as the harness defines it, on data you provide",
+        description="Run hermeval's core suite (core-1.1: GSM8K 5-shot; "
+        "ARC-Challenge, MMLU, Winogrande and TruthfulQA mc1 and mc2 0-shot, with "
+        "lm-evaluation-harness 0.4.13's task files) against the engine an "
+        "engine spec describes. The data is yours: DIR is checked against the "
+        "suite's lock file with no network, and anything missing is named with "
+        "the command that fetches it. --suite core-1.0 runs the first three "
+        "only, as earlier versions of hermeval did.",
     )
     core_parser.add_argument(
         "engine",
@@ -170,15 +171,15 @@ def _main(arguments: list[str] | None = None) -> None:
     core_parser.add_argument(
         "--only",
         action="append",
-        help="run only these benchmarks: gsm8k, arc_challenge, mmlu, and in "
-        "core-1.1 winogrande, truthfulqa_mc1, truthfulqa_mc2 (repeatable, or "
-        "comma-separated)",
+        help="run only these benchmarks: gsm8k, arc_challenge, mmlu, winogrande, "
+        "truthfulqa_mc1, truthfulqa_mc2 (the last three not in core-1.0; "
+        "repeatable, or comma-separated)",
     )
     core_parser.add_argument(
         "--suite",
         default="core",
-        help="the version of the suite: core (core-1.0, the default), "
-        "core-1.0 or core-1.1",
+        help="the version of the suite: core (core-1.1, the default), "
+        "core-1.1 or core-1.0",
     )
     core_parser.add_argument(
         "--fetch",

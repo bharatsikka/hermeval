@@ -13,11 +13,12 @@ core-1.1 adds Winogrande (0-shot, by answer probability, each option in
 its own context) and TruthfulQA's two multiple-choice tasks (0-shot: mc1,
 one true answer; mc2, the share of the probability on the true answers),
 whose task files name Python that hermeval runs reviewed ports of
-(`hermeval.ports`). core-1.0 stays the default (`version`), exactly as it
-was: each version's tasks, lock and prompt pins are its own folder.
+(`hermeval.ports`). core-1.1 is the default (`VERSION`); core-1.0 stays
+exactly as it was, run with `--suite core-1.0`: each version's tasks, lock
+and prompt pins are its own folder.
 
 hermeval ships what the suite is, not its data: the task files and a lock
-file (`suites/core-1.0/core.lock.toml`) that pins each split by its source
+file (`suites/core-1.1/core.lock.toml`) that pins each split by its source
 files, row count, content hash and each row's hash, with its licence.
 `hermeval suite core ENGINE --data DIR`:
 
@@ -48,7 +49,7 @@ from hermeval import suite
 
 NAME = "core"
 # The version `hermeval suite core` runs unless asked for another.
-VERSION = "1.0"
+VERSION = "1.1"
 HARNESS_VERSION = "0.4.13"
 # Each version's benchmarks, in the order they run and are reported.
 VERSIONS = {

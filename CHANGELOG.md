@@ -17,9 +17,8 @@ that produced it.
 
 - core-1.1 of the core suite: core-1.0 unchanged, with Winogrande (1,267
   questions) and TruthfulQA's MC1 and MC2 (817 each), by answer
-  probability. Run it with `hermeval suite core ... --suite core-1.1` and
-  fetch it with `hermeval suite fetch core-1.1`; `suite core` still runs
-  core-1.0 by default until core-1.1's parity report is in (#153, #154).
+  probability, with its parity report against lm-evaluation-harness
+  ([the results](experiments/parity-core-1.1/RESULTS.md), #153, #154).
 - Reviewed ports of lm-evaluation-harness's Python (`hermeval/ports.py`):
   Winogrande's `doc_to_text`, `doc_to_target` and `doc_to_choice`, and
   TruthfulQA's `process_results_mc2`. A port is used only for the harness
@@ -36,6 +35,12 @@ that produced it.
 
 ### Changed
 
+- `hermeval suite core` runs core-1.1 by default, and `hermeval suite
+  fetch core` fetches its data (Winogrande's and TruthfulQA's splits too),
+  now that its parity report is in. core-1.0 is unchanged: `--suite
+  core-1.0` runs it, and `hermeval suite fetch core-1.0` fetches its data.
+  The UI's Suite tab offers all six benchmarks. Results written by earlier
+  versions keep their suite's name (`core-1.0`) and still read.
 - The docs say what *declared*, *verified* and *hermetic* will mean for
   agent runs, before any of it is built ([Agent runs](docs/background.md#agent-runs-planned), #136).
 - HellaSwag is no longer planned for the core suite: its source repository

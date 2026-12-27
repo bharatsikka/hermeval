@@ -92,8 +92,9 @@ guide). Items 4 and 6 are in 0.6.8: `hermeval suite core` and core-1.0
 9. **IFEval, MMLU-Pro, BBH, MATH-500, Winogrande and TruthfulQA (MC),**
    each with its parity report, in new suite versions
    ([#149](https://github.com/bharatsikka/hermeval/issues/149)). Started:
-   core-1.1 has Winogrande and TruthfulQA (MC1 and MC2), opt-in until
-   their parity report is in. They need:
+   core-1.1, the default, has Winogrande and TruthfulQA (MC1 and MC2),
+   with their [parity report](../experiments/parity-core-1.1/RESULTS.md).
+   The rest need:
    - a reviewed, pinned set of their preprocessing functions
      (`process_docs`, `!function`), ported with tests rather than running
      arbitrary code (`hermeval/ports.py`: Winogrande's and TruthfulQA mc2's,
