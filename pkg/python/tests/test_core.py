@@ -413,3 +413,92 @@ def test_a_whole_spec_as_the_engine_spec_keeps_each_tasks_generation(
     assert "stop" not in written["arc_challenge"]["settings"]
     assert "max_tokens" not in written["arc_challenge"]["settings"]
     assert written["arc_challenge"]["settings"]["context_length"] == 4096
+
+
+def _made_by(out, version, benchmarks):
+    """Mark the finished runs of these benchmarks as made by another
+    version of hermeval, as a results folder from an earlier one is."""
+    for manifest in (out / "results").glob("*/manifest.json"):
+        record = json.loads(manifest.read_text())
+        if (record.get("task") or {}).get("name", "").startswith(benchmarks):
+            record["hermeval_version"] = version
+            manifest.write_text(json.dumps(record))
+
+
+def test_runs_scored_by_probability_before_0_8_are_not_reused(
+    engine, small_suite, tmp_path, capsys
+):
+    """A results folder from before 0.8.0: its finished ARC and MMLU runs,
+    scored by answer probability before choices were tokenized as the
+    harness encodes a pair, are refused; --resume-anyway counts them, and
+    the summary says which versions made each benchmark."""
+    _, data = small_suite
+    engine.answer = lambda question, count: "#### 5"
+    out = tmp_path / "out"
+    spec = str(engine_spec(engine, tmp_path))
+    main(["suite", "core", spec, "--data", str(data), "--out", str(out)])
+    _made_by(out, "0.7.1", ("arc_challenge", "mmlu"))
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as refused:
+        main(["suite", "core", spec, "--data", str(data), "--out", str(out)])
+    message = str(refused.value) + capsys.readouterr().err
+    assert "3 run(s)" in message and "arc_challenge, mmlu" in message
+    assert "hermeval 0.7.1" in message and "--resume-anyway" in message
+    main(["suite", "core", spec, "--data", str(data), "--out", str(out),
+          "--resume-anyway"])  # fmt: skip
+    summary = json.loads((out / "summary.json").read_text())
+    from hermeval import __version__
+
+    built = {b["benchmark"]: b["built_by"] for b in summary["benchmarks"]}
+    assert built == {
+        "gsm8k": [__version__],
+        "arc_challenge": ["0.7.1"],
+        "mmlu": ["0.7.1"],
+    }
+    markdown = (out / "summary.md").read_text()
+    assert "Answers from more than one version of hermeval" in markdown
+    assert "arc_challenge 0.7.1" in markdown
+
+
+def test_a_generated_run_of_an_earlier_version_is_reused_and_named(
+    engine, small_suite, tmp_path, capsys
+):
+    """GSM8K's answers are generated text, which the tokenization change
+    did not touch: an earlier version's run is reused, and the suite says
+    which version made it."""
+    _, data = small_suite
+    engine.answer = lambda question, count: "#### 5"
+    out = tmp_path / "out"
+    spec = str(engine_spec(engine, tmp_path))
+    main(["suite", "core", spec, "--data", str(data), "--out", str(out),
+          "--only", "gsm8k"])  # fmt: skip
+    _made_by(out, "0.7.1", ("gsm8k",))
+    capsys.readouterr()
+    main(["suite", "core", spec, "--data", str(data), "--out", str(out),
+          "--only", "gsm8k"])  # fmt: skip
+    captured = capsys.readouterr()
+    assert "was made by hermeval 0.7.1" in captured.out + captured.err
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["benchmarks"][0]["built_by"] == ["0.7.1"]
+
+
+def test_a_summary_without_built_by_still_reads():
+    """Summaries written before 0.8.1 have no `built_by`."""
+    old = {
+        "suite": "core-1.0",
+        "harness_version": "0.4.13",
+        "benchmarks": [
+            {"benchmark": "gsm8k", "tasks": 1, "items": 3, "metric": "accuracy",
+             "score": 0.5, "interval_low": 0.1, "interval_high": 0.9,
+             "level": "hermetic", "comparable": True}
+        ],
+    }  # fmt: skip
+    markdown = core.as_markdown(old)
+    assert "| gsm8k | 1 | 3 | accuracy | 50.0 |" in markdown
+    assert "more than one version" not in markdown
+
+
+def test_versions_order_by_their_numbers():
+    key = core._version_key
+    assert key("0.7.1") < key("0.8.0") < key("0.10.0")
+    assert key("0.8.0rc1") == (0, 8, 0) and key("None") == (-1,)

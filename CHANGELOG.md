@@ -15,6 +15,16 @@ that produced it.
 
 ### Fixed
 
+- `hermeval suite core` no longer reuses an earlier version's runs without
+  saying so. Re-run into a results folder that 0.7.x filled, it reused
+  the finished ARC-Challenge and MMLU runs: same spec, same folder, and a
+  finished run's build was not checked. Those runs were scored with 0.7.x's
+  tokenization of choices. The suite now names each run another version
+  made, refuses those scored by answer probability before 0.8.0 unless
+  `--resume-anyway`, and lists under `built_by` in `summary.json` (and in
+  `summary.md` when there is more than one) the versions of hermeval whose
+  answers each benchmark counts (#171). If you have such a folder, re-run
+  into a new `--out`.
 - The docs describe the core suite as its six benchmarks, on PyPI too
   (`pkg/python/README.md`), and the README's "What we found" has
   core-1.1's parity results. Two claims are now as the parity results
