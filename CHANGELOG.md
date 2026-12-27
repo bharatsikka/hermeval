@@ -15,6 +15,11 @@ that produced it.
 
 ### Fixed
 
+- The UI's Suite tab says when the results folder holds another version's
+  run (core-1.0, from 0.7): running there adds core-1.1's tasks and
+  replaces that summary, and core-1.0 runs from the command line
+  (`--suite core-1.0`). It said "continue or repeat it". The benchmarks'
+  labels are `core.LABELS`, beside the versions (#174).
 - The parity check on pull requests covers core-1.1's tasks (Winogrande,
   TruthfulQA mc1 and mc2, against the harness, and core-1.0's ARC against
   the archived run), and runs when the code that tokenizes and scores

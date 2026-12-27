@@ -350,8 +350,12 @@ prompt, stop strings and token limit.
   **Stop** stops after the answers already asked for; **Run the suite**
   again continues. When it finishes, the tab shows one score per benchmark,
   with its interval, level and whether it is comparable. Opened later, the
-  tab shows the last run saved in the results folder (its `summary.json`);
-  the picture shows the [parity run](../experiments/parity-core/RESULTS.md)'s,
+  tab shows the last run saved in the results folder (its `summary.json`).
+  The tab runs the default version, core-1.1: when the saved run is another
+  version's (core-1.0, from hermeval 0.7), it says so, since running here
+  would add core-1.1's tasks and replace that summary. core-1.0 runs from
+  the command line (`hermeval suite core ... --suite core-1.0`). The
+  picture shows the [parity run](../experiments/parity-core/RESULTS.md)'s,
   all three benchmarks on the reference engine, every one *hermetic* (the
   run's three per-benchmark summaries, combined into one results folder for
   the picture; the sidebar is the current spec's state, with no engine

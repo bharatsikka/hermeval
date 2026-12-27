@@ -451,3 +451,26 @@ def test_the_suite_tab_offers_every_benchmark_of_the_default_suite(tmp_path):
     ]
     assert offered == list(core.BENCHMARKS) == ticked
     assert {"winogrande", "truthfulqa_mc1", "truthfulqa_mc2"} <= set(offered)
+
+
+def test_a_saved_run_of_another_suite_version_says_running_here_replaces_it():
+    """The Suite tab runs the default version: over a core-1.0 summary it
+    says that running adds the default's tasks and replaces the summary,
+    and how to continue core-1.0; over the default's, it continues."""
+    from hermeval import core
+
+    default = f"core-{core.VERSION}"
+    note = L.saved_suite_note({"suite": "core-1.0", "benchmarks": []})
+    assert "core-1.0's" in note and f"runs {default}" in note
+    assert "replaces this summary" in note
+    assert "hermeval suite core --suite core-1.0" in note
+    same = L.saved_suite_note({"suite": default, "benchmarks": []})
+    assert same.endswith("Run the suite to continue or repeat it.")
+    assert L.saved_suite_note({"benchmarks": []}) == same
+
+
+def test_every_benchmark_of_every_version_has_a_label():
+    from hermeval import core
+
+    for benchmarks in core.VERSIONS.values():
+        assert set(benchmarks) <= set(core.LABELS)
