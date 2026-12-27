@@ -27,8 +27,8 @@ weights it loaded, the rendered prompt, its default settings, how it was
 started), hermeval checks the declaration against the engine before the
 first question and refuses to run on a mismatch. Runs can then be compared
 answer by answer and token by token, and `hermeval suite core` gives
-lm-evaluation-harness's numbers on GSM8K, ARC-Challenge and MMLU with that
-record attached ([parity](#what-we-found)).
+lm-evaluation-harness's numbers on GSM8K, ARC-Challenge, MMLU, Winogrande
+and TruthfulQA with that record attached ([parity](#what-we-found)).
 
 hermeval applies the build-system notion of hermeticity to LLM evaluation:
 it implements most of the reporting recommended by Pape et al. and related
@@ -165,6 +165,20 @@ close, and every run was *hermetic*: two full passes, byte-identical
 model on one engine, and not the harness's `hf` or `vllm` back-ends;
 parity on GPU engines is next on the [roadmap](docs/roadmap.md).
 
+**core-1.1's new tasks agree the same way.** On the same engine and model,
+every question:
+
+| Benchmark | Questions | Harness | hermeval | Agree |
+|---|---|---|---|---|
+| Winogrande | 1,267 | 56.43% | 56.43% | every question, identical log-likelihoods |
+| TruthfulQA MC1 | 817 | 25.46% | 25.46% | every question, identical log-likelihoods |
+| TruthfulQA MC2 | 817 | 39.74% | 39.74% | every question, values within 3.3e-16 |
+
+All 12,530 requests were the same, and every run was *hermetic*. On vLLM on
+an RTX 4090 (Mistral-7B-Instruct-v0.3, one pass, so *verified*), the first
+300 Winogrande and 200 MC1 questions agreed the same way
+([the core-1.1 parity results](experiments/parity-core-1.1/RESULTS.md)).
+
 **On GPUs**, on an RTX 4090 with four engines, two model sizes and 500 GSM8K questions:
 
 - On vLLM and SGLang, batching (32 questions at once) without a
@@ -219,13 +233,14 @@ with search and an API reference.
 | [Parity with lm-evaluation-harness](docs/parity.md) | running the same task through both tools and comparing them question by question |
 | [Developing hermeval](docs/development.md) | building, the checks CI runs, the repository's layout |
 | [Licences](docs/licences.md) | the licences of all dependencies, tools, data and models |
-| [The core suite](docs/suite.md) | `hermeval suite core`: GSM8K, ARC-Challenge and MMLU as lm-evaluation-harness defines them, on data you provide, pinned by a lock file |
+| [The core suite](docs/suite.md) | `hermeval suite core`: GSM8K, ARC-Challenge, MMLU, Winogrande and TruthfulQA (MC1, MC2) as lm-evaluation-harness defines them, on data you provide, pinned by a lock file |
 | [The Nix flake](docs/nix.md) | every app, shell and package the flake provides, the overlay, and how it is pinned |
 | [Datasets, offline and air-gapped use](docs/offline.md) | pinning a dataset by its content, lock files, fetching on one machine and verifying on another, `--offline` |
 | [Roadmap](docs/roadmap.md) | what comes next: the rest of the core suite, parity on GPU engines, and 1.0 |
 | [Changelog](CHANGELOG.md) and [releasing](docs/releasing.md) | what changed in each version, and how a release is made |
 | [Contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md) | how to report a problem or propose a change |
 | [The parity results](experiments/parity-core/RESULTS.md) | `suite core` against lm-evaluation-harness 0.4.13 on every question of GSM8K, ARC-Challenge and MMLU, with the scripts that reproduce it |
+| [The core-1.1 parity results](experiments/parity-core-1.1/RESULTS.md) | the same on every question of Winogrande and TruthfulQA (MC1, MC2) on a CPU, and on a sample on a GPU with vLLM |
 | [The GPU results](experiments/feasibility/GPU-RESULTS.md) | 30 runs on an RTX 4090: four engines, two model sizes, batching, caches, hidden defaults, and a reproduction |
 | [The first experiment](experiments/feasibility/README.md) | the CPU runs it began with, and the GPU plan |
 | [The review's GPU results](experiments/review-gpu/RESULTS.md) | 57 specs on RTX 4090s and A40s that a review asked for: precision, a reference engine, other models, batch invariance, order, a second architecture, misconfigurations caught, prompt format, parity with lm-evaluation-harness; the [plan](experiments/review-gpu/README.md) with its hypotheses came first |

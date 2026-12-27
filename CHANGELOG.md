@@ -13,6 +13,17 @@ that produced it.
 
 ## [Unreleased]
 
+### Fixed
+
+- The docs describe the core suite as its six benchmarks, on PyPI too
+  (`pkg/python/README.md`), and the README's "What we found" has
+  core-1.1's parity results. Two claims are now as the parity results
+  state them: the GPU sample covered Winogrande and MC1 (one pass,
+  *verified*), and the 0.8.0 entry on tokenizing choices says the lone
+  "▁" was seen in llama.cpp's Gemma 3 tokenizer, not yet measured in a
+  scored run. `suite fetch` and `suite verify` name `core-1.0` as the
+  other version (#173).
+
 ## [0.8.0] - 2026-12-27
 
 ### Added
@@ -60,10 +71,12 @@ that produced it.
   keeping the tokens after the prompt's own. hermeval tokenized the choice
   alone, which gives the same tokens for byte-level BPE tokenizers (Qwen's,
   on which core-1.0's parity was shown) but not for every SentencePiece one:
-  with Gemma 3's, a choice alone began with a lone "▁" token and scored
-  differently from the harness. Choice log-probabilities, and so some
-  picks, change on such models; a choice whose first token spans the join
-  is recorded (`boundary_differs`). Found in the expert review of core-1.1.
+  with llama.cpp's Gemma 3 tokenizer, a choice alone began with a lone "▁"
+  token, so hermeval would have asked for other tokens than the harness.
+  Choice log-probabilities, and so picks, can change on such models; no
+  engine run has measured how much yet. A choice whose first token spans
+  the join is recorded (`boundary_differs`). Found in the expert review of
+  core-1.1.
   Mistral-7B-Instruct-v0.3's Hugging Face tokenizer gives the same tokens
   either way for choices that start with a space
   ([the core-1.1 parity results](experiments/parity-core-1.1/RESULTS.md)).
