@@ -13,6 +13,8 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-27
+
 ### Fixed
 
 - The UI's screenshots are retaken with this version: the Suite tab shows
@@ -1589,7 +1591,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/bharatsikka/hermeval/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/bharatsikka/hermeval/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/bharatsikka/hermeval/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/bharatsikka/hermeval/compare/v0.6.17...v0.7.0
