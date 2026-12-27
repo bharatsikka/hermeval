@@ -431,3 +431,22 @@ def test_the_suite_tab_reads_the_summary_a_run_left(tmp_path):
     assert L.saved_suite_summary(tmp_path) is None
     (tmp_path / "summary.json").write_text('{"suite": "core-1.0", "benchmarks": []}')
     assert L.saved_suite_summary(tmp_path) == {"suite": "core-1.0", "benchmarks": []}
+
+
+def test_the_suite_tab_offers_every_benchmark_of_the_default_suite(tmp_path):
+    """The Suite tab runs the default version: a box for each of its
+    benchmarks, all ticked, and none for a benchmark it does not have."""
+    import re
+
+    from hermeval import core
+    from hermeval.ui import _app
+
+    path = tmp_path / "run.toml"
+    page = str(_app._page(path, L.to_form(L.read_or_new(path)), new=True))
+    boxes = re.findall(r'<input[^>]*name="suite_benchmarks"[^>]*>', page)
+    offered = [re.search(r'value="([^"]+)"', box).group(1) for box in boxes]
+    ticked = [
+        re.search(r'value="([^"]+)"', box).group(1) for box in boxes if "checked" in box
+    ]
+    assert offered == list(core.BENCHMARKS) == ticked
+    assert {"winogrande", "truthfulqa_mc1", "truthfulqa_mc2"} <= set(offered)

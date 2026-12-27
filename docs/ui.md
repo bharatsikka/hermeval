@@ -325,8 +325,9 @@ When the run finishes, the tab shows its score, interval and timing, and
   <img alt="The Suite tab showing the parity run's results: GSM8K, ARC-Challenge and MMLU, every benchmark hermetic" src="images/ui-15-suite.png">
 </picture>
 
-**Suite** runs hermeval's core suite (GSM8K, ARC-Challenge and MMLU, as
-lm-evaluation-harness defines them; see [The core suite](suite.md)) against
+**Suite** runs hermeval's core suite (core-1.1: GSM8K, ARC-Challenge, MMLU,
+Winogrande and TruthfulQA MC1 and MC2, as lm-evaluation-harness defines
+them; see [The core suite](suite.md)) against
 the engine and model of the saved spec, as `hermeval suite core` does with
 it as the engine spec. Nothing else needs filling in: the suite takes the
 spec's endpoint, engine, model, settings and hardware, and each task's own
@@ -338,8 +339,8 @@ prompt, stop strings and token limit.
   split that is missing or holds other data; **Fetch missing** downloads
   what is missing (it needs a network).
 - **Benchmarks:** only the chosen ones run, and only their data is needed.
-  ARC and MMLU are scored by answer probability, which llama.cpp and Ollama
-  cannot give; with those engines, choose GSM8K only. The suite checks one
+  All but GSM8K are scored by answer probability, which llama.cpp and
+  Ollama cannot give; with those engines, choose GSM8K only. The suite checks one
   task of each benchmark before it runs anything, and says so if the engine
   cannot run one.
 - **Questions per task** (0 for all), **Repeats** (0 keeps the spec's) and

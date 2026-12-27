@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, quote
 from htmltools import HTML, Tag, TagList, tags
 from shiny import App, reactive, render, ui
 
-from hermeval import engines, gguf, guide, preflight, report, runner, template
+from hermeval import core, engines, gguf, guide, preflight, report, runner, template
 from hermeval.spec import (
     REQUIRED_TABLES,
     dump_spec,
@@ -812,7 +812,8 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
     suite_tab = ui.nav_panel(
         "Suite",
         _lede(
-            "Runs hermeval's core suite: GSM8K, ARC-Challenge and MMLU, as "
+            "Runs hermeval's core suite (core-1.1): GSM8K, ARC-Challenge, MMLU, "
+            "Winogrande and TruthfulQA, as "
             "lm-evaluation-harness defines them, against the engine and model "
             "of the saved spec (its Engine, Model and Settings tabs). The data "
             "is yours: a folder checked against the suite's lock file. Each "
@@ -822,7 +823,7 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
         _hint(
             "The steps, the checklist and the other tabs describe the spec, "
             "not the suite: the suite writes one spec per task in its results "
-            "folder. ARC and MMLU are scored by answer probability, which "
+            "folder. All but GSM8K are scored by answer probability, which "
             "llama.cpp and Ollama cannot give: with those, run GSM8K only."
         ),
         tags.div(
@@ -844,8 +845,11 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
                 "gsm8k": "GSM8K (5-shot)",
                 "arc_challenge": "ARC-Challenge",
                 "mmlu": "MMLU (57 subjects)",
+                "winogrande": "Winogrande",
+                "truthfulqa_mc1": "TruthfulQA MC1",
+                "truthfulqa_mc2": "TruthfulQA MC2",
             },
-            selected=["gsm8k", "arc_challenge", "mmlu"],
+            selected=list(core.BENCHMARKS),
             inline=True,
         ),
         tags.div(

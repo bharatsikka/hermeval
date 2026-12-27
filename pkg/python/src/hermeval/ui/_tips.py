@@ -13,7 +13,10 @@ FIELDS = {
     "records.",
     "suite_benchmarks": "GSM8K: maths word problems, 5 solved examples first, exact "
     "match. ARC-Challenge: science multiple choice, acc and acc_norm. MMLU: 57 "
-    "subjects of multiple choice, weighted by size. Their data only is needed.",
+    "subjects of multiple choice, weighted by size. Winogrande: which of two "
+    "words fits a sentence. TruthfulQA: questions with common misconceptions; MC1 "
+    "has one true answer, MC2 scores the share of probability on the true ones. "
+    "Only the chosen benchmarks' data is needed.",
     "suite_limit": "The first N questions of each task, for a quick run. Comparable "
     "on those rows when they are the locked ones.",
     "suite_timeout": "How long one answer may take before the task stops with an "

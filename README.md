@@ -61,11 +61,11 @@ covered.
 - **Many kinds of task**: numbers, exact match, regular expressions, token
   F1, ROUGE-L, BLEU, multiple choice by letter or by probability, and
   lm-evaluation-harness task files with their few-shot examples.
-- **The core suite**: `hermeval suite core` runs GSM8K, ARC-Challenge and
-  MMLU from lm-evaluation-harness 0.4.13's own task files, on data pinned
-  by a lock file, and gives the harness's verdict on every question
-  ([below](#what-we-found)). `--suite core-1.1` adds Winogrande and
-  TruthfulQA (MC1, MC2), through reviewed ports of the harness's Python.
+- **The core suite**: `hermeval suite core` runs GSM8K, ARC-Challenge,
+  MMLU, Winogrande and TruthfulQA (MC1, MC2) from lm-evaluation-harness
+  0.4.13's own task files, on data pinned by a lock file, and gives the
+  harness's verdict on every question ([below](#what-we-found)); Winogrande
+  and TruthfulQA through reviewed ports of the harness's Python.
 - **Around lm-evaluation-harness, not instead of it**: hermeval checks the
   engine before a harness run and records what it found, reads the
   harness's samples into its report, scores groups of tasks, and exports

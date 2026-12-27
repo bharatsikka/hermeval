@@ -4,12 +4,20 @@
 defines them, on data you provide, with hermeval's checks and records. It
 is the first step of the [roadmap](roadmap.md) towards a hermeval number on
 a standard benchmark that *is* a harness number, with its evidence
-attached. Against lm-evaluation-harness 0.4.13 itself, core-1.0 gives the
+attached. `hermeval suite core` runs core-1.1, the default; `--suite
+core-1.0` runs the earlier version, unchanged.
+
+Against lm-evaluation-harness 0.4.13 itself, core-1.0 gives the
 harness's verdict on every question of all three benchmarks, and so its
 scores: on the transformers reference engine with Qwen2.5-0.5B, the same
 pick on all 15,214 ARC-Challenge and MMLU questions (acc and acc_norm),
 identical log-likelihoods, the same text for all 1,319 GSM8K answers, and
 every run *hermetic* ([the parity results](../experiments/parity-core/RESULTS.md)).
+core-1.1's three new tasks agree the same way on the reference engine:
+the same requests for all 12,530 of their choices, the same pick on every
+Winogrande and MC1 question with identical log-likelihoods, MC2 within
+3.3e-16, and every run *hermetic*; and on a sample on a GPU with vLLM
+([the core-1.1 parity results](../experiments/parity-core-1.1/RESULTS.md)).
 That is one model on one engine; on GPU engines, whose batching and kernels
 can change answers, parity is [phase B](roadmap.md) of the roadmap.
 
@@ -39,9 +47,8 @@ ungated and allow commercial use.
 ## core-1.1
 
 core-1.1 is core-1.0 unchanged (the same task files, data and prompt pins)
-and three more tasks. It is not the default yet: `hermeval suite core` runs
-core-1.0 unless given `--suite core-1.1`, until core-1.1's parity report
-against lm-evaluation-harness is in.
+and three more tasks. It is the default: `hermeval suite core` runs it, and
+`hermeval suite fetch core` fetches its data.
 
 | Benchmark | Harness task | Shots | Scored by | Questions | Data (pinned commit) | Licence |
 |---|---|---|---|---|---|---|
@@ -61,8 +68,8 @@ Winogrande's licence is stated in its source repository's README
 version); its Hub card states none. The lock records `CC-BY`.
 
 ```sh
-hermeval suite fetch core-1.1 --out data
-hermeval suite core engine.toml --data data --out core-results --suite core-1.1
+hermeval suite fetch core --out data
+hermeval suite core engine.toml --data data --out core-results
 ```
 
 ## Running it
@@ -135,7 +142,7 @@ hermeval suite core engine.toml --data data --out core-results
 | Option | |
 |---|---|
 | `--only gsm8k` | only that benchmark (repeatable, or `--only gsm8k,arc_challenge`); only its data is needed |
-| `--suite core-1.1` | that version of the suite (default `core`, which is core-1.0) |
+| `--suite core-1.0` | that version of the suite (default `core`, which is core-1.1) |
 | `--limit N` | the first N questions of each task |
 | `--repeats N` | passes over the questions (the level *hermetic* needs at least 2) |
 | `--fetch` | download what is missing first (only the splits the chosen benchmarks need) |
