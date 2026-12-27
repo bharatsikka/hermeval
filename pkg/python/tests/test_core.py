@@ -507,3 +507,27 @@ def test_versions_order_by_their_numbers():
     key = core._version_key
     assert key("0.7.1") < key("0.8.0") < key("0.10.0")
     assert key("0.8.0rc1") == (0, 8, 0) and key("None") == (-1,)
+
+
+def test_a_run_with_no_recorded_version_is_named_as_unknown(
+    engine, small_suite, tmp_path, capsys
+):
+    """A manifest without `hermeval_version` is refused like an old one, and
+    named as an unknown version; the message says what to do in the UI."""
+    _, data = small_suite
+    engine.answer = lambda question, count: "#### 5"
+    out = tmp_path / "out"
+    spec = str(engine_spec(engine, tmp_path))
+    main(["suite", "core", spec, "--data", str(data), "--out", str(out),
+          "--only", "arc_challenge"])  # fmt: skip
+    for manifest in (out / "results").glob("*/manifest.json"):
+        record = json.loads(manifest.read_text())
+        del record["hermeval_version"]
+        manifest.write_text(json.dumps(record))
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as refused:
+        main(["suite", "core", spec, "--data", str(data), "--out", str(out),
+              "--only", "arc_challenge"])  # fmt: skip
+    message = str(refused.value) + capsys.readouterr().err
+    assert "by an unknown version" in message and "None" not in message
+    assert "in the UI: another results folder" in message
