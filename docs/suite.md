@@ -48,7 +48,7 @@ model_path = "models/Qwen2.5-1.5B-Instruct"   # optional: checked against the en
 
 [engine]
 name = "vllm"
-version = "0.35.0"
+version = "0.36.0"
 flags = "--max-model-len 4096 --seed 0 --no-enable-prefix-caching"
 
 [model]

@@ -119,7 +119,7 @@ network endpoint. The ones it is tested with:
 |---|---|---|---|
 | llama.cpp | build 12359, which nixpkgs calls 1.0.0 (Intel Macs: build 9190) | MIT | in hermeval's Nix shell |
 | Ollama | 0.40.17 (Intel Macs: 0.40.3) | MIT | in hermeval's Nix shell |
-| vLLM | 0.35.0 | Apache-2.0 | by uv, from `engines/vllm/uv.lock` |
+| vLLM | 0.36.0 | Apache-2.0 | by uv, from `engines/vllm/uv.lock` |
 | SGLang | 0.5.23 | Apache-2.0 | by uv, from `engines/sglang/uv.lock` |
 
 hermeval's own reference engine (`hermeval reference-server`) uses PyTorch
