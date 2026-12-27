@@ -322,7 +322,7 @@ When the run finishes, the tab shows its score, interval and timing, and
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-15-suite-dark.png">
-  <img alt="The Suite tab showing the parity run's results: GSM8K, ARC-Challenge and MMLU, every benchmark hermetic" src="images/ui-15-suite.png">
+  <img alt="The Suite tab showing the parity runs' results: GSM8K, ARC-Challenge, MMLU, Winogrande and TruthfulQA MC1 and MC2, every benchmark hermetic" src="images/ui-15-suite.png">
 </picture>
 
 **Suite** runs hermeval's core suite (core-1.1: GSM8K, ARC-Challenge, MMLU,
@@ -355,10 +355,12 @@ prompt, stop strings and token limit.
   version's (core-1.0, from hermeval 0.7), it says so, since running here
   would add core-1.1's tasks and replace that summary. core-1.0 runs from
   the command line (`hermeval suite core ... --suite core-1.0`). The
-  picture shows the [parity run](../experiments/parity-core/RESULTS.md)'s,
-  all three benchmarks on the reference engine, every one *hermetic* (the
-  run's three per-benchmark summaries, combined into one results folder for
-  the picture; the sidebar is the current spec's state, with no engine
+  picture shows the parity runs' results
+  ([core-1.0's](../experiments/parity-core/RESULTS.md) and
+  [core-1.1's](../experiments/parity-core-1.1/RESULTS.md)), all six
+  benchmarks on the reference engine, every one *hermetic* (the runs'
+  per-benchmark summaries, combined into one results folder for the
+  picture; the sidebar is the current spec's state, with no engine
   running). **Allow other
   data** and **Continue a run started on another setup**, on the Run tab,
   apply to the suite too.
