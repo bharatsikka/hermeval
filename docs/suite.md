@@ -135,11 +135,18 @@ hermeval suite core engine.toml --data data --out core-results
    reference engine, `hermeval reference-server`, which runs on a CPU).
    llama.cpp and Ollama do not report them, so with those engines run
    `--only gsm8k`. Then it runs each task with the same checks as
-   `hermeval run`, resumably: run it again after a stop and it continues;
+   `hermeval run`, resumably: run it again after a stop and it continues.
+   A finished run in the results folder is reused, and the suite says so
+   when another version of hermeval made it. A run scored by answer
+   probability before 0.8.0 is refused unless `--resume-anyway`: those
+   versions tokenized each choice alone, not as the harness encodes a
+   (context, choice) pair, so on some tokenizers their log-likelihoods
+   differ. Use a new `--out` for a clean run;
 4. writes `summary.md` and `summary.json` (one score per benchmark, with
-   its 95% interval, level and comparability; ARC under acc and acc_norm,
-   as the harness reports it), the runs in `results/`, and Every Eval Ever
-   records in `eee/` (with the rows' content hash).
+   its 95% interval, level and comparability, and under `built_by` the
+   versions of hermeval whose answers it counts; ARC under acc and
+   acc_norm, as the harness reports it), the runs in `results/`, and Every
+   Eval Ever records in `eee/` (with the rows' content hash).
 
 | Option | |
 |---|---|
@@ -149,7 +156,7 @@ hermeval suite core engine.toml --data data --out core-results
 | `--repeats N` | passes over the questions (the level *hermetic* needs at least 2) |
 | `--fetch` | download what is missing first (only the splits the chosen benchmarks need) |
 | `--allow-mismatch` | run on other rows than the lock's, marked not comparable |
-| `--resume-anyway` | continue runs another setup started |
+| `--resume-anyway` | continue runs another setup started, and count runs scored by probability before 0.8.0 |
 
 ## Comparability
 

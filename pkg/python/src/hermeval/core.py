@@ -51,6 +51,11 @@ NAME = "core"
 # The version `hermeval suite core` runs unless asked for another.
 VERSION = "1.1"
 HARNESS_VERSION = "0.4.13"
+# The first version of hermeval that scores each choice as the harness
+# encodes a (context, continuation) pair (#163). A run scored by answer
+# probability before it may hold other log-likelihoods, on tokenizers where
+# a choice alone tokenizes differently: it is not reused without asking.
+PAIR_SCORING = (0, 8, 0)
 # Each version's benchmarks, in the order they run and are reported.
 VERSIONS = {
     "1.0": ("gsm8k", "arc_challenge", "mmlu"),
@@ -437,6 +442,12 @@ def summarise(results: dict[str, list[Path]], version: str = VERSION) -> dict[st
                 "level": grouped["level"],
                 "comparable": comparable,
                 "not_comparable_because": reasons,
+                # The versions of hermeval whose answers the score counts: more
+                # than one when a results folder held runs of an earlier one.
+                "built_by": sorted(
+                    {str(m.get("hermeval_version")) for m in manifests},
+                    key=_version_key,
+                ),
                 "runs": [str(r) for r in runs],
             }
         )
@@ -473,6 +484,18 @@ def as_markdown(summary: dict[str, Any]) -> str:
                 + ("yes" if b["comparable"] else "no: other data than the lock")
                 + " |"
             )
+    built = {v for b in summary["benchmarks"] for v in b.get("built_by") or []}
+    if len(built) > 1:
+        lines += [
+            "",
+            "Answers from more than one version of hermeval: "
+            + "; ".join(
+                f"{b['benchmark']} {', '.join(b['built_by'])}"
+                for b in summary["benchmarks"]
+                if b.get("built_by")
+            )
+            + ".",
+        ]
     lines += [
         "",
         "A benchmark's score is its tasks' first-pass scores weighted by their "
@@ -485,6 +508,65 @@ def as_markdown(summary: dict[str, Any]) -> str:
 
 
 # ---- the whole suite
+
+
+def _version_key(text: str) -> tuple[int, ...]:
+    """A version's numbers, for ordering (`0.7.1` before `0.8.0`); text that
+    is not a version sorts first."""
+    numbers = []
+    for part in text.split("."):
+        digits = part[: len(part) - len(part.lstrip("0123456789"))]
+        if not digits:
+            return tuple(numbers) or (-1,)
+        numbers.append(int(digits))
+    return tuple(numbers)
+
+
+def _earlier_runs(
+    written: list[tuple[CoreTask, Path]], results: Path
+) -> list[tuple[CoreTask, Path, str]]:
+    """The tasks whose run folder in `results` already holds a run of
+    another version of hermeval: (task, folder, that version)."""
+    from hermeval import __version__
+    from hermeval.spec import load_spec, spec_hash
+
+    found = []
+    for task, spec_path in written:
+        spec = load_spec(spec_path)
+        name = spec.get("run", {}).get("name", "run")
+        manifest = results / f"{name}-{spec_hash(spec)[:12]}" / "manifest.json"
+        if not manifest.is_file():
+            continue
+        version = str(json.loads(manifest.read_text()).get("hermeval_version"))
+        if version != __version__:
+            found.append((task, manifest.parent, version))
+    return found
+
+
+def _refuse_earlier_scoring(
+    earlier: list[tuple[CoreTask, Path, str]], resume_anyway: bool, say
+) -> None:
+    """Say which runs an earlier version made, and refuse to reuse those
+    scored by answer probability before `PAIR_SCORING` unless asked to."""
+    if not earlier:
+        return
+    for task, folder, version in earlier:
+        say(f"{task.name}: {folder.name} was made by hermeval {version}")
+    old = []
+    for task, folder, version in earlier:
+        manifest = json.loads((folder / "manifest.json").read_text())
+        method = (manifest.get("task") or {}).get("method")
+        if method == "choice_logprob" and _version_key(version) < PAIR_SCORING:
+            old.append((task, folder, version))
+    if old and not resume_anyway:
+        names = ", ".join(sorted({t.benchmark for t, _, _ in old}))
+        raise ValueError(
+            f"{len(old)} run(s) in this results folder ({names}) were scored by "
+            f"answer probability by hermeval {', '.join(sorted({v for _, _, v in old}, key=_version_key))}, "
+            "before choices were tokenized as the harness encodes a pair "
+            "(0.8.0): on some tokenizers their log-likelihoods differ. Use a new "
+            "--out, or --resume-anyway to count them as they are"
+        )
 
 
 def _check_first(written: list[tuple[CoreTask, Path]], allow_mismatch: bool) -> None:
@@ -569,6 +651,7 @@ def run_suite(
         )
     written = write_specs(engine_path, data, out, selected, limit, repeats)
     _check_first(written, allow_mismatch)
+    _refuse_earlier_scoring(_earlier_runs(written, out / "results"), resume_anyway, say)
     results: dict[str, list[Path]] = {}
     for number, (task, spec_path) in enumerate(written, start=1):
         say(f"[{number}/{len(written)}] {task.name}")
