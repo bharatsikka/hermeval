@@ -43,7 +43,10 @@ that produced it.
 - vLLM's lock moves from vLLM 0.35.0 to 0.36.0, which depends on
   meteorjson, Trail of Bits' fork of orjson 3.13.0 with fixes, in place
   of orjson; this closes the lock's four orjson alerts (#164).
-  transformers stays 5.25.1. SGLang stays at 0.5.23: SGLang 1.0.1 makes
+  transformers stays 5.25.1. On an RTX 4090 (Mistral-7B-Instruct-v0.3,
+  bf16), 0.36.0 gave the same log-probability, bit for bit, as 0.35.0 for
+  every choice of 700 multiple-choice questions (Winogrande, TruthfulQA
+  mc1, ARC-Challenge; `experiments/parity-core-1.1`). SGLang stays at 0.5.23: SGLang 1.0.1 makes
   the same move but requires Pillow below 13, which has more advisories
   than the 13.0.0 its lock has now (#131).
 
