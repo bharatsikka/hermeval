@@ -436,6 +436,7 @@ def test_the_suite_tab_reads_the_summary_a_run_left(tmp_path):
 def test_the_suite_tab_offers_every_benchmark_of_the_default_suite(tmp_path):
     """The Suite tab runs the default version: a box for each of its
     benchmarks, all ticked, and none for a benchmark it does not have."""
+    pytest.importorskip("shiny")
     import re
 
     from hermeval import core
