@@ -620,9 +620,12 @@ def saved_suite_note(summary: dict[str, Any]) -> str:
     return (
         f"The last suite run saved in the results folder is {saved}'s. This tab "
         f"runs {default}: running the suite here adds {default}'s tasks and "
-        f"replaces this summary. To continue {saved}, run `hermeval suite core "
-        f"--suite {saved}` from the command line, or choose another results "
-        "folder."
+        "replaces this summary, and it stops first if the folder holds runs "
+        "scored by answer probability before hermeval 0.8.0, unless Continue a "
+        "run started on another setup is ticked. For a clean run, choose "
+        f"another results folder. To continue {saved}, run it from the command "
+        f"line: `hermeval suite core ENGINE.toml --suite {saved} --data DATA "
+        "--out RESULTS`, with this spec, data folder and results folder."
     )
 
 

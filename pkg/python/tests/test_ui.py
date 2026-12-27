@@ -463,7 +463,9 @@ def test_a_saved_run_of_another_suite_version_says_running_here_replaces_it():
     note = L.saved_suite_note({"suite": "core-1.0", "benchmarks": []})
     assert "core-1.0's" in note and f"runs {default}" in note
     assert "replaces this summary" in note
-    assert "hermeval suite core --suite core-1.0" in note
+    assert "hermeval suite core ENGINE.toml --suite core-1.0 --data DATA" in note
+    assert "Continue a run started on another setup" in note
+    assert "before hermeval 0.8.0" in note
     same = L.saved_suite_note({"suite": default, "benchmarks": []})
     assert same.endswith("Run the suite to continue or repeat it.")
     assert L.saved_suite_note({"benchmarks": []}) == same
