@@ -65,6 +65,15 @@ VERSIONS = {
     ),
 }  # fmt: skip
 BENCHMARKS = VERSIONS[VERSION]
+# What the UI calls each benchmark of every version.
+LABELS = {
+    "gsm8k": "GSM8K (5-shot)",
+    "arc_challenge": "ARC-Challenge",
+    "mmlu": "MMLU (57 subjects)",
+    "winogrande": "Winogrande",
+    "truthfulqa_mc1": "TruthfulQA MC1",
+    "truthfulqa_mc2": "TruthfulQA MC2",
+}
 DIRECTORY = Path(__file__).parent / "suites" / f"{NAME}-{VERSION}"
 
 

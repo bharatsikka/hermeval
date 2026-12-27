@@ -604,6 +604,31 @@ def running_job(run_state: dict[str, Any], suite_state: dict[str, Any]) -> str |
     return None
 
 
+def saved_suite_note(summary: dict[str, Any]) -> str:
+    """What the Suite tab says above a saved summary: that running continues
+    or repeats it, or, when it is another version of the suite than the one
+    the tab runs (the default), that running here does not continue it."""
+    from hermeval import core
+
+    default = f"{core.NAME}-{core.VERSION}"
+    saved = summary.get("suite")
+    if saved in (None, default):
+        return (
+            "The last suite run saved in the results folder. Run the suite to "
+            "continue or repeat it."
+        )
+    return (
+        f"The last suite run saved in the results folder is {saved}'s. This tab "
+        f"runs {default}: running the suite here adds {default}'s tasks and "
+        "replaces this summary, and it stops first if the folder holds runs "
+        "scored by answer probability before hermeval 0.8.0, unless Continue a "
+        "run started on another setup is ticked. For a clean run, choose "
+        f"another results folder. To continue {saved}, run it from the command "
+        f"line: `hermeval suite core ENGINE.toml --suite {saved} --data DATA "
+        "--out RESULTS`, with this spec, data folder and results folder."
+    )
+
+
 def saved_suite_summary(out: str | Path) -> dict[str, Any] | None:
     """The summary a finished suite run left in its results folder
     (`summary.json`), for the Suite tab to show when this session has not

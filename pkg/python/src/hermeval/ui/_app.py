@@ -841,14 +841,7 @@ def _page(path: Path, start: dict[str, Any], new: bool = False) -> Tag:
         ui.input_checkbox_group(
             "suite_benchmarks",
             _label("suite_benchmarks", "Benchmarks"),
-            choices={
-                "gsm8k": "GSM8K (5-shot)",
-                "arc_challenge": "ARC-Challenge",
-                "mmlu": "MMLU (57 subjects)",
-                "winogrande": "Winogrande",
-                "truthfulqa_mc1": "TruthfulQA MC1",
-                "truthfulqa_mc2": "TruthfulQA MC2",
-            },
+            choices={name: core.LABELS[name] for name in core.BENCHMARKS},
             selected=list(core.BENCHMARKS),
             inline=True,
         ),
@@ -2133,11 +2126,7 @@ def server_with_runs(
                     from hermeval import core
 
                     return tags.div(
-                        tags.div(
-                            "The last suite run saved in the results folder. Run "
-                            "the suite to continue or repeat it.",
-                            class_="hv-status neutral",
-                        ),
+                        tags.div(L.saved_suite_note(saved), class_="hv-status neutral"),
                         _report_table(core.as_markdown(saved)),
                         class_="hv-run",
                     )
