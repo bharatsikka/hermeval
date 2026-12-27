@@ -52,12 +52,14 @@ that produced it.
   lm-evaluation-harness encodes a pair: the prompt and the choice together,
   keeping the tokens after the prompt's own. hermeval tokenized the choice
   alone, which gives the same tokens for byte-level BPE tokenizers (Qwen's,
-  on which core-1.0's parity was shown) but not for SentencePiece ones
-  (Mistral, Llama, Gemma), whose choices then began with a lone "▁" token
-  and scored differently from the harness. Choice log-probabilities, and so
-  some picks, change on those models; a choice whose first token spans the
-  join is recorded (`boundary_differs`). Found in the expert review of
-  core-1.1.
+  on which core-1.0's parity was shown) but not for every SentencePiece one:
+  with Gemma 3's, a choice alone began with a lone "▁" token and scored
+  differently from the harness. Choice log-probabilities, and so some
+  picks, change on such models; a choice whose first token spans the join
+  is recorded (`boundary_differs`). Found in the expert review of core-1.1.
+  Mistral-7B-Instruct-v0.3's Hugging Face tokenizer gives the same tokens
+  either way for choices that start with a space
+  ([the core-1.1 parity results](experiments/parity-core-1.1/RESULTS.md)).
 - `hermeval import-harness` and `hermeval parity` read a harness metric
   whose values are not all 0 or 1 (TruthfulQA mc2's acc) as a number per
   document (`graded`), not as verdicts at 0.5; parity then compares the

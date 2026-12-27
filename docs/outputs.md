@@ -813,9 +813,11 @@ move to the start of the choice; the prompt is tokenized by the engine's
 own tokenizer (with its start token), and so are the prompt and the
 choice together; the choice's tokens are those that follow the prompt's
 tokens there, and their log-probabilities are summed. Tokenizing the
-choice alone would give other tokens at its start for SentencePiece
-tokenizers (Mistral, Llama, Gemma); hermeval 0.7.1 and earlier did, which
-matched the harness only for byte-level BPE tokenizers such as Qwen's. A
+choice alone can give other tokens at its start for SentencePiece
+tokenizers (Gemma 3's starts it with a lone "▁"; Mistral-7B-Instruct-v0.3's
+does not, for a choice that starts with a space); hermeval 0.7.1 and
+earlier did, which is sure to match the harness only for byte-level BPE
+tokenizers such as Qwen's. A
 choice whose first token spans the join with the prompt is recorded
 (`boundary_differs` on that choice); the harness scores the same tokens. `target_delimiter`
 (a space by default) comes between them, and `choice_continuation =

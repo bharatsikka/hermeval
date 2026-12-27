@@ -1,0 +1,6 @@
+2 harness_run 2 winogrande 1735
+3 suite 3 core-1.0 regression-arc arc_challenge 1 5147
+0 suite 0 core-1.1 hermeval-a winogrande,truthfulqa_mc1 2 10215
+2 harness_run 2 truthfulqa_mc1 8627
+3 harness_run 3 truthfulqa_mc2 15185
+1 suite 1 core-1.1 hermeval-b truthfulqa_mc2 2 22062

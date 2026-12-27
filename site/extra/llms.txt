@@ -35,6 +35,7 @@ Every page below is Markdown in the repository; the documentation site (https://
 ## Evidence
 
 - [The parity results](https://raw.githubusercontent.com/bharatsikka/hermeval/main/experiments/parity-core/RESULTS.md): hermeval and lm-evaluation-harness agree on every question of ARC-Challenge, GSM8K and MMLU
+- [The core-1.1 parity results](https://raw.githubusercontent.com/bharatsikka/hermeval/main/experiments/parity-core-1.1/RESULTS.md): the same agreement on Winogrande and TruthfulQA mc1 and mc2, on a CPU and on a GPU
 - [The review's GPU results](https://raw.githubusercontent.com/bharatsikka/hermeval/main/experiments/review-gpu/RESULTS.md): what changes answers on GPU engines (precision, batching, caching, hardware)
 - [Background](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/background.md): the papers and practices hermeval builds on
 

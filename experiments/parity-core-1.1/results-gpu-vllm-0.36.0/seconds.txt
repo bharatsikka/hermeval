@@ -1,0 +1,3 @@
+winogrande 50
+truthfulqa_mc1 92
+arc_challenge 63

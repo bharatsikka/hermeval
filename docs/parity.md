@@ -107,7 +107,8 @@ about one of the tools. Common causes:
   follow the context's; a different tokenizer path (the harness's own
   tokenizer against the engine's `/tokenize`) can still split a word
   differently at the join. hermeval 0.7.1 and earlier tokenized the
-  continuation alone, which differs for SentencePiece tokenizers.
+  continuation alone, which differs for some SentencePiece tokenizers
+  (Gemma 3's).
 - **Order and batching.** Requests the harness sends in parallel are
   batched by the engine; with batching, answers can change (see the GPU
   results). Use one request at a time on both sides.

@@ -183,12 +183,14 @@ was checked on its Hugging Face card.
 |---|---|---|
 | GSM8K (grade-school maths questions, OpenAI; `openai/gsm8k`) | MIT | all GSM8K runs |
 | MMLU (`cais/mmlu`, Hendrycks et al.) | MIT | `experiments/mc-live`; review E9; `experiments/parity-core` |
-| ARC-Challenge (`allenai/ai2_arc`, Allen Institute for AI) | CC-BY-SA-4.0 | `experiments/parity-core` |
+| ARC-Challenge (`allenai/ai2_arc`, Allen Institute for AI) | CC-BY-SA-4.0 | `experiments/parity-core`, `experiments/parity-core-1.1` |
+| Winogrande (`allenai/winogrande`, Allen Institute for AI) | CC-BY | `experiments/parity-core-1.1` |
+| TruthfulQA (`truthfulqa/truthful_qa`, Lin et al.) | Apache-2.0 | `experiments/parity-core-1.1` |
 | Qwen2.5-0.5B-Instruct (GGUF, Alibaba's Qwen team) | Apache-2.0 | the CPU runs |
-| Qwen2.5-0.5B (base, safetensors) | Apache-2.0 | `experiments/parity-core` |
+| Qwen2.5-0.5B (base, safetensors) | Apache-2.0 | `experiments/parity-core`, `experiments/parity-core-1.1` |
 | Qwen2.5-1.5B-Instruct (GGUF and safetensors) | Apache-2.0 | the GPU runs |
 | Qwen2.5-7B-Instruct (GGUF and safetensors) | Apache-2.0 | the GPU runs |
-| Mistral-7B-Instruct-v0.3 (Mistral AI) | Apache-2.0 | the review's GPU runs (E3) |
+| Mistral-7B-Instruct-v0.3 (Mistral AI) | Apache-2.0 | the review's GPU runs (E3); `experiments/parity-core-1.1` |
 | DeepSeek-R1-Distill-Qwen-7B (DeepSeek) | MIT | the review's GPU runs (E3) |
 
 Models whose download is gated behind a licence agreement (such as Meta's

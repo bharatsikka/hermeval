@@ -35,7 +35,8 @@ say() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 if [ ! -f "$model/.checked" ]; then
   say "downloading Mistral-7B-Instruct-v0.3 at $revision"
   "$vllm/hf" download mistralai/Mistral-7B-Instruct-v0.3 --revision "$revision" \
-    --local-dir "$model" --include "model-0000*-of-00003.safetensors" \
+    --local-dir "$model" model-00001-of-00003.safetensors \
+    model-00002-of-00003.safetensors model-00003-of-00003.safetensors \
     "model.safetensors.index.json" "config.json" "generation_config.json" \
     "tokenizer.json" "tokenizer.model" "tokenizer_config.json" "special_tokens_map.json"
   (cd "$model" && sha256sum -c - <<'EOF'
