@@ -13,9 +13,11 @@ parity workflow (.github/workflows/parity.yml) on run.sh's results folder:
   harness's own `_encode_pair` gives them;
 - regression.json, when there: core-1.0's ARC asked again gives the archived
   run's token ids and picks exactly, and its log-likelihoods within 1e-3.
-  The archived run was made on another CPU (an AMD EPYC 4564P), and fp32 on
-  another CPU can differ in the last digits (1.5e-4 on a GitHub runner); on
-  the same kind of CPU they were identical (RESULTS.md, hypothesis 6). The
+  The archived run was made on an AMD EPYC 4564P, and fp32 on another CPU
+  can differ in the last digits: 1.5e-4 on one GitHub runner, 0 on another.
+  The full CPU run (an AMD Ryzen Threadripper 7960X; both are Zen 4 with
+  AVX-512) gave identical values (RESULTS.md, hypothesis 6). The ids and
+  picks stay exact, which is what catches a change of tokenization, and the
   harness comparison above, both tools on the same machine, stays exact.
 """
 
@@ -25,8 +27,8 @@ from pathlib import Path
 
 TASKS = {"winogrande", "truthfulqa_mc1", "truthfulqa_mc2"}
 GRADED_TOLERANCE = 1e-9
-# core-1.0's ARC against the archived run, made on another machine: as
-# RESULTS.md's hypothesis 7 allows across tokenizations.
+# core-1.0's ARC against the archived run, made on another machine: this
+# check's own tolerance for fp32 on another CPU.
 REGRESSION_TOLERANCE = 1e-3
 
 

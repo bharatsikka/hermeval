@@ -537,7 +537,8 @@ def _earlier_runs(
         manifest = results / f"{name}-{spec_hash(spec)[:12]}" / "manifest.json"
         if not manifest.is_file():
             continue
-        version = str(json.loads(manifest.read_text()).get("hermeval_version"))
+        recorded = json.loads(manifest.read_text()).get("hermeval_version")
+        version = str(recorded) if recorded else "an unknown version"
         if version != __version__:
             found.append((task, manifest.parent, version))
     return found
@@ -551,7 +552,8 @@ def _refuse_earlier_scoring(
     if not earlier:
         return
     for task, folder, version in earlier:
-        say(f"{task.name}: {folder.name} was made by hermeval {version}")
+        made_by = version if version == "an unknown version" else f"hermeval {version}"
+        say(f"{task.name}: {folder.name} was made by {made_by}")
     old = []
     for task, folder, version in earlier:
         manifest = json.loads((folder / "manifest.json").read_text())
@@ -560,12 +562,17 @@ def _refuse_earlier_scoring(
             old.append((task, folder, version))
     if old and not resume_anyway:
         names = ", ".join(sorted({t.benchmark for t, _, _ in old}))
+        versions = ", ".join(sorted({v for _, _, v in old}, key=_version_key))
+        made_by = (
+            versions if versions == "an unknown version" else f"hermeval {versions}"
+        )
         raise ValueError(
             f"{len(old)} run(s) in this results folder ({names}) were scored by "
-            f"answer probability by hermeval {', '.join(sorted({v for _, _, v in old}, key=_version_key))}, "
-            "before choices were tokenized as the harness encodes a pair "
-            "(0.8.0): on some tokenizers their log-likelihoods differ. Use a new "
-            "--out, or --resume-anyway to count them as they are"
+            f"answer probability by {made_by}, before choices were tokenized as "
+            "the harness encodes a pair (0.8.0): on some tokenizers their "
+            "log-likelihoods differ. Use a new --out, or --resume-anyway to count "
+            "them as they are (in the UI: another results folder, or Continue a "
+            "run started on another setup)"
         )
 
 
