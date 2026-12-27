@@ -104,6 +104,15 @@ experiments/parity-core-1.1/run-gpu.sh
 Both are resumable. The work folders (`work/`, `work-gpu/`) are not in git;
 they are archived with the results, with the datasets' licence notices.
 
+`check.py RESULTS` fails unless a CPU comparison agrees everywhere: every
+request, prompt, pick and log-likelihood the same, mc2's values within
+1e-9, every choice's token ids as the harness's `_encode_pair` gives them,
+and core-1.0's ARC with the archived run's token ids and picks, its
+log-likelihoods within 1e-3 (the archive was made on another CPU). The
+parity workflow
+(`.github/workflows/parity.yml`) runs `LIMIT=1 run.sh` and this check on
+pull requests that touch what the scores depend on, after core-1.0's.
+
 ## Models and data
 
 | | Licence | Gated |

@@ -8,8 +8,40 @@ import struct
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
+
+import hermeval  # noqa: E402
+
+# The suites of the hermeval the tests import (the source tree, or the
+# installed package in the Nix build).
+SUITES = Path(hermeval.__file__).parent / "suites"
+
+
+def _suites_state() -> dict[str, bytes]:
+    """Every file under the shipped suites, by path, with its content."""
+    return {
+        str(path.relative_to(SUITES)): path.read_bytes()
+        for path in sorted(SUITES.rglob("*"))
+        if path.is_file() and "__pycache__" not in path.parts
+    }
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _shipped_suites_unchanged():
+    """The shipped suites (their locks, prompt pins and task files) are what
+    results are compared against: no test may change them. Fails the run if
+    one did, naming the files."""
+    before = _suites_state()
+    yield
+    after = _suites_state()
+    changed = sorted(
+        name
+        for name in before.keys() | after.keys()
+        if before.get(name) != after.get(name)
+    )
+    assert not changed, f"a test changed the shipped suites: {', '.join(changed[:10])}"
 
 
 class FakeEngine:

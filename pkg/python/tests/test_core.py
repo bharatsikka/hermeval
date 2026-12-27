@@ -105,8 +105,13 @@ def small_suite(tmp_path, monkeypatch):
         rows = runner.load_items(Path(spec["local"]["dataset_path"]), None, None)
         hashes = runner.plain_text_hashes(spec, path, rows)
         pins.append(f'{task.name} = "{runner.sha256_text(chr(10).join(hashes))}"')
-        core.prompt_rows_file(task.name).parent.mkdir(exist_ok=True)
-        core.prompt_rows_file(task.name).write_text("\n".join(hashes) + "\n")
+        # Into the copy's own folder, by its path: never through
+        # `prompt_rows_file`, which a wrong version would point at the
+        # shipped suite.
+        rows_file = folder / "prompts.rows" / f"{task.name}.sha256"
+        rows_file.parent.mkdir(exist_ok=True)
+        rows_file.write_text("\n".join(hashes) + "\n")
+        assert core.prompt_rows_file(task.name) == rows_file
     (folder / "prompts.toml").write_text("\n".join(pins) + "\n")
     return folder, data
 

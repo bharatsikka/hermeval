@@ -15,6 +15,13 @@ that produced it.
 
 ### Fixed
 
+- The parity check on pull requests covers core-1.1's tasks (Winogrande,
+  TruthfulQA mc1 and mc2, against the harness, and core-1.0's ARC against
+  the archived run), and runs when the code that tokenizes and scores
+  choices changes (`task.py`, `engines.py`, `ports.py`, `runner.py`).
+  `experiments/parity-core/run.sh` names core-1.0, which it is the
+  experiment of, so data or a cache from before 0.8.0 no longer stops it
+  (#172).
 - `hermeval suite core` no longer reuses an earlier version's runs without
   saying so. Re-run into a results folder that 0.7.x filled, it reused
   the finished ARC-Challenge and MMLU runs: same spec, same folder, and a
