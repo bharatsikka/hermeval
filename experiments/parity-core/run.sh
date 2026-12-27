@@ -51,11 +51,13 @@ if [ ! -f "$model/model.safetensors" ]; then
   "$reference/hf" download Qwen/Qwen2.5-0.5B --revision "$model_revision" \
     --local-dir "$model"
 fi
+# This experiment is core-1.0's: every command names it, so a newer default
+# suite (core-1.1, from hermeval 0.8.0) does not change what it runs.
 if [ ! -f data/core.lock.toml ]; then
-  say "fetching the core suite's data"
-  hermeval suite fetch core --out data
+  say "fetching core-1.0's data"
+  hermeval suite fetch core-1.0 --out data
 fi
-hermeval suite verify core --data data
+hermeval suite verify core-1.0 --data data
 
 # 2. One engine spec per lane: engine.toml with the lane's port, the model
 #    path from here, the version the reference server will report (the
@@ -102,8 +104,8 @@ for lane in $(seq 0 $((lanes - 1))); do
 done
 
 suite() { # lane benchmark
-  hermeval suite core "engine-$1.toml" --data data --out "hermeval-$2" \
-    --only "$2" --repeats 2 ${limit:+--limit "$limit"}
+  hermeval suite core "engine-$1.toml" --suite core-1.0 --data data \
+    --out "hermeval-$2" --only "$2" --repeats 2 ${limit:+--limit "$limit"}
 }
 harness_run() { # lane tasks
   local name="${2%%,*}"

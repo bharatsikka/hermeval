@@ -1,12 +1,20 @@
 # The parity check, small: hermeval's `suite core` against
 # lm-evaluation-harness 0.4.13 on the first question of every task on a pull
-# request, and the first 3 every Monday and by hand (ARC-Challenge, GSM8K
-# and MMLU's 57 subjects; MMLU's long prompts on one CPU core per lane take
-# most of the time), on the reference engine
-# (Qwen2.5-0.5B, fp32, CPU), compared question by question. It fails
-# unless every prompt, verdict, pick, answer text and log-probability is
-# the same (experiments/parity-core/check.py). The full run is described
-# in experiments/parity-core/README.md.
+# request, and the first 3 every Monday and by hand, on the reference engine
+# (Qwen2.5-0.5B, fp32, CPU), compared question by question:
+#
+# - core-1.0 (ARC-Challenge, GSM8K and MMLU's 57 subjects; MMLU's long
+#   prompts on one CPU core per lane take most of the time). It fails unless
+#   every prompt, verdict, pick, answer text and log-probability is the same
+#   (experiments/parity-core/check.py);
+# - core-1.1's tasks (Winogrande, TruthfulQA mc1 and mc2), with each
+#   choice's token ids against the harness's own encoding and core-1.0's
+#   ARC asked again against the archived parity run. It fails unless every
+#   request, prompt, pick and log-likelihood is the same, and mc2's values
+#   within 1e-9 (experiments/parity-core-1.1/check.py).
+#
+# The full runs are described in experiments/parity-core/README.md and
+# experiments/parity-core-1.1/README.md.
 #
 # It runs on a pull request that changes what the suite's numbers depend
 # on, every Monday, and by hand (Actions > Parity > Run workflow, or
@@ -18,6 +26,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - pkg/python/src/hermeval/core.py
+      - pkg/python/src/hermeval/task.py
+      - pkg/python/src/hermeval/engines.py
+      - pkg/python/src/hermeval/ports.py
+      - pkg/python/src/hermeval/runner.py
       - pkg/python/src/hermeval/suite.py
       - pkg/python/src/hermeval/harness.py
       - pkg/python/src/hermeval/parity.py
@@ -28,6 +40,7 @@ on:
       - pkg/python/src/hermeval/suites/**
       - engines/transformers/**
       - experiments/parity-core/**
+      - experiments/parity-core-1.1/**
       - flake.lock
       - .github/workflows/parity.yml
   schedule:
@@ -62,7 +75,9 @@ jobs:
             ~/.cache/uv
             experiments/parity-core/work/models
             experiments/parity-core/work/data
-          key: parity-${{ hashFiles('engines/transformers/uv.lock', 'experiments/parity-core/harness/uv.lock', 'pkg/python/src/hermeval/suites/core-1.0/core.lock.toml') }}
+            experiments/parity-core-1.1/work/data
+            experiments/parity-core-1.1/work/archive
+          key: parity-${{ hashFiles('engines/transformers/uv.lock', 'experiments/parity-core/harness/uv.lock', 'pkg/python/src/hermeval/suites/core-1.0/core.lock.toml', 'pkg/python/src/hermeval/suites/core-1.1/core.lock.toml') }}
           restore-keys: parity-
       - name: Install the reference engine and the harness
         run: |
@@ -73,6 +88,17 @@ jobs:
         # Each lane's latest line every 2 minutes; the lanes' own logs are
         # kept as an artifact.
         run: PROGRESS=120 nix develop -c experiments/parity-core/run.sh
+      - name: Check that every question agrees
+        run: nix develop -c python3 experiments/parity-core/check.py experiments/parity-core/results-limit$LIMIT/parity.json
+      # The same model files as core-1.0's run (the script checks they are
+      # there before downloading); the lanes' reference servers are still up.
+      - name: Run both tools on the first questions of core-1.1's tasks
+        run: |
+          mkdir -p experiments/parity-core-1.1/work
+          ln -sfn ../../parity-core/work/models experiments/parity-core-1.1/work/models
+          PROGRESS=120 nix develop -c experiments/parity-core-1.1/run.sh
+      - name: Check that every core-1.1 question agrees
+        run: nix develop -c python3 experiments/parity-core-1.1/check.py experiments/parity-core-1.1/results-limit$LIMIT
       # Saved whether or not the run passed, so that a failed or cancelled
       # run does not download the model and data again next time.
       - name: Keep the downloads for the next run
@@ -83,9 +109,9 @@ jobs:
             ~/.cache/uv
             experiments/parity-core/work/models
             experiments/parity-core/work/data
-          key: parity-${{ hashFiles('engines/transformers/uv.lock', 'experiments/parity-core/harness/uv.lock', 'pkg/python/src/hermeval/suites/core-1.0/core.lock.toml') }}
-      - name: Check that every question agrees
-        run: nix develop -c python3 experiments/parity-core/check.py experiments/parity-core/results-limit$LIMIT/parity.json
+            experiments/parity-core-1.1/work/data
+            experiments/parity-core-1.1/work/archive
+          key: parity-${{ hashFiles('engines/transformers/uv.lock', 'experiments/parity-core/harness/uv.lock', 'pkg/python/src/hermeval/suites/core-1.0/core.lock.toml', 'pkg/python/src/hermeval/suites/core-1.1/core.lock.toml') }}
       - name: Keep the comparison and the logs
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -94,4 +120,6 @@ jobs:
           path: |
             experiments/parity-core/results-limit${{ env.LIMIT }}
             experiments/parity-core/work/logs
+            experiments/parity-core-1.1/results-limit${{ env.LIMIT }}
+            experiments/parity-core-1.1/work/logs
           if-no-files-found: ignore
