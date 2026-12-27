@@ -13,6 +13,8 @@ that produced it.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-27
+
 ### Added
 
 - core-1.1 of the core suite: core-1.0 unchanged, with Winogrande (1,267
@@ -1547,7 +1549,8 @@ The first version of hermeval: everything so far.
   command, every stored result, the shells, consistency, licences and the
   citation; CI on Linux, and on macOS when the flake changes.
 
-[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/bharatsikka/hermeval/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/bharatsikka/hermeval/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/bharatsikka/hermeval/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/bharatsikka/hermeval/compare/v0.6.17...v0.7.0
 [0.6.17]: https://github.com/bharatsikka/hermeval/compare/v0.6.16...v0.6.17
