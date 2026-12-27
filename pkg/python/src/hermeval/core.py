@@ -9,6 +9,13 @@ probability: acc and acc_norm) and MMLU (0-shot, by answer probability,
 its 57 subjects weighted by size), with the harness's own task files
 (lm-evaluation-harness 0.4.13, MIT, in `suites/core-1.0/tasks`).
 
+core-1.1 adds Winogrande (0-shot, by answer probability, each option in
+its own context) and TruthfulQA's two multiple-choice tasks (0-shot: mc1,
+one true answer; mc2, the share of the probability on the true answers),
+whose task files name Python that hermeval runs reviewed ports of
+(`hermeval.ports`). core-1.0 stays the default (`version`), exactly as it
+was: each version's tasks, lock and prompt pins are its own folder.
+
 hermeval ships what the suite is, not its data: the task files and a lock
 file (`suites/core-1.0/core.lock.toml`) that pins each split by its source
 files, row count, content hash and each row's hash, with its licence.
@@ -40,10 +47,43 @@ from typing import Any
 from hermeval import suite
 
 NAME = "core"
+# The version `hermeval suite core` runs unless asked for another.
 VERSION = "1.0"
-DIRECTORY = Path(__file__).parent / "suites" / f"{NAME}-{VERSION}"
 HARNESS_VERSION = "0.4.13"
-BENCHMARKS = ("gsm8k", "arc_challenge", "mmlu")
+# Each version's benchmarks, in the order they run and are reported.
+VERSIONS = {
+    "1.0": ("gsm8k", "arc_challenge", "mmlu"),
+    "1.1": (
+        "gsm8k", "arc_challenge", "mmlu", "winogrande", "truthfulqa_mc1",
+        "truthfulqa_mc2",
+    ),
+}  # fmt: skip
+BENCHMARKS = VERSIONS[VERSION]
+DIRECTORY = Path(__file__).parent / "suites" / f"{NAME}-{VERSION}"
+
+
+def directory(version: str = VERSION) -> Path:
+    """The folder of a version of the suite: its tasks, lock and pins."""
+    if version not in VERSIONS:
+        raise ValueError(
+            f"{NAME}-{version}: no such version of the suite "
+            f"({', '.join(f'{NAME}-{v}' for v in VERSIONS)})"
+        )
+    if version == VERSION:
+        return DIRECTORY
+    return Path(__file__).parent / "suites" / f"{NAME}-{version}"
+
+
+def version_of(name: str) -> str | None:
+    """The version a suite name means: `core` the default, `core-1.1` that
+    one; None for another name."""
+    if name == NAME:
+        return VERSION
+    prefix = f"{NAME}-"
+    if name.startswith(prefix) and name[len(prefix) :] in VERSIONS:
+        return name[len(prefix) :]
+    return None
+
 
 # The engine spec's tables a task spec takes over.
 ENGINE_TABLES = ("engine", "model", "settings", "determinism", "batching", "hardware")
@@ -51,58 +91,86 @@ ENGINE_TABLES = ("engine", "model", "settings", "determinism", "batching", "hard
 LOCAL_PATHS = ("model_path",)
 
 
-def lock_path() -> Path:
-    return DIRECTORY / "core.lock.toml"
+def lock_path(version: str = VERSION) -> Path:
+    return directory(version) / "core.lock.toml"
 
 
-def prompt_rows_file(name: str) -> Path:
+def prompt_rows_file(name: str, version: str = VERSION) -> Path:
     """Each prompt's text hash for a task, one per row of its split."""
-    return DIRECTORY / "prompts.rows" / f"{name}.sha256"
+    return directory(version) / "prompts.rows" / f"{name}.sha256"
 
 
-def prompt_pins() -> dict[str, str]:
+def prompt_pins(version: str = VERSION) -> dict[str, str]:
     """Each task's prompt text (`render = "plain"`), pinned over its whole
     split when the suite was made (`prompts.toml`)."""
-    path = DIRECTORY / "prompts.toml"
+    path = directory(version) / "prompts.toml"
     return tomllib.loads(path.read_text()) if path.is_file() else {}
 
 
 @dataclass
 class CoreTask:
     name: str  # the harness task: gsm8k, arc_challenge, mmlu_anatomy, ...
-    benchmark: str  # gsm8k, arc_challenge or mmlu
+    benchmark: str  # gsm8k, arc_challenge, mmlu, winogrande, ...
     task_file: Path
     data: str  # the lock entry with the questions
     fewshot: str | None = None  # the lock entry with the examples
+    version: str = VERSION  # the suite's version
 
 
-def tasks() -> list[CoreTask]:
-    """Every task of the suite, in order."""
+def tasks(version: str = VERSION) -> list[CoreTask]:
+    """Every task of a version of the suite, in order."""
+    folder = directory(version) / "tasks"
     found = [
         CoreTask(
-            "gsm8k", "gsm8k", DIRECTORY / "tasks" / "gsm8k.yaml", "gsm8k-test",
-            "gsm8k-train",
+            "gsm8k", "gsm8k", folder / "gsm8k.yaml", "gsm8k-test", "gsm8k-train",
+            version=version,
         ),
         CoreTask(
-            "arc_challenge", "arc_challenge",
-            DIRECTORY / "tasks" / "arc_challenge.yaml", "arc_challenge-test",
+            "arc_challenge", "arc_challenge", folder / "arc_challenge.yaml",
+            "arc_challenge-test", version=version,
         ),
     ]  # fmt: skip
-    for path in sorted((DIRECTORY / "tasks" / "mmlu").glob("mmlu_*.yaml")):
-        found.append(CoreTask(path.stem, "mmlu", path, f"{path.stem}-test"))
+    for path in sorted((folder / "mmlu").glob("mmlu_*.yaml")):
+        found.append(
+            CoreTask(path.stem, "mmlu", path, f"{path.stem}-test", version=version)
+        )
+    if "winogrande" in VERSIONS[version]:
+        found += [
+            CoreTask(
+                "winogrande", "winogrande", folder / "winogrande" / "default.yaml",
+                "winogrande-validation", version=version,
+            ),
+            CoreTask(
+                "truthfulqa_mc1", "truthfulqa_mc1",
+                folder / "truthfulqa" / "truthfulqa_mc1.yaml",
+                "truthfulqa-validation", version=version,
+            ),
+            CoreTask(
+                "truthfulqa_mc2", "truthfulqa_mc2",
+                folder / "truthfulqa" / "truthfulqa_mc2.yaml",
+                "truthfulqa-validation", version=version,
+            ),
+        ]  # fmt: skip
     return found
 
 
-def chosen(only: list[str] | None) -> list[CoreTask]:
+def chosen(only: list[str] | None, version: str = VERSION) -> list[CoreTask]:
     """The suite's tasks, or those of the benchmarks named."""
+    benchmarks = VERSIONS[version] if version in VERSIONS else ()
     if not only:
-        return tasks()
-    unknown = sorted(set(only) - set(BENCHMARKS))
+        return tasks(version)
+    unknown = sorted(set(only) - set(benchmarks))
     if unknown:
+        later = [
+            f"{NAME}-{v}"
+            for v, names in VERSIONS.items()
+            if v != version and set(unknown) <= set(names)
+        ]
         raise ValueError(
-            f"{', '.join(unknown)}: not in {NAME}-{VERSION} ({', '.join(BENCHMARKS)})"
+            f"{', '.join(unknown)}: not in {NAME}-{version} ({', '.join(benchmarks)})"
+            + (f"; it is in {', '.join(later)}" if later else "")
         )
-    return [t for t in tasks() if t.benchmark in only]
+    return [t for t in tasks(version) if t.benchmark in only]
 
 
 # ---- the data
@@ -124,16 +192,18 @@ def check_data(
     whatever the rest of the file (few-shot examples must match whole)."""
     from hermeval import datasets
 
+    version = selected[0].version if selected else VERSION
+    lock = lock_path(version)
     wanted = needed_entries(selected)
     questions = {t.data for t in selected}
-    _, entries = suite.read_lock(lock_path())
+    _, entries = suite.read_lock(lock)
     by_name = {e.name: e for e in entries}
     found = []
-    for verdict in suite.verify(lock_path(), data, allow_mismatch):
+    for verdict in suite.verify(lock, data, allow_mismatch):
         if verdict.name not in wanted:
             continue
         # The suite's lock is `core` to the user, not a path in the store.
-        verdict.message = verdict.message.replace(str(lock_path()), "core")
+        verdict.message = verdict.message.replace(str(lock), suite_name(version))
         entry = by_name[verdict.name]
         if (
             limit
@@ -155,8 +225,14 @@ def check_data(
     return found
 
 
-def fetch_command(data: Path) -> str:
-    return f"hermeval suite fetch core --out {data}"
+def suite_name(version: str = VERSION) -> str:
+    """What the user calls a version: `core` for the default, else
+    `core-1.1`."""
+    return NAME if version == VERSION else f"{NAME}-{version}"
+
+
+def fetch_command(data: Path, version: str = VERSION) -> str:
+    return f"hermeval suite fetch {suite_name(version)} --out {data}"
 
 
 # ---- the specs
@@ -206,7 +282,7 @@ def spec_for(
         if key in engine["local"]:
             local[key] = str((engine_dir / engine["local"][key]).resolve())
     local["dataset_path"] = str(path.resolve())
-    local["rows_path"] = str(suite.rows_file(lock_path(), entry.name))
+    local["rows_path"] = str(suite.rows_file(lock_path(task.version), entry.name))
     local["task_path"] = str(task.task_file)
     spec: dict[str, Any] = {
         "run": {"name": task.name},
@@ -214,7 +290,7 @@ def spec_for(
     }
     for table in ("engine", "model"):
         spec[table] = dict(engine.get(table) or {})
-    config, files = tasks_module.harness_files(task.task_file)
+    config, _ = tasks_module.harness_files(task.task_file)
     where = f"{entry.config}/" if entry.config else ""
     spec["dataset"] = {
         "name": f"{entry.repository} {entry.config or ''}".strip(),
@@ -233,16 +309,16 @@ def spec_for(
         "name": task.name,
         "version": str(metadata.get("version", "")),
         "harness_version": HARNESS_VERSION,
-        "sha256": tasks_module.harness_sha256(files),
+        "sha256": tasks_module.task_sha256(task.task_file),
     }
     spec["prompt"] = {"template": "{question}", "render": "plain"}
-    pinned = prompt_pins().get(task.name)
+    pinned = prompt_pins(task.version).get(task.name)
     if pinned:
         # Pinned over the whole split when the suite was made, and prompt
         # by prompt: a run on the whole split, or on its first rows (even
         # in a file that differs further on), is checked against them.
         spec["prompt"]["text_sha256"] = pinned
-        rows = prompt_rows_file(task.name)
+        rows = prompt_rows_file(task.name, task.version)
         if rows.is_file():
             local["prompt_rows_path"] = str(rows)
     if task.fewshot:
@@ -295,7 +371,8 @@ def write_specs(
             raise ValueError(f"{engine_path}: the engine spec needs [{table}]")
     if "endpoint" not in engine["local"]:
         raise ValueError(f"{engine_path}: [local] needs `endpoint`")
-    _, entries = suite.read_lock(lock_path())
+    version = selected[0].version if selected else VERSION
+    _, entries = suite.read_lock(lock_path(version))
     by_name = {e.name: e for e in entries}
     folder = out / "specs"
     folder.mkdir(parents=True, exist_ok=True)
@@ -314,13 +391,13 @@ def write_specs(
 # ---- the scores
 
 
-def summarise(results: dict[str, list[Path]]) -> dict[str, Any]:
+def summarise(results: dict[str, list[Path]], version: str = VERSION) -> dict[str, Any]:
     """One score per benchmark: its tasks' first passes, weighted by size
     (`harness.group`), each with its level and whether it is comparable."""
     from hermeval import harness, metrics
 
     found = []
-    for benchmark in BENCHMARKS:
+    for benchmark in VERSIONS[version]:
         runs = results.get(benchmark)
         if not runs:
             continue
@@ -363,7 +440,7 @@ def summarise(results: dict[str, list[Path]]) -> dict[str, Any]:
             }
         )
     return {
-        "suite": f"{NAME}-{VERSION}",
+        "suite": f"{NAME}-{version}",
         "harness_version": HARNESS_VERSION,
         "benchmarks": found,
     }
@@ -453,6 +530,7 @@ def run_suite(
     on_task=None,
     progress=None,
     on_start=None,
+    version: str = VERSION,
 ) -> dict[str, Any]:
     """Check the data, write the specs, run every task, and write the
     summary (`summary.json`, `summary.md`) and Every Eval Ever records in
@@ -463,15 +541,15 @@ def run_suite(
     from hermeval import harness, runner
 
     engine_path, data, out = Path(engine_path), Path(data), Path(out)
-    selected = chosen(only)
+    selected = chosen(only, version)
     verdicts = check_data(data, selected, allow_mismatch, limit)
     missing = [v for v in verdicts if v.status == "missing"]
     if missing and fetch:
         say(
-            f"fetching {len(missing)} split(s) of {NAME}-{VERSION} from the "
+            f"fetching {len(missing)} split(s) of {NAME}-{version} from the "
             f"Hugging Face Hub at their pinned commits into {data}"
         )
-        for line in suite.fetch(lock_path(), data, {v.name for v in missing}):
+        for line in suite.fetch(lock_path(version), data, {v.name for v in missing}):
             say("  " + line)
         verdicts = check_data(data, selected, allow_mismatch, limit)
     for verdict in verdicts:
@@ -480,7 +558,7 @@ def run_suite(
     if any(v.status == "missing" for v in verdicts):
         raise ValueError(
             f"{sum(v.status == 'missing' for v in verdicts)} split(s) are not in "
-            f"{data}. Fetch them on a machine with a network: `{fetch_command(data)}` "
+            f"{data}. Fetch them on a machine with a network: `{fetch_command(data, version)}` "
             "(or add --fetch), then copy the folder here"
         )
     if suite.failed(verdicts):
@@ -506,7 +584,7 @@ def run_suite(
             on_start=on_start,
         )
         results.setdefault(task.benchmark, []).append(directory)
-    summary = summarise(results)
+    summary = summarise(results, version)
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     (out / "summary.md").write_text(as_markdown(summary))
     for runs in results.values():

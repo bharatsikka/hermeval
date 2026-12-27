@@ -556,7 +556,9 @@ METRICS = ("accuracy", "acc_norm", "mean", "corpus_bleu")
 METRIC_APPLIES = {
     "accuracy": ALL_METHODS,
     "acc_norm": ("choice_logprob",),
-    "mean": GRADED_METHODS,
+    # choice_logprob: a task whose answers carry a number (TruthfulQA mc2's
+    # share of the probability on the true answers).
+    "mean": (*GRADED_METHODS, "choice_logprob"),
     "corpus_bleu": ("bleu",),
 }
 

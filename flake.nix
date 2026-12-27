@@ -167,8 +167,10 @@
             let runPython = python.withPackages (ps: [ package ] ++ extra ps);
             in pkgs.mkShell {
               # coreutils: the experiments' scripts use GNU options
-              # (realpath -s), which macOS's own tools lack.
-              packages = [ runPython pkgs.uv pkgs.coreutils ] ++ engines;
+              # (realpath -s), which macOS's own tools lack. lsof: how the
+              # checklist finds the engine's process where /proc cannot
+              # (macOS has its own; a container may have neither).
+              packages = [ runPython pkgs.uv pkgs.coreutils pkgs.lsof ] ++ engines;
               shellHook = ''
                 export HERMEVAL_NIX_REVISION="${revision}"
                 # The store paths of the engines this shell provides, so that
@@ -330,8 +332,11 @@
             # carries the same LICENSE and NOTICE as the repository.
             licence = pkgs.runCommand "hermeval-licence" { } ''
               cd ${self}
+              # The harness's own files, shipped unchanged beside a suite's
+              # task files, keep their MIT licence (LICENSE-lm-evaluation-harness).
               missing=$(find pkg tools tests experiments flake.nix -type f \
                 \( -name '*.py' -o -name '*.nix' -o -name '*.css' -o -name '*.sh' \) \
+                -not -path 'pkg/python/src/hermeval/suites/*/tasks/*' \
                 -exec grep -L 'SPDX-License-Identifier: Apache-2.0' {} +) || true
               if [ -n "$missing" ]; then echo "no licence header: $missing"; exit 1; fi
               cmp LICENSE pkg/python/LICENSE

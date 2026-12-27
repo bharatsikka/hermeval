@@ -18,6 +18,7 @@ See docs/parity.md for the procedure.
 """
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -114,13 +115,22 @@ def compare(
             continue
         record = waiting.pop(0)
         used, value = _metric(sample, metric)
-        pairs.append((sample, record, value >= 0.5))
+        pairs.append((sample, record, value))
     if not pairs:
         raise ValueError(
             "no harness document matches an item of the run: are they the same "
             "rows of the same dataset? (matched by the SHA-256 of each item as "
             "canonical JSON)"
         )
+    # A metric whose values are numbers, not verdicts (TruthfulQA mc2's acc,
+    # the share of the probability on the true answers), is set against
+    # each answer's `graded`, value by value.
+    if any(not (math.isnan(v) or v in (0.0, 1.0)) for _, _, v in pairs) or (
+        all("graded" in record for _, record, _ in pairs)
+        and run["manifest"].get("task", {}).get("metric") == "mean"
+    ):
+        return _compare_graded(run, samples_path, used, pairs, unmatched, len(first))
+    pairs = [(sample, record, value >= 0.5) for sample, record, value in pairs]
     # acc_norm is set against hermeval's acc_norm verdict and pick (the
     # choice with the most log-probability per character), not its acc ones.
     norm = used == "acc_norm"
@@ -174,6 +184,54 @@ def compare(
     }
 
 
+def _compare_graded(run, samples_path, used, pairs, unmatched, items) -> dict:
+    """Parity on a graded metric: each document's harness value against
+    hermeval's `graded` for the same item. Where the harness's value is not
+    a number (NaN: its NumPy divides 0 by 0 when every choice is very
+    unlikely), the document is counted as undefined on the harness's side,
+    not as a disagreement."""
+    if not all("graded" in record for _, record, _ in pairs):
+        raise ValueError(
+            f"the harness's {used} is a number per document, but the run has no "
+            "graded value per answer to compare it with"
+        )
+    defined = [(s, r, v) for s, r, v in pairs if not math.isnan(v)]
+    if not defined:
+        raise ValueError(f"every harness {used} value is undefined (NaN)")
+    harness = [v for _, _, v in defined]
+    ours = [float(r["graded"]) for _, r, _ in defined]
+    differences = [abs(a - b) for a, b in zip(harness, ours, strict=True)]
+    difference, low, high, p_value = stats.paired_mean_test(harness, ours)
+    picks = [
+        (_harness_pick(sample), record.get("predicted"))
+        for sample, record, _ in defined
+        if isinstance(record.get("choices"), list)
+    ]
+    picks = [(a, b) for a, b in picks if a is not None and isinstance(b, int)]
+    return {
+        "run": run["name"],
+        "samples": str(samples_path),
+        "metric": used,
+        "graded": True,
+        "matched": len(pairs),
+        "harness_undefined": len(pairs) - len(defined),
+        "unmatched_samples": unmatched,
+        "unmatched_items": items - len(pairs),
+        "score_harness": sum(harness) / len(harness),
+        "score_hermeval": sum(ours) / len(ours),
+        "difference": difference,
+        "interval_low": low,
+        "interval_high": high,
+        "p_value": p_value,
+        "largest_difference": max(differences),
+        "mean_difference": sum(differences) / len(differences),
+        "verdicts_agree": None,
+        "kappa": None,
+        "picks_agree": (sum(a == b for a, b in picks) / len(picks) if picks else None),
+        "picks_compared": len(picks),
+    }
+
+
 def as_text(found: dict[str, Any]) -> str:
     def points(value):
         return "–" if value is None else f"{100 * value:.1f}"
@@ -189,10 +247,26 @@ def as_text(found: dict[str, Any]) -> str:
         f"hermeval {points(found['score_hermeval'])}%",
         f"difference        {points(found['difference'])} points "
         f"(95% interval {points(found['interval_low'])} to "
-        f"{points(found['interval_high'])}; McNemar p {found['p_value']:.3f})",
-        f"verdicts agree    {points(found['verdicts_agree'])}% "
-        f"(kappa {'–' if found['kappa'] is None else f'{found["kappa"]:.2f}'})",
+        f"{points(found['interval_high'])}; "
+        + ("Wilcoxon" if found.get("graded") else "McNemar")
+        + f" p {found['p_value']:.3f})",
     ]
+    if found.get("graded"):
+        lines += [
+            f"values differ     by {found['largest_difference']:.2e} at most, "
+            f"{found['mean_difference']:.2e} on average (each document's "
+            f"{found['metric']} against hermeval's graded value)",
+        ]
+        if found["harness_undefined"]:
+            lines.append(
+                f"undefined         {found['harness_undefined']} harness values "
+                "are NaN (left out above)"
+            )
+    else:
+        lines.append(
+            f"verdicts agree    {points(found['verdicts_agree'])}% "
+            f"(kappa {'–' if found['kappa'] is None else f'{found["kappa"]:.2f}'})"
+        )
     if found["picks_agree"] is not None:
         lines.append(
             f"choices agree     {points(found['picks_agree'])}% of "

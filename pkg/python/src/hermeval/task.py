@@ -128,18 +128,60 @@ class Task:
             return choices.index(target)
         return scoring.reference_index(target, choices, self.labels)
 
+    @property
+    def multiple_input(self) -> bool:
+        """Each choice ends its own context, and the same continuation is
+        scored after each (the harness's "multiple inputs": Winogrande)."""
+        return bool(self.harness and self.harness.get("multiple_input"))
+
     def continuations(self, item: dict[str, Any]) -> list[str]:
         """choice_logprob: the text scored after the question, per choice."""
         choices = self.choices(item) or []
+        if self.multiple_input:
+            ending = str(self.harness["ending"](item))  # type: ignore[index]
+            return [f"{self.target_delimiter}{ending}" for _ in choices]
         if self.continuation == "label":
             choices = self.labels[: len(choices)]
         return [f"{self.target_delimiter}{c}" for c in choices]
 
+    def pairs(self, prompt: str, item: dict[str, Any]) -> list[tuple[str, str]]:
+        """choice_logprob: each choice's context and the text scored after
+        it. The context is the prompt, and for multiple inputs the prompt
+        followed by the choice."""
+        continuations = self.continuations(item)
+        if self.multiple_input:
+            choices = self.choices(item) or []
+            return [
+                (prompt + c, after)
+                for c, after in zip(choices, continuations, strict=True)
+            ]
+        return [(prompt, after) for after in continuations]
+
     def scored_choices(self, item: dict[str, Any]) -> list[str]:
         """The texts whose length normalises acc_norm: the choices (or the
-        labels) without the delimiter, as the harness counts them."""
+        labels) without the delimiter, as the harness counts them; for
+        multiple inputs, each whole context (the harness's choices)."""
+        if self.multiple_input:
+            return list(self.harness["contexts"](item))  # type: ignore[index]
         choices = self.choices(item) or []
         return self.labels[: len(choices)] if self.continuation == "label" else choices
+
+    def processed(
+        self, item: dict[str, Any], logprobs: list[float], predicted: int
+    ) -> dict[str, Any]:
+        """A harness task's own score of an answer from its choices'
+        log-probabilities (a reviewed port of its process_results): its
+        `graded` value and, for TruthfulQA mc2, `correct` when the pick is a
+        true answer. Empty when the task has none."""
+        from hermeval import ports
+
+        process = (self.harness or {}).get("process_results")
+        if process is None:
+            return {}
+        found: dict[str, Any] = {"graded": float(process(item, logprobs))}
+        if process is ports.truthfulqa_mc2:
+            found["correct"] = ports.truthfulqa_mc2_pick(item, predicted)
+        return found
 
     def score(self, text: str, item: dict[str, Any]) -> dict[str, Any]:
         """The verdict on a generated answer."""
@@ -182,6 +224,9 @@ class Task:
                         "context",
                         "prompt",
                         "fewshot_docs",
+                        "contexts",
+                        "ending",
+                        "process_results",
                     )
                 }
             )
@@ -267,7 +312,12 @@ HARNESS_KEYS = {
     # Decontamination: not used in scoring.
     "should_decontaminate", "doc_to_decontamination_query",
     "include",
+    # Python: only through a reviewed port (`hermeval.ports`).
+    "process_results",
 }  # fmt: skip
+
+# The keys whose `!function` hermeval can replace with a reviewed port.
+_PORTABLE = ("doc_to_text", "doc_to_target", "doc_to_choice", "process_results")
 
 _OUTPUT_TYPES = {"multiple_choice": "choice_logprob", "generate_until": "exact_match"}
 _MC_METRICS = {"acc", "acc_norm"}
@@ -275,10 +325,14 @@ _FILTERS = {"regex", "take_first", "lowercase", "uppercase", "remove_whitespace"
 
 
 class _Function:
-    """A `!function` in a task file: Python code, which hermeval never runs."""
+    """A `!function` in a task file: Python code, which hermeval never runs
+    (it runs a reviewed port instead, `hermeval.ports`, for the file the port
+    was reviewed against). `directory`: the folder of the task file that
+    names it, where the harness looks for the module."""
 
-    def __init__(self, name: str):
+    def __init__(self, name: str, directory: Path):
         self.name = name
+        self.directory = directory
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
@@ -288,7 +342,8 @@ def _load_yaml(path: Path) -> dict[str, Any]:
         pass
 
     Loader.add_constructor(
-        "!function", lambda loader, node: _Function(loader.construct_scalar(node))
+        "!function",
+        lambda loader, node: _Function(loader.construct_scalar(node), path.parent),
     )
     try:
         loaded = yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
@@ -330,6 +385,58 @@ def harness_sha256(files: list[Path]) -> str:
     if len(files) == 1:
         return sha256_file(files[0])
     return sha256_text("\n".join(f"{p.name}\t{sha256_file(p)}" for p in files))
+
+
+def task_sha256(path: Path) -> str:
+    """`[task] sha256` for a harness task file: its own hash, or one over it,
+    the files it includes and the Python its ported functions follow."""
+    config, files = harness_files(path)
+    _ports(config, files, path)
+    return harness_sha256(files)
+
+
+def _ports(config: dict[str, Any], files: list[Path], path: Path) -> list[str]:
+    """Each `!function` in the task, replaced by its reviewed port
+    (`hermeval.ports`), in place. The module each names is added to `files`,
+    so the task's hash pins the Python the port was reviewed against. A
+    function with no port, or a module that differs from the one reviewed,
+    is refused: hermeval never runs the harness's Python."""
+    from hermeval import ports
+
+    used = []
+    for key, value in list(config.items()):
+        if not isinstance(value, _Function):
+            continue
+        if key not in _PORTABLE:
+            raise TaskError(
+                f"{path.name} runs Python from the harness ({key}: !function), "
+                "which hermeval does not run"
+            )
+        module, _, function = value.name.rpartition(".")
+        source = (value.directory / f"{module}.py").resolve()
+        if not module or not source.is_file():
+            raise TaskError(
+                f"{path.name}: {key} names {value.name}, and {source.name} is not "
+                "beside the task file"
+            )
+        digest = sha256_file(source)
+        port = ports.find(value.name, digest)
+        if port is None:
+            raise TaskError(
+                f"{path.name} runs Python from the harness ({key}: !function "
+                f"{value.name}), which hermeval does not run. It runs reviewed "
+                "ports of a few functions instead, each for the file it was "
+                f"reviewed against, and has none for {source.name} with sha256 "
+                f"{digest}. Prepare the dataset into the JSONL file yourself and "
+                "use a task file without it, or a spec task ([scoring])"
+            )
+        if key == "process_results" and port.function is not ports.truthfulqa_mc2:
+            raise TaskError(f"{path.name}: {value.name} is not a process_results")
+        config[key] = port
+        if source not in files:
+            files.append(source)
+        used.append(port.name)
+    return used
 
 
 def _environment():
@@ -376,20 +483,12 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
         raise TaskError("[task] needs local.task_path: the harness task file")
     path = (spec_path.parent / path_text).resolve()
     config, files = harness_files(path)
+    ported = _ports(config, files, path)
     observed = harness_sha256(files)
     if declared.get("sha256") and declared["sha256"] != observed:
         raise TaskError(
             f"the task file has sha256 {observed}, the spec declares "
             f"{declared['sha256']}"
-        )
-
-    functions = [k for k, v in config.items() if isinstance(v, _Function)]
-    if functions:
-        raise TaskError(
-            f"{path.name} runs Python from the harness ({', '.join(functions)}: "
-            "!function), which hermeval does not run. Prepare the dataset into "
-            "the JSONL file yourself and use a task file without it, or a spec "
-            "task ([scoring])"
         )
     unknown = sorted(set(config) - HARNESS_KEYS)
     if unknown:
@@ -431,6 +530,8 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
             "[determinism] repeats instead"
         )
 
+    from hermeval import ports
+
     environment = _environment()
     for key in ("doc_to_text", "doc_to_target"):
         if key not in config:
@@ -438,6 +539,9 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
 
     def field_or_template(key: str, source: dict | None = None):
         value = (config if source is None else source)[key]
+        if isinstance(value, ports.Port):
+            # A reviewed port of the harness's function, called on the row.
+            return value.function
         if isinstance(value, int) and not isinstance(value, bool):
             return lambda item: value
         if not isinstance(value, str):
@@ -483,8 +587,60 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
             raise TaskError(f"{path.name}: a multiple_choice task needs doc_to_choice")
         choice = _choices(environment, config["doc_to_choice"])
 
+    # The harness's "multiple inputs" (Winogrande): doc_to_text gives the
+    # index of the right choice, each choice is a whole context, and the
+    # same continuation (doc_to_target) is scored after each. hermeval puts
+    # what the contexts share, up to a whole word, in the prompt, and the
+    # rest of each in its choice: the text scored after each is the
+    # harness's, character for character.
+    text_port = config["doc_to_text"]
+    multiple_input = isinstance(text_port, ports.Port) and text_port.multiple_input
+    contexts = choice
+    ending = None
+    if multiple_input:
+        if output_type != "multiple_choice" or contexts is None:
+            raise TaskError(f"{path.name}: multiple inputs need multiple_choice")
+        render = (spec.get("prompt") or {}).get("render", "engine")
+        if render != "plain":
+            raise TaskError(
+                f'{path.name} has multiple inputs, which need prompt.render = "plain": '
+                "with a chat template the choice would follow the assistant's "
+                "turn, and no run has compared that with the harness's "
+                "--apply_chat_template"
+            )
+
+        ending = field_or_template("doc_to_target")
+        index_of = text_of
+
+        def shared(item: dict[str, Any]) -> str:
+            return shared_words(contexts(item))
+
+        def shared_text(item: dict[str, Any]) -> str:
+            return describe(item) + shared(item)
+
+        def rest_of_contexts(item: dict[str, Any]) -> list[str]:
+            start = len(shared(item))
+            return [c[start:] for c in contexts(item)]
+
+        def right_index(item: dict[str, Any]) -> Any:
+            value = index_of(item)
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise TaskError(
+                    f"{path.name}: doc_to_text gave {value!r}, not a choice's index"
+                )
+            return value
+
+        text, choice, target = shared_text, rest_of_contexts, right_index
+        text_of = shared
+
     method = _OUTPUT_TYPES[output_type]
     notes: list[str] = []
+    if multiple_input:
+        notes.append(
+            "multiple inputs: the prompt is what each choice's context shares, "
+            "and its pins cover that part; each whole context is fixed by the "
+            "rows' hashes and the task's"
+        )
     metrics = [
         m.get("metric") for m in config.get("metric_list") or [] if isinstance(m, dict)
     ]
@@ -546,6 +702,24 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
         "validation_split": config.get("validation_split"),
         "generation": generation or None,
     }
+    if ported:
+        # The harness functions hermeval ran reviewed ports of.
+        task.harness["ported"] = ported
+    if multiple_input:
+        task.harness["multiple_input"] = True
+        task.harness["contexts"] = contexts
+        task.harness["ending"] = ending
+    process = config.get("process_results")
+    if process is not None:
+        if output_type != "multiple_choice":
+            raise TaskError(f"{path.name}: process_results needs multiple_choice")
+        task.harness["process_results"] = process.function
+        task.harness["scored_by"] = process.name
+        notes.append(
+            f"acc is {process.name} (a reviewed port): the share of the "
+            "probability on the true answers, so `graded` holds each answer's "
+            "value and the score is their mean"
+        )
     if num_fewshot:
         settings = dict(config.get("fewshot_config") or {})
         unknown = sorted(set(settings) - _FEWSHOT_KEYS)
@@ -578,6 +752,23 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
                 "fewshot_delimiter", config.get("fewshot_delimiter", "\n\n")
             ),
         }
+        if multiple_input:
+            if any(
+                k in settings for k in ("doc_to_text", "doc_to_target", "doc_to_choice")
+            ):
+                raise TaskError(
+                    f"{path.name}: fewshot_config's own fields are not supported "
+                    "with multiple inputs"
+                )
+
+            def right_context(doc: dict[str, Any]) -> str:
+                return contexts(doc)[right_index(doc)]
+
+            # As the harness writes an example with multiple inputs: its
+            # right context, the target delimiter and the continuation.
+            examples["text"], examples["target"], examples["choice"] = (
+                right_context, ending, None,
+            )  # fmt: skip
         _fewshot_context(
             task,
             spec,
@@ -605,6 +796,9 @@ def from_harness(spec: dict[str, Any], spec_path: Path) -> Task:
                 )
             )
         task.metric = metric
+    elif task.harness.get("process_results"):
+        # The harness's acc for mc2 is a mean of numbers from 0 to 1.
+        task.metric = "mean"
     name, version = declared.get("name"), declared.get("version")
     if name and config.get("task") and name != config["task"]:
         raise TaskError(
@@ -707,9 +901,31 @@ def _fewshot_context(
     harness["fewshot_docs"] = docs
 
 
+def shared_words(contexts: list[str]) -> str:
+    """What every context begins with, up to and including the last space
+    in it, so that no word is split between the prompt and a choice."""
+    import os
+
+    common = os.path.commonprefix(contexts) if contexts else ""
+    cut = max(common.rfind(" "), common.rfind("\n"))
+    return common[: cut + 1] if cut >= 0 else ""
+
+
 def _choices(environment, value: Any):
     """doc_to_choice: a field holding a list, a template that renders a
     list (as Python text), a list of templates, or a mapping (its values)."""
+    from hermeval import ports
+
+    if isinstance(value, ports.Port):
+        function = value.function
+
+        def ported(item: dict[str, Any]) -> list[str]:
+            found = function(item)
+            if not isinstance(found, list | tuple):
+                raise TaskError(f"doc_to_choice gave {found!r}, not a list")
+            return [str(c) for c in found]
+
+        return ported
     if isinstance(value, dict):
         value = list(value.values())
     if isinstance(value, list):

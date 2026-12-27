@@ -340,9 +340,11 @@ class FakeEngine:
                     # the rendered text, vLLM the chat messages. Asked for
                     # special tokens, it starts with a BOS (token 1).
                     text = (
-                        body.get("content")
-                        or body.get("prompt")
-                        or "".join(m["content"] for m in body["messages"])
+                        body["content"]
+                        if "content" in body
+                        else body["prompt"]
+                        if "prompt" in body
+                        else "".join(m["content"] for m in body["messages"])
                     )
                     bos = [1] if body.get("add_special_tokens") else []
                     start = engine.start_token

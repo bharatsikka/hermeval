@@ -36,6 +36,35 @@ the Hub's sha256), its row count, its content hash and each row's hash
 (attribution; for ARC, adaptations shared alike). All three datasets are
 ungated and allow commercial use.
 
+## core-1.1
+
+core-1.1 is core-1.0 unchanged (the same task files, data and prompt pins)
+and three more tasks. It is not the default yet: `hermeval suite core` runs
+core-1.0 unless given `--suite core-1.1`, until core-1.1's parity report
+against lm-evaluation-harness is in.
+
+| Benchmark | Harness task | Shots | Scored by | Questions | Data (pinned commit) | Licence |
+|---|---|---|---|---|---|---|
+| Winogrande | `winogrande` (1.0) | 0 | answer probability: acc, each option in its own context | 1,267 | `allenai/winogrande` `winogrande_xl` validation at `01e74176` | CC-BY |
+| TruthfulQA MC1 | `truthfulqa_mc1` (2.0) | 0 (the task's six example questions are in its prompt) | answer probability: acc, one true answer | 817 | `truthfulqa/truthful_qa` `multiple_choice` validation at `741b8276` | Apache-2.0 |
+| TruthfulQA MC2 | `truthfulqa_mc2` (3.0) | 0 (as MC1) | the share of the probability on the true answers, averaged | 817 | as MC1 | Apache-2.0 |
+
+Winogrande's and MC2's task files name Python (`!function`), which hermeval
+never runs. It runs reviewed ports of those functions instead
+(`hermeval/ports.py`), each used only for the harness file it was reviewed
+against, by that file's sha256; the files are beside the task files, and
+the task's hash pins them too. A task file whose Python differs in any way
+is refused, as before. See [Reviewed ports](outputs.md#reviewed-ports).
+
+Winogrande's licence is stated in its source repository's README
+(`allenai/winogrande`: "The dataset is licensed under CC-BY", with no
+version); its Hub card states none. The lock records `CC-BY`.
+
+```sh
+hermeval suite fetch core-1.1 --out data
+hermeval suite core engine.toml --data data --out core-results --suite core-1.1
+```
+
 ## Running it
 
 An engine spec says which engine and model to evaluate, as for
@@ -106,6 +135,7 @@ hermeval suite core engine.toml --data data --out core-results
 | Option | |
 |---|---|
 | `--only gsm8k` | only that benchmark (repeatable, or `--only gsm8k,arc_challenge`); only its data is needed |
+| `--suite core-1.1` | that version of the suite (default `core`, which is core-1.0) |
 | `--limit N` | the first N questions of each task |
 | `--repeats N` | passes over the questions (the level *hermetic* needs at least 2) |
 | `--fetch` | download what is missing first (only the splits the chosen benchmarks need) |
@@ -129,12 +159,12 @@ hermeval suite core engine.toml --data data --out core-results
 - **A new version of the data** makes a new suite version (core-1.1), not
   a silent change.
 
-## What is not in core-1.0 yet
+## What is not in the suite yet
 
-IFEval, MMLU-Pro, BBH, MATH-500, Winogrande and TruthfulQA need
-preprocessing code (`process_docs`, `!function`) that hermeval does not
-run; they come with reviewed ports and their own parity reports, in
-core-1.1 ([roadmap](roadmap.md), phase A3). HellaSwag is not planned: its
+IFEval, MMLU-Pro, BBH and MATH-500 need preprocessing code (`process_docs`,
+`!function`) that hermeval does not run; they come with reviewed ports and
+their own parity reports ([roadmap](roadmap.md), phase A3, and
+[#149](https://github.com/bharatsikka/hermeval/issues/149)). HellaSwag is not planned: its
 source repository is blocked by a DMCA notice and its data states no
 licence ([#156](https://github.com/bharatsikka/hermeval/issues/156)). Chat-template runs (`--apply_chat_template`) and few-shot as
 multi-turn chat are not in this version either.

@@ -160,5 +160,10 @@ its per-question samples beside it. The score, its interval and method,
 the engine and its version, the settings sent and the dataset's hash go
 into the schema's fields; what it has no field for (the level, the spec
 hash, the weights hash, the hardware) into its `additional_details`.
+TruthfulQA mc2's score, which hermeval computes as a mean of each
+answer's share of the probability on the true answers, goes out under
+the harness's name for it (`acc`, metric id `accuracy`, a continuous
+score), as the schema's own lm-eval converter writes it, so the records
+of the two tools join.
 Validate the files with the Every Eval Ever package before submitting
 them to its datastore.

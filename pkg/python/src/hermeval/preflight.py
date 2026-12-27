@@ -11,6 +11,7 @@ list.
 
 import json
 import os
+import shutil
 import re
 import tomllib
 import urllib.error
@@ -2107,9 +2108,16 @@ def _engine_build(spec, spec_path, add, process) -> None:
             WARNING,
             "the engine's process was not found on this machine, so which "
             "build is running is not checked",
-            "Run the engine on this machine; hermeval finds it with lsof as the "
-            "process listening on the endpoint's port (or, in a container, with "
-            "docker or podman: declare engine.image by digest).",
+            "Run the engine on this machine; hermeval finds it as the process "
+            "listening on the endpoint's port, from /proc on Linux and with lsof "
+            "elsewhere"
+            + (
+                " (lsof is not installed here)"
+                if not Path("/proc/net/tcp").exists() and not shutil.which("lsof")
+                else ""
+            )
+            + " (or, in a container, with docker or podman: declare engine.image "
+            "by digest).",
         )
         return
     executable = process["executable"]

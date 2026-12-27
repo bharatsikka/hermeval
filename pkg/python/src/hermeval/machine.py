@@ -74,12 +74,47 @@ def is_local(endpoint: str) -> bool:
     return host in LOCAL_HOSTS or host.startswith("127.")
 
 
+def _listening_pid_proc(port: int, proc: Path = Path("/proc")) -> int | None:
+    """On Linux, the process listening on `port`, from /proc alone (no
+    `lsof`, which containers often lack): the listening sockets in
+    /proc/net/tcp and tcp6, then the process holding one of them open."""
+    inodes = set()
+    for table in ("tcp", "tcp6"):
+        try:
+            lines = (proc / "net" / table).read_text().splitlines()[1:]
+        except OSError:
+            continue
+        for line in lines:
+            fields = line.split()
+            # local_address is HEX_IP:HEX_PORT; state 0A is LISTEN.
+            if len(fields) > 9 and fields[3] == "0A":
+                if int(fields[1].rsplit(":", 1)[1], 16) == port:
+                    inodes.add(fields[9])
+    if not inodes:
+        return None
+    wanted = {f"socket:[{inode}]" for inode in inodes}
+    for entry in sorted(proc.iterdir(), key=lambda p: p.name):
+        if not entry.name.isdigit():
+            continue
+        try:
+            for fd in (entry / "fd").iterdir():
+                if os.readlink(fd) in wanted:
+                    return int(entry.name)
+        except OSError:  # gone, or another user's
+            continue
+    return None
+
+
 def listening_pid(endpoint: str) -> int | None:
     """The process listening on the endpoint's port, when the engine runs on
-    this machine and `lsof` can see it."""
+    this machine: from /proc on Linux, else (macOS) with `lsof`."""
     port = _port(endpoint)
     if port is None:
         return None
+    if Path("/proc/net/tcp").exists():
+        found = _listening_pid_proc(port)
+        if found is not None:
+            return found
     output = _run("lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t")
     if not output:
         return None
