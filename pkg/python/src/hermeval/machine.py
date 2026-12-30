@@ -25,6 +25,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import struct
 import subprocess
 from collections import Counter
@@ -49,8 +50,29 @@ ENGINE_VARIABLES = (
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
 
+# Where the system keeps the programs hermeval asks about the machine, for
+# when they are not on PATH: a Terminal has /usr/sbin and /bin on it, a Nix
+# build, launchd or a minimal container does not. macOS's paths first.
+SYSTEM_PROGRAMS = {
+    "sysctl": ("/usr/sbin/sysctl", "/sbin/sysctl"),
+    "lsof": ("/usr/sbin/lsof", "/usr/bin/lsof"),
+    "ps": ("/bin/ps", "/usr/bin/ps"),
+}
+
+
+def program(name: str) -> str:
+    """The program to run for `name`: the one on PATH, else the system's own
+    copy at its fixed place, else `name` (which then fails to run)."""
+    if shutil.which(name):
+        return name
+    for path in SYSTEM_PROGRAMS.get(name, ()):
+        if os.access(path, os.X_OK):
+            return path
+    return name
+
 
 def _run(*arguments: str) -> str | None:
+    arguments = (program(arguments[0]), *arguments[1:])
     try:
         result = subprocess.run(arguments, capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.TimeoutExpired):

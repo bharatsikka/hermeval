@@ -13,6 +13,19 @@ that produced it.
 
 ## [Unreleased]
 
+### Fixed
+
+- On Arm Linux the processor is named, by its implementer and part codes
+  (`Arm implementer 0x41 part 0xd49`), since its `/proc/cpuinfo` has no
+  `model name`: `hermeval pin` records it, and CPU runs there can reach
+  *hermetic*. Before, they stopped at *verified*, the checklist saying
+  `[hardware]` does not name the processor. x86 and macOS names are
+  unchanged (#186).
+- On macOS, hermeval finds `sysctl`, `lsof` and `ps` at their fixed places
+  when they are not on PATH, as in a Nix build, a launchd service or a
+  minimal environment. Without them it found neither the processor nor
+  the engine's process, and runs stopped at *verified* (#186).
+
 ## [0.8.1] - 2026-12-27
 
 ### Fixed

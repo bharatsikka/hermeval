@@ -60,6 +60,7 @@ def portable_source(source: str | None, base: str | Path) -> str | None:
 
 def _command(*arguments: str, cwd: Path | None = None) -> str | None:
     """A command's output, or None when it is missing or fails."""
+    arguments = (machine.program(arguments[0]), *arguments[1:])
     try:
         result = subprocess.run(
             arguments, capture_output=True, text=True, timeout=20, cwd=cwd
@@ -72,10 +73,7 @@ def _command(*arguments: str, cwd: Path | None = None) -> str | None:
 def host() -> dict[str, Any]:
     cpu = _command("sysctl", "-n", "machdep.cpu.brand_string")
     if cpu is None and Path("/proc/cpuinfo").exists():
-        for line in Path("/proc/cpuinfo").read_text().splitlines():
-            if line.startswith("model name"):
-                cpu = line.split(":", 1)[1].strip()
-                break
+        cpu = cpu_name(Path("/proc/cpuinfo").read_text())
     return {
         "system": platform.system(),
         "release": platform.release(),
@@ -87,6 +85,31 @@ def host() -> dict[str, Any]:
         "logical_cpus": os.cpu_count(),
         "python": sys.version.split()[0],
     }
+
+
+def cpu_name(cpuinfo: str) -> str | None:
+    """The processor's name in /proc/cpuinfo: its `model name` (x86), else,
+    on Arm, the implementer and part codes of its cores (Arm's /proc/cpuinfo
+    has no name), such as "Arm implementer 0x41 part 0xd0c"; cores of more
+    than one kind are joined with " + ". The codes, not a table of names,
+    so that a machine's name does not change with hermeval's version."""
+    lines = cpuinfo.splitlines()
+    for line in lines:
+        if line.startswith("model name"):
+            return line.split(":", 1)[1].strip() or None
+    cores: list[tuple[str, str]] = []
+    implementer = None
+    for line in lines:
+        key, _, value = line.partition(":")
+        key, value = key.strip(), value.strip().lower()
+        if key == "CPU implementer":
+            implementer = value
+        elif key == "CPU part" and implementer:
+            if (implementer, value) not in cores:
+                cores.append((implementer, value))
+    if not cores:
+        return None
+    return " + ".join(f"Arm implementer {i} part {p}" for i, p in sorted(cores))
 
 
 # Instruction sets that change which kernels llama.cpp and other CPU

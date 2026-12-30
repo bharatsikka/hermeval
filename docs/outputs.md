@@ -176,7 +176,7 @@ sees.
 | `gpu` | text | part of every GPU's name as `nvidia-smi` gives it (`"RTX 4090"`) |
 | `gpu_count` | whole number, 0 or more | how many GPUs; 0 for a machine without an NVIDIA GPU |
 | `driver` | text | the NVIDIA driver version, exactly |
-| `cpu` | text | the processor's name, matched whole (apart from spacing, case and a trailing "CPU @ 1.40GHz"; the checklist offers this machine's); needed for *hermetic* when no GPU is used |
+| `cpu` | text | the processor's name (on Arm Linux its implementer and part codes, as `Arm implementer 0x41 part 0xd49`), matched whole (apart from spacing, case and a trailing "CPU @ 1.40GHz"; the checklist offers this machine's); needed for *hermetic* when no GPU is used |
 | `cpu_features` | list of text | the processor's instruction sets among those that decide a CPU engine's kernels (`avx2`, `avx512f`, `neon`, ...), compared exactly; the checklist offers this machine's. The manifest records them for every run (`host.cpu_features`), with the number of logical processors |
 
 ### The dataset
@@ -255,7 +255,7 @@ deterministic mode that is only declared keeps a run below *hermetic*:
 | The weights' precision | the model file (GGUF tensor types, safetensors dtypes), when `local.model_path` is given | – |
 | The compute precision | SGLang's `dtype` in `/server_info` | `--dtype` in `engine.flags` (vLLM) |
 | Attention kernels, CUDA graphs | SGLang's `/server_info`; `VLLM_ATTENTION_BACKEND` in vLLM's process environment | not recorded |
-| The engine's build | the executable of the process listening on the endpoint's port (found with `lsof`): a Nix store path, or the `.venv` beside `engines/<engine>/uv.lock` | not pinned |
+| The engine's build | the executable of the process listening on the endpoint's port (found from `/proc` on Linux, with `lsof` and `ps` elsewhere, run from the system's own place when they are not on PATH): a Nix store path, or the `.venv` beside `engines/<engine>/uv.lock` | not pinned |
 | vLLM's sampling defaults | `--generation-config` on the engine process's command line, and the model's `generation_config.json` (`local.model_path`) | `engine.flags` |
 | The hardware | `[hardware]` against `nvidia-smi` and the processor's name | recorded in the manifest only |
 
