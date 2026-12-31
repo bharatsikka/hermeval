@@ -13,6 +13,11 @@ that produced it.
 
 ## [Unreleased]
 
+### Changed
+
+- pyarrow 26.0.1 for `hermeval[hub]` and for the `uv` path that reads
+  Parquet where hermeval's environment has no pyarrow (was 23.0.1) (#191).
+
 ### Fixed
 
 - On Arm Linux the processor is named, by its implementer and part codes
