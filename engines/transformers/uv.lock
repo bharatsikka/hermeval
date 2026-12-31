@@ -165,7 +165,7 @@ reference = [
 requires-dist = [
     { name = "jinja2" },
     { name = "numpy" },
-    { name = "pyarrow", marker = "extra == 'hub'", specifier = "==23.0.1" },
+    { name = "pyarrow", marker = "extra == 'hub'", specifier = "==26.0.1" },
     { name = "pyyaml" },
     { name = "scipy" },
     { name = "shiny", marker = "extra == 'ui'", specifier = ">=1.5" },

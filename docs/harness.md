@@ -141,7 +141,7 @@ when the split exists in several configurations. Splits stored as Parquet
 are read with pyarrow: hermeval's shells have it, on Linux and Apple
 silicon Macs; with pip, `pip install "hermeval[hub]"`.
 On Intel Macs nixpkgs marks Arrow broken, so there, and in any shell
-without it, hermeval reads the file with pyarrow 23.0.1's own wheel
+without it, hermeval reads the file with pyarrow 26.0.1's own wheel
 through `uv` (the version `hermeval[hub]` pins), which needs network access
 to PyPI once. Read the dataset's licence on its card:
 hermeval records it, it does not decide it.
