@@ -9,7 +9,7 @@ name = "hermeval-engine-sglang"
 version = "0"
 requires-python = "==3.12.*"
 dependencies = [
-  "sglang==0.5.23",
+  "sglang==1.0.0",
   # SGLang needs a pre-release of this package. Naming it here lets uv use
   # that pre-release without allowing pre-releases of everything else.
   "flash-attn-4>=4.0.0b18",
