@@ -20,6 +20,9 @@ that produced it.
 
 ### Fixed
 
+- `hermeval suite fetch core` and `suite verify core` use the shipped lock
+  when the working directory has a folder named `core` (as `--out core`
+  makes); before, they took that folder for the lock and failed (#182).
 - On Arm Linux the processor is named, by its implementer and part codes
   (`Arm implementer 0x41 part 0xd49`), since its `/proc/cpuinfo` has no
   `model name`: `hermeval pin` records it, and CPU runs there can reach

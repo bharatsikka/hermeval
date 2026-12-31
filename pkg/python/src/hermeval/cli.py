@@ -795,11 +795,12 @@ def _main(arguments: list[str] | None = None) -> None:
 
 def _lock(name: str) -> Path:
     """A lock file's path; `core` is the core suite's, which hermeval ships
-    (`core-1.0` the earlier version's)."""
+    (`core-1.0` the earlier version's), unless a file of that name is here (a
+    folder of that name, as `--out core` makes, is not a lock)."""
     from hermeval import core
 
     version = core.version_of(name)
-    if version is not None and not Path(name).exists():
+    if version is not None and not Path(name).is_file():
         return core.lock_path(version)
     return Path(name)
 

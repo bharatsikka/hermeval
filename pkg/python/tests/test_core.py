@@ -343,6 +343,28 @@ def test_fetch_and_verify_accept_core_as_the_lock(small_suite, capsys):
     assert len(lines) == 5 and all(line.startswith("ok") for line in lines)
 
 
+def test_a_folder_named_core_is_not_taken_for_the_lock(
+    small_suite, tmp_path, monkeypatch, capsys
+):
+    # `suite fetch core --out core` makes such a folder (#182).
+    folder, data = small_suite
+    (tmp_path / "here" / "core").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path / "here")
+    main(["suite", "verify", "core", "--data", str(data)])
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 5 and all(line.startswith("ok") for line in lines)
+
+
+def test_a_file_named_core_is_still_the_lock(small_suite, tmp_path, monkeypatch):
+    folder, data = small_suite
+    (tmp_path / "here").mkdir()
+    (tmp_path / "here" / "core").write_text("not a lock")
+    monkeypatch.chdir(tmp_path / "here")
+    from hermeval import cli
+
+    assert cli._lock("core") == Path("core")
+
+
 def test_unknown_benchmarks_are_refused():
     with pytest.raises(ValueError, match="hellaswag"):
         core.chosen(["hellaswag"])
