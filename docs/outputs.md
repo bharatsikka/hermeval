@@ -545,7 +545,11 @@ keeps at most the *verified* level.
 the answers already in flight are kept, and `hermeval run` says in one line
 how many answers it kept and that running the same command continues (exit
 status 130). A run that has every answer asks nothing,
-so it is not refused. A revision ending in `-dirty` (uncommitted changes)
+so it is not refused on another setup. It is reused as it is, so when another
+version of hermeval made it, `hermeval run` says which; one scored by answer
+probability before 0.8.0 is refused unless `--resume-anyway`, since those
+versions tokenized each choice alone, not as the harness encodes a
+(context, choice) pair, and on some tokenizers their log-likelihoods differ. A revision ending in `-dirty` (uncommitted changes)
 cannot tell two sets of uncommitted changes apart.
 
 ## Who applies the chat template

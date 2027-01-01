@@ -25,6 +25,10 @@ that produced it.
 
 ### Fixed
 
+- `hermeval run` says when a finished run it reuses was made by another
+  version of hermeval, and refuses one scored by answer probability before
+  0.8.0 unless `--resume-anyway`, as `hermeval suite core` already did; the
+  check is now the runner's, so both commands share it (#181).
 - The docs site's footer names the years up to the commit's
   (`2026-2027`); in 2027 it stayed at 2026 and the docs check failed (#194).
 - `hermeval suite fetch core` and `suite verify core` use the shipped lock
