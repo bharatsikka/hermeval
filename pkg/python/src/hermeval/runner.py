@@ -865,6 +865,71 @@ def setup_differences(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
     return found
 
 
+# The first version of hermeval that scores each choice as the harness
+# encodes a (context, continuation) pair (#163). A run scored by answer
+# probability before it may hold other log-likelihoods, on tokenizers where
+# a choice alone tokenizes differently: it is not reused without asking.
+PAIR_SCORING = (0, 8, 0)
+
+
+def version_key(text: str) -> tuple[int, ...]:
+    """A version's numbers, for ordering (`0.7.1` before `0.8.0`); text that
+    is not a version sorts first."""
+    numbers = []
+    for part in text.split("."):
+        digits = part[: len(part) - len(part.lstrip("0123456789"))]
+        if not digits:
+            return tuple(numbers) or (-1,)
+        numbers.append(int(digits))
+    return tuple(numbers)
+
+
+def made_by(record: dict[str, Any]) -> str | None:
+    """Which hermeval made a run, from its manifest, when that is not this
+    one: `hermeval 0.7.1`, or `an unknown version` when the manifest
+    records none; None for this version."""
+    from hermeval import __version__
+
+    recorded = record.get("hermeval_version")
+    if recorded and str(recorded) == __version__:
+        return None
+    return f"hermeval {recorded}" if recorded else "an unknown version"
+
+
+def scored_before_pairs(record: dict[str, Any]) -> bool:
+    """Whether a run was scored by answer probability by a version of
+    hermeval before `PAIR_SCORING` (or one that recorded no version)."""
+    if (record.get("task") or {}).get("method") != "choice_logprob":
+        return False
+    return version_key(str(record.get("hermeval_version") or "")) < PAIR_SCORING
+
+
+def _finished_elsewhere(
+    path: Path, anyway: bool, notice: Callable[[str], None] | None
+) -> None:
+    """A finished run that another version of hermeval made: its answers
+    are reused as they are, so say which version made it, and refuse one
+    scored by answer probability before `PAIR_SCORING` unless `anyway`."""
+    record = json.loads(path.read_text())
+    who = made_by(record)
+    if who is None:
+        return
+    old = scored_before_pairs(record)
+    if old and not anyway:
+        raise ValueError(
+            f"{path.parent} was scored by answer probability by {who}, before "
+            "choices were tokenized as the harness encodes a pair (0.8.0): on "
+            "some tokenizers its log-likelihoods differ. Use another results "
+            "folder, or --resume-anyway to reuse it as it is (in the UI: "
+            "Continue a run started on another setup)"
+        )
+    if notice is not None:
+        notice(
+            f"{path.parent} was made by {who}; its stored answers are reused"
+            + (" as they are (--resume-anyway)" if old else "")
+        )
+
+
 def _same_build(path: Path, now: dict[str, Any], anyway: bool) -> None:
     """Refuse to add answers to a run that another build of hermeval, or
     another setup, started.
@@ -969,6 +1034,7 @@ def run(
     on_start: Callable[[Path, int, int], None] | None = None,
     resume_anyway: bool = False,
     allow_mismatch: bool = False,
+    notice: Callable[[str], None] | None = None,
 ) -> Path:
     """Run the spec and return the directory the results are in.
 
@@ -981,7 +1047,10 @@ def run(
 
     A stopped run continues only with the hermeval revision and environment
     that started it (see `_same_build`); `resume_anyway` continues with
-    another, and records that in the manifest.
+    another, and records that in the manifest. A finished run that another
+    version made is reused: `notice`, if given, is told which version made
+    it, and one scored by answer probability before 0.8.0 is refused
+    without `resume_anyway` (see `_finished_elsewhere`).
     """
     # The same checklist as `hermeval check`: a run never starts with an
     # item to fix, so a stored result is never one the checks would refuse.
@@ -1058,6 +1127,8 @@ def run(
     total = len(seeds) * repeats * len(items)
     if manifest_path.exists() and stored < total:
         _same_build(manifest_path, prepared["manifest"], resume_anyway)
+    elif manifest_path.exists():
+        _finished_elsewhere(manifest_path, resume_anyway, notice)
     directory.mkdir(parents=True, exist_ok=True)
     if not manifest_path.exists():
         manifest_path.write_text(json.dumps(prepared["manifest"], indent=2) + "\n")

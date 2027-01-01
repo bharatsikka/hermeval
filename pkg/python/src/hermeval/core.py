@@ -47,15 +47,16 @@ from typing import Any
 
 from hermeval import suite
 
+# The check is the runner's, for `hermeval run` too; core.PAIR_SCORING and
+# core._version_key stay as they were.
+from hermeval.runner import PAIR_SCORING  # noqa: F401
+from hermeval.runner import scored_before_pairs
+from hermeval.runner import version_key as _version_key
+
 NAME = "core"
 # The version `hermeval suite core` runs unless asked for another.
 VERSION = "1.1"
 HARNESS_VERSION = "0.4.13"
-# The first version of hermeval that scores each choice as the harness
-# encodes a (context, continuation) pair (#163). A run scored by answer
-# probability before it may hold other log-likelihoods, on tokenizers where
-# a choice alone tokenizes differently: it is not reused without asking.
-PAIR_SCORING = (0, 8, 0)
 # Each version's benchmarks, in the order they run and are reported.
 VERSIONS = {
     "1.0": ("gsm8k", "arc_challenge", "mmlu"),
@@ -519,18 +520,6 @@ def as_markdown(summary: dict[str, Any]) -> str:
 # ---- the whole suite
 
 
-def _version_key(text: str) -> tuple[int, ...]:
-    """A version's numbers, for ordering (`0.7.1` before `0.8.0`); text that
-    is not a version sorts first."""
-    numbers = []
-    for part in text.split("."):
-        digits = part[: len(part) - len(part.lstrip("0123456789"))]
-        if not digits:
-            return tuple(numbers) or (-1,)
-        numbers.append(int(digits))
-    return tuple(numbers)
-
-
 def _earlier_runs(
     written: list[tuple[CoreTask, Path]], results: Path
 ) -> list[tuple[CoreTask, Path, str]]:
@@ -566,8 +555,7 @@ def _refuse_earlier_scoring(
     old = []
     for task, folder, version in earlier:
         manifest = json.loads((folder / "manifest.json").read_text())
-        method = (manifest.get("task") or {}).get("method")
-        if method == "choice_logprob" and _version_key(version) < PAIR_SCORING:
+        if scored_before_pairs(manifest):
             old.append((task, folder, version))
     if old and not resume_anyway:
         names = ", ".join(sorted({t.benchmark for t, _, _ in old}))

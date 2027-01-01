@@ -584,6 +584,7 @@ def _main(arguments: list[str] | None = None) -> None:
             on_start=started,
             resume_anyway=options.resume_anyway,
             allow_mismatch=options.allow_mismatch,
+            notice=lambda text: print(text, file=sys.stderr),
         )
         summary = json.loads((directory / "summary.json").read_text())
         print(_summary_line(summary), file=sys.stderr)

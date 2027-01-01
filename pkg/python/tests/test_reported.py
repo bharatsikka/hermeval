@@ -483,6 +483,97 @@ def test_resuming_with_the_same_build_needs_nothing(engine, write_spec, tmp_path
     assert sha256_file(directory / "responses.jsonl")
 
 
+def _finished_by(spec, results, version, method=None):
+    """A finished run of `spec`, its manifest rewritten as if `version`
+    (None: no version recorded) had made it, scored by `method`."""
+    directory = run(spec, results)
+    path = directory / "manifest.json"
+    stored = json.loads(path.read_text())
+    if version is None:
+        stored.pop("hermeval_version", None)
+    else:
+        stored["hermeval_version"] = version
+    if method is not None:
+        stored["task"] = {**(stored.get("task") or {}), "method": method}
+    path.write_text(json.dumps(stored))
+    return directory
+
+
+def test_a_finished_run_another_version_made_is_named(
+    engine, write_spec, tmp_path, capsys
+):
+    """#181: `hermeval run` reuses a finished run as it is, so it says which
+    version made it; a run of this version is reused without a word."""
+    engine.answer = lambda question, count: "5"
+    spec = write_spec()
+    results = tmp_path / "results"
+    directory = _finished_by(spec, results, "0.7.1")
+    asked = len(engine.requests)
+    capsys.readouterr()
+    main(["run", str(spec), "--out", str(results)])
+    err = capsys.readouterr().err
+    assert (
+        f"{directory} was made by hermeval 0.7.1; its stored answers are reused" in err
+    )
+    assert len(engine.requests) == asked  # nothing more was asked
+
+    other = tmp_path / "other"
+    run(spec, other)
+    capsys.readouterr()
+    main(["run", str(spec), "--out", str(other)])
+    assert "was made by" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("version", ["0.7.1", None])
+def test_a_finished_run_scored_by_probability_before_0_8_is_refused(
+    engine, write_spec, tmp_path, version
+):
+    """Before 0.8.0 choices were not tokenized as the harness encodes a
+    pair, so such a run is reused only with --resume-anyway; a run that
+    records no version counts as one of them."""
+    engine.answer = lambda question, count: "5"
+    spec = write_spec()
+    results = tmp_path / "results"
+    directory = _finished_by(spec, results, version, "choice_logprob")
+    with pytest.raises(ValueError) as refused:
+        run(spec, results)
+    message = str(refused.value)
+    who = "hermeval 0.7.1" if version else "an unknown version"
+    assert f"{directory} was scored by answer probability by {who}" in message
+    assert "--resume-anyway" in message and "\n" not in message
+
+    told = []
+    run(spec, results, resume_anyway=True, notice=told.append)
+    assert told == [
+        f"{directory} was made by {who}; its stored answers are reused as they "
+        "are (--resume-anyway)"
+    ]
+
+
+def test_a_finished_run_scored_by_probability_from_0_8_is_reused(
+    engine, write_spec, tmp_path
+):
+    """0.8.0 and later score pairs as the harness does: only named."""
+    engine.answer = lambda question, count: "5"
+    spec = write_spec()
+    results = tmp_path / "results"
+    directory = _finished_by(spec, results, "0.8.0", "choice_logprob")
+    told = []
+    run(spec, results, notice=told.append)
+    assert told == [
+        f"{directory} was made by hermeval 0.8.0; its stored answers are reused"
+    ]
+
+
+def test_a_finished_run_of_another_method_is_not_refused(engine, write_spec, tmp_path):
+    """Only answer-probability scoring changed in 0.8.0."""
+    engine.answer = lambda question, count: "5"
+    spec = write_spec()
+    results = tmp_path / "results"
+    _finished_by(spec, results, "0.7.1", "generate")
+    run(spec, results)
+
+
 def test_batching_on_llama_cpp_or_ollama_is_a_repeatability_warning(engine, write_spec):
     for name in ("llama.cpp", "ollama"):
         spec = write_spec(name.replace(".", ""), engine_name=name, concurrency=4)
