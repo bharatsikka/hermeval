@@ -13,6 +13,11 @@ that produced it.
 
 ## [Unreleased]
 
+### Added
+
+- A blog on the documentation site, with a first post for readers new to
+  LLM evaluation: *Same student, same exam, different marks* (#196).
+
 ### Changed
 
 - pyarrow 26.0.1 for `hermeval[hub]` and for the `uv` path that reads

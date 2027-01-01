@@ -55,6 +55,7 @@ include = [
     "CODE_OF_CONDUCT.md",
     "SECURITY.md",
     "docs/*.md",
+    "blog/*.md",
     "experiments/*/README.md",
     "experiments/*/RESULTS.md",
     "experiments/*/GPU-RESULTS.md",
@@ -115,7 +116,7 @@ def _github_links(app, docname, source):
             relative = str(resolved.relative_to(root))
         except ValueError:
             return match.group(0)
-        if relative in included or relative.startswith("docs/images/"):
+        if relative in included or relative.startswith(("docs/images/", "blog/images/")):
             return match.group(0)
         if not resolved.exists():
             return match.group(0)
