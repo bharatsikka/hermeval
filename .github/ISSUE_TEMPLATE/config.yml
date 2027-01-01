@@ -1,5 +1,11 @@
 blank_issues_enabled: true
 contact_links:
+  - name: A question about using hermeval
+    url: https://github.com/bharatsikka/hermeval/discussions/categories/q-a
+    about: Ask in Discussions (Q&A); issues are for something hermeval does wrong.
+  - name: An idea or a finding to share
+    url: https://github.com/bharatsikka/hermeval/discussions
+    about: Ideas for what hermeval should check next, or runs you made, go in Discussions.
   - name: Security problem
     url: https://github.com/bharatsikka/hermeval/security/policy
     about: Please report security problems privately, as SECURITY.md describes.
