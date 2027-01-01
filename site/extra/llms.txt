@@ -32,6 +32,10 @@ Every page below is Markdown in the repository; the documentation site (https://
 - [The Nix flake](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/nix.md): pinning, apps, shells, packages and checks
 - [Outputs and the spec reference](https://raw.githubusercontent.com/bharatsikka/hermeval/main/docs/outputs.md): every spec key and every file a run writes
 
+## Blog
+
+- [Same student, same exam, different marks](https://raw.githubusercontent.com/bharatsikka/hermeval/main/blog/same-exam-different-marks.md): why a benchmark score depends on the program that runs the model, for readers new to LLM evaluation
+
 ## Evidence
 
 - [The parity results](https://raw.githubusercontent.com/bharatsikka/hermeval/main/experiments/parity-core/RESULTS.md): hermeval and lm-evaluation-harness agree on every question of ARC-Challenge, GSM8K and MMLU

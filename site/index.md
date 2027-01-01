@@ -43,6 +43,13 @@ Overview <../README>
 ```
 
 ```{toctree}
+:caption: Blog
+:maxdepth: 1
+
+All posts <../blog/index>
+```
+
+```{toctree}
 :caption: Evidence
 :maxdepth: 1
 
