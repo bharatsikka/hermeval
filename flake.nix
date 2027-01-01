@@ -91,7 +91,7 @@
           # dependencies for the API reference. Warnings fail the build.
           # Sphinx replaces the copyright year with SOURCE_DATE_EPOCH's,
           # which Nix sets to 1980; the commit's own date is used instead,
-          # and the build fails if the footer names any other year.
+          # and the build fails if the footer ends on any other year.
           docs = pkgs.runCommand "hermeval-docs-${hermeval.version}" {
             SOURCE_DATE_EPOCH = toString (self.lastModified or 0);
             nativeBuildInputs = [
@@ -105,7 +105,7 @@
             HOME=$TMPDIR sphinx-build -q -W --keep-going -b html -c site . $out
             rm -rf $out/.doctrees $out/.buildinfo
             year=$(date -u -d @$SOURCE_DATE_EPOCH +%Y)
-            grep -q "&#169; $year, Bharat Sikka" $out/site/index.html \
+            grep -qE "&#169; (2026-)?$year, Bharat Sikka" $out/site/index.html \
               || { echo "the footer's copyright year is not $year"; exit 1; }
           '';
           # llama.cpp and Ollama built for NVIDIA GPUs, for the `gpu` shell.

@@ -15,9 +15,11 @@ everything else out.
 """
 
 import html
+import os
 import re
 import shutil
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -26,7 +28,12 @@ sys.path.insert(0, str(root / "pkg/python/src"))
 
 project = "hermeval"
 author = "Bharat Sikka"
-copyright = "2026, Bharat Sikka"
+# The year of the commit being built (SOURCE_DATE_EPOCH, which the Nix build
+# sets from it), else this year's: `2026` at first, `2026-2027` and so on
+# after. Sphinx rewrites a copyright's year only when it is the current one,
+# so the range is written here rather than left to it.
+_year = time.gmtime(int(os.environ.get("SOURCE_DATE_EPOCH") or time.time())).tm_year
+copyright = f"{'2026' if _year <= 2026 else f'2026-{_year}'}, Bharat Sikka"
 release = tomllib.loads((root / "pkg/python/pyproject.toml").read_text())["project"]["version"]
 version = release
 
