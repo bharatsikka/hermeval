@@ -5,6 +5,12 @@ a narrow aim: to check and record what an LLM evaluation depends on, and to
 compare runs. Contributions that make those checks more complete, more
 accurate or easier to use are the most welcome.
 
+## Asking a question or sharing an idea
+
+Questions about using hermeval, ideas for what it should check next, and
+runs you have made go in [Discussions](https://github.com/bharatsikka/hermeval/discussions)
+(Q&A, Ideas, Show and tell). Issues are for something hermeval does wrong.
+
 ## Reporting a problem
 
 Open an issue with:

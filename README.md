@@ -239,6 +239,7 @@ with search and an API reference.
 | [Roadmap](docs/roadmap.md) | what comes next: the rest of the core suite, parity on GPU engines, and 1.0 |
 | [Changelog](CHANGELOG.md) and [releasing](docs/releasing.md) | what changed in each version, and how a release is made |
 | [Contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md) | how to report a problem or propose a change |
+| [Discussions](https://github.com/bharatsikka/hermeval/discussions) | questions, ideas and findings: Q&A, Ideas, Show and tell |
 | [The parity results](experiments/parity-core/RESULTS.md) | `suite core` against lm-evaluation-harness 0.4.13 on every question of GSM8K, ARC-Challenge and MMLU, with the scripts that reproduce it |
 | [The core-1.1 parity results](experiments/parity-core-1.1/RESULTS.md) | the same on every question of Winogrande and TruthfulQA (MC1, MC2) on a CPU, and on a sample on a GPU with vLLM |
 | [The GPU results](experiments/feasibility/GPU-RESULTS.md) | 30 runs on an RTX 4090: four engines, two model sizes, batching, caches, hidden defaults, and a reproduction |
