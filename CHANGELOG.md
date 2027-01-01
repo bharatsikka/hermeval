@@ -20,6 +20,8 @@ that produced it.
 
 ### Fixed
 
+- The docs site's footer names the years up to the commit's
+  (`2026-2027`); in 2027 it stayed at 2026 and the docs check failed (#194).
 - `hermeval suite fetch core` and `suite verify core` use the shipped lock
   when the working directory has a folder named `core` (as `--out core`
   makes); before, they took that folder for the lock and failed (#182).
